@@ -6,7 +6,7 @@
   a CLI session in the web must open THAT session and continue it — not a copied fork.
 - Current model (stage 7): discovered rows adopt a VERIFIED COPY; the web chat continues
   the copy while the CLI keeps writing the original — the conversation splits. The
-  채택/채택됨 UI split exists only to serve that fork model.
+  Adopt/Adopted UI split exists only to serve that fork model.
 - Known defect (live-observed): re-adoption after a turn was appended to the owned copy
   returns `collision` instead of the bound chat.
 - Assets already merged: coldhistory disk reader (stage 6), provenance/peer-identity
@@ -28,7 +28,7 @@
    c. External-write detection while web owns the session: file identity/leaf drift
       observed → re-hydrate from disk + surface an explicit "external write detected"
       state instead of silently diverging.
-3. **UX**: the 채택/채택됨 split is REMOVED — a discovered row opens the session directly
+3. **UX**: the Adopt/Adopted split is REMOVED — a discovered row opens the session directly
    (requirement 1). The REST adoption endpoint remains for scripted fork use but is no
    longer the UI path.
 4. **Fork-adopt collision fix (absorbed)**: adoptExistingChat returns the chat already

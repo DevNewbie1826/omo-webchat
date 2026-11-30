@@ -1,46 +1,46 @@
-# v2 2단계 이상 상태 — 세션 오케스트레이션 + 커서-온리 저장소
+# v2 Stage 2 ideal state — session orchestration + cursor-only store
 
-작성: 2026-09-02 · 근거: v2 재설계 방향 합의, PR #24(82a0ca3, internal/omorpc) 배송 완료, docs/v2/{ideal-state,v1-map,invariants}.md
+Written: 2026-09-02 · Evidence: agreement on the v2 redesign direction, PR #24 (82a0ca3, internal/omorpc) shipped, docs/v2/{ideal-state,v1-map,invariants}.md
 
-## 이 PR이 만드는 상태 (선언)
+## The state this PR creates (declaration)
 
-`internal/omorpc` 위에 **세션 오케스트레이션 층**과 **커서-온리 저장소**를 얹는다. 이 두 개가 합쳐져 v1의 이중 기장(omo 세션 파일 vs 우리 state.json 병렬 추적)이 구조적으로 제거된다 — 저장소에는 **재개 포인터만** 있고 트랜스크립트·액티비티 스냅샷·공지 재생 시드는 전부 없다.
+Layer a **session orchestration layer** and a **cursor-only store** on top of `internal/omorpc`. Together they structurally remove v1's double bookkeeping (omo session files vs. our parallel tracking in state.json) — the store holds **only resume pointers**, with no transcripts, activity snapshots, or notice replay seeds at all.
 
 ```
-internal/session   매니저(에포크/커서, 채팅→세션 핸들) + 세션(명령, 실행 래치)
-                   ↓ 내부에서만 사용
-internal/omorpc    소켓 클라이언트 (PR #24)
-internal/cursorstore  chatId→{sessionFile, durableSessionId, cwd} + 워크스페이스 메타 + 레이아웃
+internal/session   manager (epoch/cursor, chat→session handle) + session (commands, run latch)
+                   ↓ used internally only
+internal/omorpc    socket client (PR #24)
+internal/cursorstore  chatId→{sessionFile, durableSessionId, cwd} + workspace metadata + layout
 ```
 
-## internal/session — v1에서 이관하는 것 / 버리는 것
+## internal/session — what migrates from v1 / what is dropped
 
-**이관 (client-owned, 전송 무관):**
-- 실행 래치: `agent_settled`만 종료 이벤트 (invariant 1/16)
-- 프롬프트 게이트: 실행/컴팩션 중 SendPrompt 즉시 거부 (2/16)
-- 재개 prove-before-clear: 실패해도 커서 불변, dangling 분류 (7)
-- `session_path_in_use` 일시적 재시도: 동일 요청 3회/백오프 (7/8)
-- idle 대비 = '재개 가능' 정식 상태, `session_unloaded` 정확히 1회 (4/11)
-- 이벤트→클라이언트 매핑 + 스냅샷-재생-후-라이브 순서 (17)
+**Migrated (client-owned, transport-independent):**
+- Run latch: `agent_settled` is the only terminal event (invariants 1/16)
+- Prompt gate: SendPrompt is rejected immediately while running/compacting (2/16)
+- Resume prove-before-clear: the cursor is unchanged on failure, with dangling classification (7)
+- Transient `session_path_in_use` retry: same request, 3 attempts with backoff (7/8)
+- Idle eviction = the formal "resumable" state, `session_unloaded` exactly once (4/11)
+- Event→client mapping + snapshot-replay-then-live ordering (17)
 
-**버림 (transport-owned, stdio 소유라 소켓에 없음):**
-- exit/identity 게이트, pre-open 버퍼, 프로세스 수거/그룹 킬, stderr 캡처, provider 사망 대피의 프로세스 성격(→ epoch 무효화가 대체)
+**Dropped (transport-owned; stdio owned these, so they don't exist with a socket):**
+- exit/identity gates, the pre-open buffer, process reaping / group kill, stderr capture, and the process-level nature of evacuating on provider death (→ replaced by epoch invalidation)
 
-## 저장소 계약 (커서-온리)
+## Store contract (cursor-only)
 
-- 레코드: `{chatId, workspaceId, cwd, sessionFile, durableSessionId, name, nameSource, createdAt, lastUsedAt}` — **ActivitySnapshot/Notices/LastEntryID/PiSessionID 같은 재생 시드 전면 부재**
-- 워크스페이스 메타데이터 + 레이아웃 JSON 포함, 원자적 temp+rename 쓰기 (v1 저장 메커닉 개념 이관)
-- 마이그레이션 없음: v1 state.json과 병렬 존재 (컷오버 PR에서 일방향 임포트)
+- Record: `{chatId, workspaceId, cwd, sessionFile, durableSessionId, name, nameSource, createdAt, lastUsedAt}` — **no replay seeds whatsoever, such as ActivitySnapshot/Notices/LastEntryID/PiSessionID**
+- Includes workspace metadata + layout JSON, with atomic temp+rename writes (the v1 storage mechanics carried over as a concept)
+- No migration: coexists with v1 state.json (a one-way import happens in the cutover PR)
 
-## 수용 데모 (C001)
+## Acceptance demo (C001)
 
-목 데몬 통합 테스트: 채팅 생성 → `open_session{sessionPath}` → 프롬프트 → 스트림 → 정착 → 커서 영속 확인 → **클라이언트(서버) 재시작** → 커서로 `open_session{sessionPath}` 재개 → durable id 일치 검증. 서버 재시작 후에도 대화가 이어지는 것이 이 층의 존재 이유.
+Mock-daemon integration test: create chat → `open_session{sessionPath}` → prompt → stream → settle → confirm the cursor persisted → **restart the client (server)** → resume with `open_session{sessionPath}` from the cursor → verify the durable id matches. Continuing the conversation after a server restart is the reason this layer exists.
 
-## 의사결정 (확정)
+## Decisions (final)
 
-| 항목 | 결정 |
+| Item | Decision |
 |---|---|
-| v1 무변경 | internal/session·cursorstore은 v1 호출자 0 (additive-only) |
-| API 재배선 | 이 PR 범위 밖 — 다음 PR (WS 계약 설계와 함께) |
-| 패키지명 | internal/session (orchestration), internal/cursorstore (저장) |
-| 세션 이벤트 구독 | omorpc Client.Events() 소비, 세션별 디멀티플렉스, 구독자 큐는 하드 바운드 (omorpc 정책과 동일) |
+| No v1 changes | internal/session and cursorstore have zero v1 callers (additive-only) |
+| API rewiring | out of scope for this PR — next PR (together with the WS contract design) |
+| Package names | internal/session (orchestration), internal/cursorstore (storage) |
+| Session event subscription | consume omorpc Client.Events(), demultiplex per session, subscriber queues hard-bounded (same policy as omorpc) |

@@ -1,56 +1,56 @@
-# v1 엔진 맵 — 책임, 공개 심, 불변량 (explore 산출물)
+# v1 engine map — responsibilities, public seam, invariants (explore output)
 
-작성: 2026-09-02 · explore 에이전트 실측 (internal/chat 전 파일 + 테스트 + mock-pi 분석)
-역할: v2 교체 범위의 참조 명세. 불변량의 정식 목록은 invariants.md가 주인이다.
+Written: 2026-09-02 · Measured by the explore agent (every file in internal/chat + tests + mock-pi analysis)
+Role: reference specification for the v2 replacement scope. invariants.md owns the canonical list of invariants.
 
-## 1. 책임 맵 (교체 판정 포함)
+## 1. Responsibility map (with replacement verdicts)
 
-| 클러스터 | 파일 | 하는 일 | v2 판정 |
+| Cluster | Files | What it does | v2 verdict |
 |---|---|---|---|
-| 프로세스 관리 | process.go, process_group_unix.go, process_stream.go | stdio 펌핑, 유한 쓰기 큐(64), 10s 쓰기 데드라인, stderr 회전 캡처(2x10MiB), 프로세스 그룹 SIGKILL, exit 분류 | **삭제** — 소켓이 전부 대체 |
-| 프로토콜 표면 | protocol.go | 38개 프레임 구조체 + ParseClientFrame + CommandEntry 매핑 | **개념 이관** — 어휘 동일, omorpc로 이동 |
-| 공유 프로바이더 | shared_provider*.go, manager_provider_exit.go | 단일 멀티세션 프로세스 소유, requestId 상관, 세션별 전달 큐+워커+파수견, 원자적 프로바이더 사망 대피, idle 대피 | **삭제** — 소켓 클라이언트가 대체 (전달 큐/워커 불필요) |
-| 세션 수명 | session.go, session_dispatch.go, session_commands.go | promptInFlight/providerRunActive/compaction 게이트, run.started/done, sendControl 배리어 | **개념 이관** — 래치는 클라이언트 동시성 관리라 살아남 |
-| 액티비티/공지 투영 | activity_snapshot.go, activity_reconcile.go, notice*.go | 작업/DAG 캡시(64KiB), 고스트 강등, durable 공지 링(50, 허용목록) | **개념 이관** — 콜백 경계(OnActivitySnapshot/OnNoticePersist) 유지 |
-| 엔트리 페이징 | entries_paging.go | ≤256KiB/≤100엔트리 페이지, entries.stream 재조립 | **개념 이관** — 전송 무관 |
-| 브로드캐스터 | broadcaster.go | 다중 구독 팬아웃, 취소 가능 쓰기(5s), 부착 시 스냅샷 재생 | **개념 이관** — 프로바이더 전송과 직교 |
-| identity/exit 게이트 | identity_gate.go, exit_gate.go | 등록 전 도착 이벤트 버퍼링 | **삭제** — 소켓 epoch에 이 문제 없음 |
-| 락 질서 | manager.go 주석 | Session.lifecycleMu → Manager.mu → sharedProvider.mu → Session.mu; I/O/채널 수신 중 홀드 금지 | **개념 이관(수정)** — sharedProvider.mu 소멸, 3개 남은 순서 문서화 |
-| 프로바이더 레지스트리 | provider.go, provider_capabilities.go | omo 1종, SENPI_RPC_CLIENT_CAPABILITIES 주입 | **개념 이관** — 생성된 데몬의 환경 변수로 주입 |
+| Process management | process.go, process_group_unix.go, process_stream.go | stdio pumping, bounded write queue (64), 10s write deadline, rotating stderr capture (2x10MiB), process-group SIGKILL, exit classification | **Delete** — the socket replaces all of it |
+| Protocol surface | protocol.go | 38 frame structs + ParseClientFrame + CommandEntry mapping | **Migrate as concept** — same vocabulary, moves to omorpc |
+| Shared provider | shared_provider*.go, manager_provider_exit.go | owns the single multi-session process, requestId correlation, per-session delivery queue + worker + watchdog, atomic evacuation on provider death, idle eviction | **Delete** — replaced by the socket client (no delivery queue/worker needed) |
+| Session lifetime | session.go, session_dispatch.go, session_commands.go | promptInFlight/providerRunActive/compaction gates, run.started/done, sendControl barrier | **Migrate as concept** — the latches are client concurrency management, so they survive |
+| Activity/notice projection | activity_snapshot.go, activity_reconcile.go, notice*.go | task/DAG cap (64KiB), ghost demotion, durable notice ring (50, allowlist) | **Migrate as concept** — keep the callback boundary (OnActivitySnapshot/OnNoticePersist) |
+| Entry paging | entries_paging.go | ≤256KiB/≤100-entry pages, entries.stream reassembly | **Migrate as concept** — transport-independent |
+| Broadcaster | broadcaster.go | multi-subscriber fan-out, cancellable writes (5s), snapshot replay on attach | **Migrate as concept** — orthogonal to the provider transport |
+| identity/exit gates | identity_gate.go, exit_gate.go | buffer events that arrive before registration | **Delete** — the socket epoch doesn't have this problem |
+| Lock order | manager.go comments | Session.lifecycleMu → Manager.mu → sharedProvider.mu → Session.mu; never held during I/O or channel receives | **Migrate as concept (revised)** — sharedProvider.mu goes away; document the 3 remaining in order |
+| Provider registry | provider.go, provider_capabilities.go | one omo provider, injects SENPI_RPC_CLIENT_CAPABILITIES | **Migrate as concept** — injected as an environment variable of the spawned daemon |
 
-## 2. 공개 심 (internal/api가 소비 — v2 클라이언트가 결국 제공할 표면)
+## 2. Public seam (consumed by internal/api — the surface the v2 client must eventually provide)
 
-- 타입: Provider, FrameWriter(+Canceller), ClientFrame/ErrorFrame/RunDoneFrame/ApprovalFrame/ExtensionEventFrame/NoticeFrame/ControlResultFrame/Compaction*/RunStartedFrame, ActivitySnapshotPair, SessionOptions, ResumeIdentity, 콜백 인터페이스들
+- Types: Provider, FrameWriter(+Canceller), ClientFrame/ErrorFrame/RunDoneFrame/ApprovalFrame/ExtensionEventFrame/NoticeFrame/ControlResultFrame/Compaction*/RunStartedFrame, ActivitySnapshotPair, SessionOptions, ResumeIdentity, the callback interfaces
 - Manager: AcquireAttach(ctx, opts, writer)→(session, started, detach, err), Get, LiveSummaries, Stop, CloseAll
-- Session: Abort, SendPrompt(게이트 에러 반환), SetModel/SetThinking(ack), Query{Commands,Stats,Models,State}, SetSessionName, RespondApproval, Compact, Attach→detach, Close
-- 콜백: OnActivitySnapshot, OnNoticePersist, OnResumeIdentity, OnResumeFailure, OnProviderName, OnExit, ProviderContext
-- WS 프레임: error, run.done/started, compaction.started/done, state, models, commands, stats, approval, notice, extensionEvent, entries, control.result, chat.name, message, messageDelta
+- Session: Abort, SendPrompt (returns gate errors), SetModel/SetThinking (ack), Query{Commands,Stats,Models,State}, SetSessionName, RespondApproval, Compact, Attach→detach, Close
+- Callbacks: OnActivitySnapshot, OnNoticePersist, OnResumeIdentity, OnResumeFailure, OnProviderName, OnExit, ProviderContext
+- WS frames: error, run.done/started, compaction.started/done, state, models, commands, stats, approval, notice, extensionEvent, entries, control.result, chat.name, message, messageDelta
 
-## 3. 불변량 10 (인용: omo_lifecycle_test.go, idle_eviction_test.go, manager_resume_safety_test.go, lifecycle_test.go, contracts_test.go)
+## 3. 10 invariants (sources: omo_lifecycle_test.go, idle_eviction_test.go, manager_resume_safety_test.go, lifecycle_test.go, contracts_test.go)
 
-1. **agent_settled만 종료** — agent_end(willRetry:false 포함)는 절대 종료 아님; run.done는 settled에서만
-2. **프롬프트 게이트** — provider run/compaction/로컬 명령 중 SendPrompt 즉시 거부(ErrPromptInFlight/ErrCompactionInFlight), 프로바이더 미접촉
-3. **IsFinished는 provider 래치 추적** — provider 주도 run(wake)도 settled까지 미완료 처리
-4. **idle 대비** — 엔진 close_session 응답이 대비 신호, session_unloaded 에러 정확히 1회, 저장 identity로 재개(cwd 아님)
-5. **종료 프레임은 lifecycleMu 홀드 하 발행** — 경합 Acquire가 미완료를 완료로 오인 방지
-6. **락 질서 준수** — 어떤 락도 provider I/O/채널 수신 중 홀드 금지
-7. **세대 리스** — 디스크 I/O가 무관 Manager 연산 차단 금지
-8. **session_path_in_use 일시적** — 3회까지 500ms 백오프 재시도, 저장 identity 불변
-9. **영구 재개 실패 시 저장 identity 절대 변이 금지** — resume_failed+Dangling=true, 새 cwd 세션
-10. **Session.Close는 abort 쓰기 없이 cancel 우선** — stdin 막힘 교착 방지
+1. **Only agent_settled terminates** — agent_end (including willRetry:false) is never terminal; run.done fires only on settled
+2. **Prompt gate** — SendPrompt is rejected immediately during a provider run/compaction/local command (ErrPromptInFlight/ErrCompactionInFlight), without touching the provider
+3. **IsFinished tracks the provider latch** — provider-initiated runs (wake) also count as unfinished until settled
+4. **Idle eviction** — the engine's close_session response is the eviction signal, the session_unloaded error fires exactly once, and resume uses the stored identity (not the cwd)
+5. **Terminal frames are emitted while holding lifecycleMu** — prevents a racing Acquire from mistaking unfinished for finished
+6. **Respect the lock order** — no lock is held during provider I/O or channel receives
+7. **Generation lease** — disk I/O never blocks unrelated Manager operations
+8. **session_path_in_use is transient** — retried up to 3 times with 500ms backoff, stored identity unchanged
+9. **Never mutate the stored identity on a permanent resume failure** — resume_failed+Dangling=true, new cwd session
+10. **Session.Close cancels first, without writing abort** — prevents a deadlock on a blocked stdin
 
-## 4. 목-파이 표면 → 소켓 모드 목 데몬 요구사항
+## 4. Mock-pi surface → socket-mode mock daemon requirements
 
-제어: get_protocol_info/open_session/close_session/list_sessions. 세션별: prompt/steer/follow_up/abort/get_state/get_available_models/set_model/set_thinking_level/get_commands/get_session_stats/get_entries(스트리밍)/new_session/switch_session/extension_ui_response/compact. 이벤트: agent_start/end/settled, turn_start/end, message_start/update/end, extension_ui_request, compaction_start/end, commands_changed, extension_event, response.
+Control: get_protocol_info/open_session/close_session/list_sessions. Per session: prompt/steer/follow_up/abort/get_state/get_available_models/set_model/set_thinking_level/get_commands/get_session_stats/get_entries (streaming)/new_session/switch_session/extension_ui_response/compact. Events: agent_start/end/settled, turn_start/end, message_start/update/end, extension_ui_request, compaction_start/end, commands_changed, extension_event, response.
 
-환경변수 시나리오(소켓 목 데몬이 미러할 것): MOCK_PI_WAKE_TURN(주도 run), MOCK_PI_LOCAL_PROMPT(확장 로컬 명령), MOCK_PI_CHUNK_MODE=signal(수동 청크 해제 — 실행 중 거부 시험), MOCK_PI_EXT_EVENT(작업/DAG+이름없는 이형 이벤트), MOCK_PI_APPROVE(승인 요청), MOCK_PI_TOOL, MOCK_PI_HOOK, MOCK_PI_SWITCH_FAIL, MOCK_PI_HOLD(abort 시험), MOCK_PI_RESUME_CONTRACT(재개), MOCK_PI_COMPACT_STALE_A_SCENARIO(타 세션 컴팩션 지연 응답).
+Environment-variable scenarios (the socket mock daemon must mirror them): MOCK_PI_WAKE_TURN (provider-initiated run), MOCK_PI_LOCAL_PROMPT (extension local command), MOCK_PI_CHUNK_MODE=signal (manual chunk release — tests rejection while running), MOCK_PI_EXT_EVENT (task/DAG + unnamed variant events), MOCK_PI_APPROVE (approval request), MOCK_PI_TOOL, MOCK_PI_HOOK, MOCK_PI_SWITCH_FAIL, MOCK_PI_HOLD (abort test), MOCK_PI_RESUME_CONTRACT (resume), MOCK_PI_COMPACT_STALE_A_SCENARIO (delayed compaction response from another session).
 
-## 5. 재구축 팀 지침 (explore 결론)
+## 5. Guidance for the rebuild team (explore conclusions)
 
-1. protocol.go 프레임 어휘가 이미 완전 — 스키마 원천으로 사용
-2. shared_provider+process+process_group → omorpc 소켓 클라이언트(~/.omo/agent/rpc/rpc.sock, JSONL, sessionId 디멀티플렉스)
-3. Manager/Session은 프로세스 소유권만 잃고 순수 클라이언트 오케스트레이션으로 생존
-4. 지속 콜백 3종은 저장소 쓰기 경계로 생존
-5. 목 데몬은 같은 프레임 순서+같은 환경변수 변주
-6. 락 질서 단순화(sharedProvider.mu 소멸)는 패키지 주석에 명시
-7. 세대 리스는 감축 가능성 검토
+1. The protocol.go frame vocabulary is already complete — use it as the schema source
+2. shared_provider+process+process_group → the omorpc socket client (~/.omo/agent/rpc/rpc.sock, JSONL, sessionId demultiplexing)
+3. Manager/Session lose only process ownership and survive as pure client orchestration
+4. The 3 persistence callbacks survive as the store write boundary
+5. The mock daemon uses the same frame ordering + the same environment-variable variations
+6. State the simplified lock order (sharedProvider.mu gone) in the package comment
+7. Review whether the generation lease can be reduced

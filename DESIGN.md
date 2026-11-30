@@ -1070,37 +1070,37 @@ when the pinned Send and the text floor genuinely cannot fit; clipping the
 row is never allowed to push Send out of reach. The question window remains
 the answering surface for multi-question requests and approvals.
 
-## 세션 실행 표시
+## Session run indicators
 
-- 메인 세션의 실행 상태와 서브에이전트 실행 수는 별개로 표시합니다. 자식 작업이 없어도 메인 세션이 응답하거나 압축 중이면 실행 표시가 켜집니다.
-- 세션이 연결되어 있다는 표시와 화면에 배치되어 있다는 표시는 실제 작업 중 표시를 대신하지 않습니다.
-- 실행 종료는 서버가 확인한 상태로 반영하며, 늦게 도착한 이전 조회 결과가 더 최신의 실행 상태를 덮어쓰지 않습니다.
-- 도구, 목표, 활동 목록, DAG, 사이드바의 실행 중 표시는 모두
-  `--th-accent` 글리프·회전 표시, `--th-accent-ink` 강조한 글자와
-  `--th-accent-bg` 옅은 바탕을
-  사용합니다. 진행 표시는 `--th-dur-run` 한 주기(700ms)로 움직이고,
-  동작 줄이기에서는 정적인 글리프와 접근 가능한 실행 이름을 유지합니다.
-  완료는 `--th-success`, 실패·차단은 `--th-error`, 경고는
-  `--th-warning` 글자와 각 상태의 같은 색 옅은 바탕을 사용합니다.
-  서브에이전트 수에 메인 세션을 더하지 않습니다.
+- The main session's run state and the subagent run count are shown separately. Even with no child tasks, the run indicator turns on while the main session is responding or compacting.
+- An indicator that a session is connected, or placed on screen, never stands in for an actual working indicator.
+- Run completion reflects the state the server confirmed; a stale earlier poll result that arrives late never overwrites a newer run state.
+- Running indicators for tools, goals, the activity list, the DAG, and the
+  sidebar all use the `--th-accent` glyph and spinner, `--th-accent-ink`
+  emphasized text, and the faint `--th-accent-bg` background. Progress
+  animates on one `--th-dur-run` cycle (700ms); under reduced motion it keeps
+  a static glyph and an accessible run name.
+  Done uses `--th-success`, failed/blocked uses `--th-error`, and warnings use
+  `--th-warning` text, each with a faint background of the same color.
+  The main session is never added to the subagent count.
 
-## 통합 업데이트 대화상자
+## Combined update dialog
 
-- `/update`는 기존 명령 팔레트의 선택 후 전송 규칙을 따르고, 제공자 명령의 우선권을 유지합니다.
-- 업데이트 확인, 설치 중, 오류, 설치 완료 상태는 기존 `ModalDialog`와 확인창 스타일을 재사용합니다.
-- 확인 전에는 설치하지 않고, 설치 중에는 중복 실행을 막습니다. 창을 닫는 동작은 설치 취소와 구분하며 같은 채팅에서 결과를 다시 열 수 있습니다.
-- 설치 완료 안내는 실행 중인 엔진이 아직 교체되지 않았음을 명시하고, 작업 저장 후 데몬과 웹챗을 재시작하도록 안내합니다.
-- 상태는 `role="status"`, 오류는 `role="alert"`로 전달하고 기존 모달의 포커스 복원과 Escape 닫기를 유지합니다.
-- 설치 오류 로그는 Secondary 크기의 고정폭 글꼴과 오류 토큰을 사용합니다. 출력은 `min(240px, 30dvh)` 안에서 스크롤하고, 짧은 화면에서는 대화상자 내용도 스크롤하여 재시도 버튼을 유지합니다.
+- `/update` follows the existing command palette's select-then-send rule and keeps provider commands' precedence.
+- The confirm, installing, error, and installed states reuse the existing `ModalDialog` and confirmation styles.
+- Nothing installs before confirmation, and duplicate runs are blocked while installing. Closing the dialog is distinct from cancelling the install, and the result can be reopened in the same chat.
+- The installed notice states that the running engine has not been replaced yet, and tells the user to save their work and restart the daemon and webchat.
+- Status is announced with `role="status"` and errors with `role="alert"`, keeping the existing modal's focus restore and Escape-to-close.
+- The install error log uses the Secondary-size monospace font and the error token. Output scrolls within `min(240px, 30dvh)`, and on short screens the dialog content scrolls too so the Retry button stays reachable.
 
-## 엔진 다시 시작
+## Engine restart
 
-- 인증된 `POST /api/system/engine/restart`가 실행 중인 omo 엔진 프로세스만 제자리에서 교체합니다. omo-webchat 자체는 재시작하지 않고 사용자의 로그인 상태도 유지됩니다.
-- 서버가 시작하지 않은 엔진(서버가 강제 종료된 뒤 남은 엔진 등)도 Linux와 macOS에서는, 이 서버의 RPC 소켓을 맡고 RPC 핸드셰이크에 응답하며 같은 사용자로 실행 중인 자기 프로세스 그룹의 리더라면 다른 런처가 시작했더라도 프로세스 그룹 전체를 종료하고 이 서버가 시작한 엔진으로 교체합니다. 그 엔진에서 실행 중이던 채팅은 끝납니다. 교체된 엔진도 이 서버가 시작한 것이 아니면 이전처럼 409로 거부합니다. Windows에서는 서버가 시작하지 않은 엔진의 재시작을 계속 거부합니다.
-- 설치 업데이트와 같은 단일 실행 잠금을 공유해 둘이 동시에 실행되지 않고, 진행 중일 때 들어온 두 번째 요청은 거부합니다.
-- 열린 채팅은 새 엔진 연결에서 자동으로 다시 열리지만, 교체 순간 스트리밍 중이던 답변은 중단됩니다. 확인 화면은 실행 중인 채팅이 있을 때 경고를 표시합니다.
-- 설정 메뉴의 시스템 상태 아래 **omo 엔진 다시 시작** 항목이 확인 대화상자를 열어 이 엔드포인트를 호출합니다. 설치 업데이트 후 새 버전 적용에도 같은 동작을 사용합니다.
-- 업데이트 없이 단독으로도 실행할 수 있어, 오래 실행된 엔진을 새로 시작하는 용도로도 사용합니다.
+- An authenticated `POST /api/system/engine/restart` replaces only the running omo engine process in place. omo-webchat itself is not restarted, and the user stays logged in.
+- On Linux and macOS, an engine the server did not start (such as one left behind after the server was killed) is also handled: if it serves this server's RPC socket, answers the RPC handshake, runs as the same user, and leads its own process group, its whole process group is stopped and replaced by an engine this server starts, even when another launcher started it. Chats running on it end. If the replacement still was not started by this server, the request is refused with 409 as before. On Windows, restarting an engine the server did not start is still refused.
+- It shares the single-run lock with installation updates, so the two never run at the same time, and a second request arriving while one runs is refused.
+- Open chats reopen automatically on the new engine connection, but an answer streaming at the moment of replacement is interrupted. The confirmation screen shows a warning when chats are running.
+- The **Restart omo engine** item under System status in the settings menu opens a confirmation dialog that calls this endpoint. Applying a new version after an installation update uses the same action.
+- It can also run on its own without an update, to start fresh after the engine has been running for a long time.
 
 ## New chat and Omo availability
 

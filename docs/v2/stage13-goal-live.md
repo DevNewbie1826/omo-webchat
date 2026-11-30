@@ -2,7 +2,7 @@
 
 ## Evidence
 
-- User requirement (2026-09-03): "골이 설정되면 실시간으로 보이면 좋겠음" — when a goal is
+- User requirement (2026-09-03): "When a goal is set, I'd like to see it live" — when a goal is
   set on the CLI side, the web should show it live.
 - Assets: stage-8 push infra (sessions.subscribe + activity frames), stage-11 in-place
   sessions (the web opens THE session), stage-12 disk-surface pattern (task store read
