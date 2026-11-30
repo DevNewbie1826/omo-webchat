@@ -182,7 +182,7 @@ export function ToolCard(props: ToolCardProps) {
   const command = record ? nonEmptyString(record["command"]) : undefined;
   const askUser = askUserToolSummary(toolName, props.args, props.details);
   // Question tools replace the raw-args invocation with the omo-style line:
-  // `답을 기다림` / `나중에 답` while running, `status; N answered; N
+  // `wait for answer` / `answer later` while running, `status; N answered; N
   // unanswered` once done (IS-9). The full args stay in the expanded body.
   const askUserLine = askUser === undefined
     ? undefined

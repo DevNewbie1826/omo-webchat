@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  *
  * When the expanded panel is squeezed to an extreme height (below roughly
  * 24px of visible box), the first thing inside the scrollport is a section
- * header row ("에이전트" + counts, the DAG toolbar, the todo title) clipped
+ * header row ("Agents" + counts, the DAG toolbar, the todo title) clipped
  * mid-glyph by the panel's top padding edge - half-cut text that reads as a
  * rendering bug. Rows that short cannot show a header legibly, so the
  * headers must be hidden while the list content keeps scrolling.
