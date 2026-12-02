@@ -344,6 +344,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		PublicURL:   cfg.PublicURL,
 	})
 	sessions := auth.NewSessionStore(ctx, cfg.Password, logger)
+	closeRevokedSockets(cfg, sessions, bridge)
 	authorizer := identity.NewAuthorizer(identities, func(projectID string) bool {
 		_, err := cursors.GetWorkspace(projectID)
 		return err == nil
