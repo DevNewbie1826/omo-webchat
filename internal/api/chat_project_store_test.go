@@ -23,7 +23,7 @@ func newProjectStoreHTTPFixture(t *testing.T) (taskHTTPFixture, string) {
 	if err := store.SaveChat(cursorstore.Chat{ID: "project", WorkspaceID: ws.ID, CWD: ws.Path, DurableSessionID: "parent"}); err != nil {
 		t.Fatal(err)
 	}
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

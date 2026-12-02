@@ -44,7 +44,7 @@ func TestChatGoalEndpointIsProtectedCatalogScopedAndConfined(t *testing.T) {
 		t.Fatalf("unauthorized status = %d", unauthorized.Code)
 	}
 
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestChatGoalEndpointTreatsCorruptAndMissingAsNoGoal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(goalDir, goalTestSessionID+".json"), []byte(`{"goal": {`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

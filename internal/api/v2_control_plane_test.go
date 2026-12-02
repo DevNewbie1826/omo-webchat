@@ -64,7 +64,7 @@ func TestCreateChatRejectsResumeIdentity(t *testing.T) {
 
 func TestLegacyWebSocketRouteIsGone(t *testing.T) {
 	s, _, _ := newChatCreateTestServer(t)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

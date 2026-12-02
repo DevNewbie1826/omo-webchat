@@ -29,7 +29,7 @@ func newTaskHTTPFixture(t *testing.T) taskHTTPFixture {
 	if err := store.SaveChat(chat); err != nil {
 		t.Fatal(err)
 	}
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

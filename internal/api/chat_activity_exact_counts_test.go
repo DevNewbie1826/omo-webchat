@@ -72,7 +72,7 @@ func TestActivityEndpointExactCountsBeyondDigestCap(t *testing.T) {
 	writeRun("run-alpha", "running", "running", "completed")
 	writeRun("run-beta", "running", "pending")
 
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
