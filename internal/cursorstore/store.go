@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DevNewbie1826/omo-webchat/internal/dirsync"
+	"github.com/DevNewbie1826/omo-webchat/internal/atomicfile"
 )
 
 var (
@@ -192,52 +192,8 @@ func OpenWithClock(path string, clock Clock) (*Store, error) {
 // target, then fsync the directory. Mode is 0600. On failure the in-memory
 // state is left untouched, so no partial state is ever observable.
 func (s *Store) flushLocked(candidate State) error {
-	persistErr := func(op string, err error) error {
-		return fmt.Errorf("%w: %s: %w", ErrPersistence, op, err)
-	}
-	raw, err := json.MarshalIndent(candidate, "", "  ")
-	if err != nil {
-		return persistErr("encoding state", err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".cursorstore-*")
-	if err != nil {
-		return persistErr("creating temp file", err)
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName) // no-op after successful rename
-	closeOnFailure := func(op string, opErr error) error {
-		if closeErr := tmp.Close(); closeErr != nil {
-			return persistErr(op, errors.Join(opErr, fmt.Errorf("closing temp file: %w", closeErr)))
-		}
-		return persistErr(op, opErr)
-	}
-	if _, err := tmp.Write(raw); err != nil {
-		return closeOnFailure("writing temp file", err)
-	}
-	if err := tmp.Chmod(0o600); err != nil {
-		return closeOnFailure("setting temp file mode", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return closeOnFailure("syncing temp file", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return persistErr("closing temp file", err)
-	}
-	if err := os.Rename(tmpName, s.path); err != nil {
-		return persistErr("replacing state file", err)
-	}
-	dir, err := os.Open(filepath.Dir(s.path))
-	if err != nil {
-		return persistErr("opening state directory", err)
-	}
-	if err := dirsync.Handle(dir); err != nil {
-		if closeErr := dir.Close(); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("closing state directory: %w", closeErr))
-		}
-		return persistErr("syncing state directory", err)
-	}
-	if err := dir.Close(); err != nil {
-		return persistErr("closing state directory", err)
+	if err := atomicfile.WriteJSON(s.path, candidate, 0o600); err != nil {
+		return fmt.Errorf("%w: %w", ErrPersistence, err)
 	}
 	s.data = candidate
 	return nil
