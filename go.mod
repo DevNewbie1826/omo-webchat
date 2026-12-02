@@ -2,7 +2,13 @@ module github.com/DevNewbie1826/omo-webchat
 
 go 1.26
 
-require github.com/lxzan/gws v1.8.8
+require (
+	github.com/coreos/go-oidc/v3 v3.21.0
+	github.com/lxzan/gws v1.8.8
+	golang.org/x/oauth2 v0.36.0
+)
+
+require github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 
 require (
 	github.com/Microsoft/go-winio v0.6.2

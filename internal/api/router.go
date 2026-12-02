@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/DevNewbie1826/omo-webchat/frontend"
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
@@ -38,6 +39,7 @@ type Server struct {
 	cfg              *config.Config
 	cursors          *cursorstore.Store
 	sessions         *auth.SessionStore
+	oidc             *oidcLogin
 	identities       *identity.Store
 	authorizer       *identity.Authorizer
 	projectLifecycle projectLifecycle
@@ -47,6 +49,7 @@ type Server struct {
 	bridge           http.Handler
 	logger           *slog.Logger
 	ctx              context.Context
+	now              func() time.Time
 
 	// Installation updates and engine restarts replace the same binary, so
 	// both endpoints single-flight on one mutex and never overlap.
@@ -78,6 +81,16 @@ func WithIdentity(store *identity.Store, authorizer *identity.Authorizer) Option
 	return func(server *Server) {
 		server.identities = store
 		server.authorizer = authorizer
+		if server.now == nil {
+			server.now = time.Now
+		}
+	}
+}
+
+// WithClock supplies the API server's time source.
+func WithClock(now func() time.Time) Option {
+	return func(server *Server) {
+		server.now = now
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
+	"github.com/DevNewbie1826/omo-webchat/internal/oidc"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
@@ -343,7 +344,11 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		ChatVersion: func(id string) uint64 { return apiServer.chatLifecycleVersion(id) },
 		PublicURL:   cfg.PublicURL,
 	})
-	sessions := auth.NewSessionStore(ctx, cfg.Password, logger)
+	var sessionOptions []auth.Option
+	if cfg.OIDCIssuer != "" {
+		sessionOptions = append(sessionOptions, auth.WithAbsoluteCap(auth.SessionAbsoluteCap))
+	}
+	sessions := auth.NewSessionStore(ctx, cfg.Password, logger, sessionOptions...)
 	closeRevokedSockets(cfg, sessions, bridge)
 	authorizer := identity.NewAuthorizer(identities, func(projectID string) bool {
 		_, err := cursors.GetWorkspace(projectID)
@@ -353,6 +358,12 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	stopWatcher := apiServer.startRPCWatcher(ensured.Client)
 	defer stopWatcher()
 	apiServer.queue = queue
+	if cfg.OIDCIssuer != "" {
+		if apiServer.oidc, err = newOIDCLogin(cfg, logger, oidc.Clock{}); err != nil {
+			return fmt.Errorf("configuring OIDC sign-in: %w", err)
+		}
+		go apiServer.oidc.rp.Run(ctx)
+	}
 	// The restart sequence never calls Stop: closing the shared client is
 	// terminal for every chat. Owned supervisor groups are stopped; an engine
 	// serving this server's socket is also retired by process group when its
