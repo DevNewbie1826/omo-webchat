@@ -93,7 +93,7 @@ func TestSystemEngineRestartTimeoutKeepsInstallationExcluded(t *testing.T) {
 		}
 		t.Logf("cleanup: retirement gate released, old group %d drained, barrier joined; HTTP listener %s closes on return", pid, server.URL)
 	}()
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

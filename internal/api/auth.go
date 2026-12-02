@@ -28,7 +28,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := s.sessions.Create(r.Context())
+	token, err := s.sessions.Create(r.Context(), "local")
 	if err != nil {
 		s.logger.Error("creating session token", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")

@@ -58,7 +58,7 @@ func TestUnifiedSessionRecency(t *testing.T) {
 			}
 			server := httptest.NewServer(s.Handler())
 			defer server.Close()
-			token, err := s.sessions.Create(t.Context())
+			token, err := s.sessions.Create(t.Context(), "local")
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -33,7 +33,7 @@ func TestExplicitSessionUse(t *testing.T) {
 	if err := st.SaveChat(chat); err != nil {
 		t.Fatal(err)
 	}
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

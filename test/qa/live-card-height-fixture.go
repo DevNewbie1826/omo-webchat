@@ -217,7 +217,7 @@ func handleLogin(sessions *auth.SessionStore) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "invalid password")
 			return
 		}
-		token, err := sessions.Create(r.Context())
+		token, err := sessions.Create(r.Context(), "local")
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "internal server error")
 			return
@@ -640,7 +640,9 @@ func run() error {
 		writeError(w, http.StatusNotFound, "stub fixture: unsupported API route")
 	})
 
-	mux.Handle("/api/", sessions.Middleware(protected))
+	mux.Handle("/api/", sessions.Middleware(func(userID string) (auth.Principal, bool) {
+		return auth.Principal{UserID: userID, Admin: userID == "local"}, userID == "local"
+	}, protected))
 	mux.Handle("/", staticHandler())
 
 	listener, err := net.Listen("tcp", *address)

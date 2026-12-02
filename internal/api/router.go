@@ -114,9 +114,16 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("POST /api/system/update", s.handleSystemUpdate)
 	protected.HandleFunc("POST /api/system/engine/restart", s.handleSystemEngineRestart)
 
-	mux.Handle("/api/", s.sessions.Middleware(protected))
+	mux.Handle("/api/", s.sessions.Middleware(localPrincipal, protected))
 	mux.Handle("/", s.staticHandler())
 	return mux
+}
+
+func localPrincipal(userID string) (auth.Principal, bool) {
+	if userID != "local" {
+		return auth.Principal{}, false
+	}
+	return auth.Principal{UserID: userID, Admin: true}, true
 }
 
 func (s *Server) staticHandler() http.Handler {

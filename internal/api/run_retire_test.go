@@ -152,7 +152,7 @@ func TestEngineRestartRefusesUnownedSuccessor(t *testing.T) {
 	}
 	server := httptest.NewServer(s.Handler())
 	t.Cleanup(server.Close)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +389,7 @@ func TestEngineRestartBoundsStalledSuccessorNegotiation(t *testing.T) {
 				server.Close()
 				t.Logf("cleanup: HTTP listener %s closed and handlers joined", server.URL)
 			}()
-			token, err := s.sessions.Create(t.Context())
+			token, err := s.sessions.Create(t.Context(), "local")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -466,7 +466,7 @@ func startBudgetRestartHTTP(t *testing.T, lifecycle *recoveryDaemonLifecycle, cl
 	s.restartEngine = engineRestarterWithBudget(lifecycle, client, 500*time.Millisecond)
 	server := httptest.NewServer(s.Handler())
 	requestCtx, cancelRequest := context.WithTimeout(t.Context(), 8*time.Second)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
