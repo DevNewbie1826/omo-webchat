@@ -53,7 +53,8 @@ func TestJSONObjectFieldsMatchStructTags(t *testing.T) {
 		{shape: "grant", value: Grant{}},
 		{shape: "project", value: ProjectSettings{}},
 		{shape: "invite", value: Invite{}},
-		{shape: "empty", value: Account{}},
+		{shape: "account", value: Account{}},
+		{shape: "accountGroup", value: AccountGroup{}},
 	} {
 		t.Run(schema.shape, func(t *testing.T) {
 			expected := jsonObjectFields(schema.shape)
@@ -89,6 +90,9 @@ func TestJSONObjectFieldsMatchStructTags(t *testing.T) {
 			}
 			written := writtenRootFields(t)
 			for name := range actual {
+				if name == "accountGroups" || name == "nextAccountID" {
+					continue
+				}
 				if _, ok := written[name]; !ok {
 					t.Errorf("state writer drops root JSON field %q", name)
 				}

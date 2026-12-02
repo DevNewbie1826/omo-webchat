@@ -4,6 +4,7 @@ package identity
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -12,6 +13,10 @@ var (
 	ErrPersistence      = errors.New("identity: persistence failed")
 	ErrInvalid          = errors.New("identity: invalid value")
 	ErrIdentityConflict = errors.New("identity: issuer and subject already assigned")
+	ErrAccountConflict  = errors.New("identity: account name or ID conflict")
+	ErrAccountDisabled  = errors.New("identity: account user is disabled")
+	ErrAccountDeleted   = errors.New("identity: account is deleted")
+	ErrAccountRange     = errors.New("identity: account ID range exhausted")
 )
 
 type Role uint8
@@ -111,7 +116,58 @@ type Invite struct {
 	Status     InviteStatus     `json:"status,omitempty"`
 }
 
-type Account struct{}
+type Account struct {
+	UserID      string `json:"userId"`
+	Username    string `json:"username"`
+	UID         int    `json:"uid"`
+	GID         int    `json:"gid"`
+	Home        string `json:"home"`
+	Locked      bool   `json:"locked"`
+	Provisioned bool   `json:"provisioned"`
+	Deleted     bool   `json:"deleted"`
+}
+
+type AccountAllocation struct {
+	UserID   string
+	Username string
+	Home     string
+}
+
+type AccountGroupKind string
+
+const (
+	ProjectAccountGroup AccountGroupKind = "project"
+	TeamAccountGroup    AccountGroupKind = "team"
+)
+
+type AccountGroupAllocation struct {
+	Kind       AccountGroupKind
+	ResourceID string
+	Name       string
+}
+
+type AccountGroup struct {
+	Kind       AccountGroupKind `json:"kind"`
+	ResourceID string           `json:"resourceId"`
+	Name       string           `json:"name"`
+	GID        int              `json:"gid"`
+}
+
+type UIDRange struct {
+	min int
+	max int
+}
+
+func NewUIDRange(min, max int) (UIDRange, error) {
+	if min < 1000 || min > max || max > 65535 {
+		return UIDRange{}, fmt.Errorf("%w: UID/GID range must be between 1000 and 65535", ErrInvalid)
+	}
+	return UIDRange{min: min, max: max}, nil
+}
+
+func (r UIDRange) Contains(id int) bool { return id >= r.min && id <= r.max }
+func (r UIDRange) Min() int             { return r.min }
+func (r UIDRange) Max() int             { return r.max }
 
 type Change struct {
 	ProjectIDs []string `json:"projectIds,omitempty"`
@@ -129,6 +185,8 @@ type diskState struct {
 	Projects   map[string]ProjectSettings `json:"projects"`
 	Layouts    map[string]json.RawMessage `json:"layouts"`
 	Accounts   map[string]Account         `json:"accounts"`
+	Groups     map[string]AccountGroup    `json:"accountGroups"`
+	NextID     int                        `json:"nextAccountID,omitempty"`
 }
 
 func emptyState() diskState {
@@ -142,5 +200,6 @@ func emptyState() diskState {
 		Projects:   map[string]ProjectSettings{},
 		Layouts:    map[string]json.RawMessage{},
 		Accounts:   map[string]Account{},
+		Groups:     map[string]AccountGroup{},
 	}
 }

@@ -14,12 +14,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DevNewbie1826/omo-webchat/internal/accounts"
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/oidc"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
+	"github.com/DevNewbie1826/omo-webchat/internal/privhelper"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
@@ -325,6 +327,23 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	identities, err := openIdentityStore(filepath.Join(stateDir, "identity-v1.json"), cursors)
 	if err != nil {
 		return fmt.Errorf("opening identity store: %w", err)
+	}
+	if cfg.MultiUser {
+		supervisor := privhelper.NewClient(cfg.SupervisorSocket)
+		defer func() {
+			if err := supervisor.Close(); err != nil {
+				logger.Error("closing account supervisor client", "err", err)
+			}
+		}()
+		accountConfig := *cfg
+		accountConfig.StateDir = stateDir
+		accountManager, err := accounts.New(identities, supervisor, &accountConfig, logger)
+		if err != nil {
+			return fmt.Errorf("configuring multi-user accounts: %w", err)
+		}
+		if err := accountManager.Startup(ctx); err != nil {
+			return fmt.Errorf("re-materializing multi-user accounts: %w", err)
+		}
 	}
 	queue, err := sendqueue.Load(filepath.Join(stateDir, "queue-v1.json"))
 	if err != nil {

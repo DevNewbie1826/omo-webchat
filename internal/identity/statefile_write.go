@@ -9,10 +9,11 @@ import (
 )
 
 func writeState(path string, state diskState) error {
-	fields := []struct {
+	type field struct {
 		name  string
 		value any
-	}{
+	}
+	fields := []field{
 		{name: "accounts", value: state.Accounts},
 		{name: "grants", value: state.Grants},
 		{name: "identities", value: state.Identities},
@@ -21,6 +22,12 @@ func writeState(path string, state diskState) error {
 		{name: "teams", value: state.Teams},
 		{name: "users", value: state.Users},
 		{name: "version", value: state.Version},
+	}
+	if len(state.Groups) > 0 {
+		fields = append(fields, field{name: "accountGroups", value: state.Groups})
+	}
+	if state.NextID > 0 {
+		fields = append(fields, field{name: "nextAccountID", value: state.NextID})
 	}
 	raw := []byte{'{'}
 	for index, field := range fields {

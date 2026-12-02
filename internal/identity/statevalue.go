@@ -68,6 +68,10 @@ func cloneState(state diskState) diskState {
 	for id, account := range state.Accounts {
 		copyState.Accounts[id] = account
 	}
+	for id, group := range state.Groups {
+		copyState.Groups[id] = group
+	}
+	copyState.NextID = state.NextID
 	return copyState
 }
 
