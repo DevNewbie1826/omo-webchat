@@ -105,11 +105,11 @@ describe("login layout and type contracts", () => {
       .toBe("var(--login-desktop-secondary-size)");
   });
 
-  it("keeps English alert wrapping and uses Korean login word wrapping", () => {
+  it("balances Korean login alerts and keeps English wrapping unchanged", () => {
     const koreanSelector = 'html[lang="ko"] .th-login .th-alert > span';
     expect(declaration(login, { selector: koreanSelector, property: "word-break" })).toBe("keep-all");
     expect(declaration(login, { selector: koreanSelector, property: "overflow-wrap" })).toBe("anywhere");
-    expect(declaration(login, { selector: koreanSelector, property: "text-wrap" })).toBe("pretty");
+    expect(declaration(login, { selector: koreanSelector, property: "text-wrap" })).toBe("balance");
     expect(declaration(controls, { selector: ".th-alert", property: "word-break" })).toBe("keep-all");
     expect(declaration(controls, { selector: ".th-alert", property: "overflow-wrap" })).toBe("anywhere");
 

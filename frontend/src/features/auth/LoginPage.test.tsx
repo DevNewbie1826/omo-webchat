@@ -5,6 +5,8 @@ import type { Root } from "react-dom/client";
 import { I18nContext } from "../../i18n";
 import type { I18nValue } from "../../i18n";
 import { translate } from "../../i18n";
+import en from "../../i18n/locales/en.json";
+import ko from "../../i18n/locales/ko.json";
 import { LoginPage } from "./LoginPage";
 import type { AuthMethods } from "./auth";
 
@@ -179,15 +181,35 @@ describe("LoginPage SSO authentication", () => {
       .toBe(translate("en", `login.ssoError.${code}`));
   });
 
-  it.each([
-    ["idp_error", "en", "Sign in with SSO to try again"],
-    ["idp_error", "ko", "SSO로\u00a0다시\u00a0로그인"],
-    ["invalid_token", "en", "Sign in with SSO to try again"],
-    ["invalid_token", "ko", "SSO로\u00a0다시\u00a0로그인"],
-  ] as const)("gives a next step for %s in %s", async (code, lang, nextStep) => {
-    await renderLogin(`/login?error=${code}`, { oidc: true, password: false }, lang);
+  it("keeps intended nonbreaking joins in every SSO error translation", () => {
+    const expectedJoins: Readonly<Record<string, readonly string[]>> = {
+      "login.ssoError.expired": ["다시\u00a0시도해\u00a0주세요."],
+      "login.ssoError.state_mismatch": ["다시\u00a0시도해\u00a0주세요."],
+      "login.ssoError.idp_error": ["SSO로\u00a0다시\u00a0로그인해\u00a0주세요."],
+      "login.ssoError.exchange_failed": ["다시\u00a0시도해\u00a0주세요."],
+      "login.ssoError.invalid_token": ["SSO로\u00a0다시\u00a0로그인해\u00a0주세요."],
+      "login.ssoError.not_invited": ["초대를\u00a0요청하세요."],
+      "login.ssoError.disabled": [],
+      "login.ssoError.provisioning": ["다시\u00a0시도해\u00a0주세요."],
+      "login.ssoError.capacity": ["다시\u00a0시도해\u00a0주세요."],
+      "login.ssoError.idp_unavailable": [
+        "사용할\u00a0수\u00a0없습니다.",
+        "다시\u00a0시도해\u00a0주세요.",
+      ],
+      "login.ssoError.generic": ["다시\u00a0시도해\u00a0주세요."],
+    };
+    const koreanErrors = Object.entries(ko).filter(([key]) => key.startsWith("login.ssoError."));
+    const englishErrors = Object.entries(en).filter(([key]) => key.startsWith("login.ssoError."));
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(nextStep);
+    expect(koreanErrors.map(([key]) => key).sort()).toEqual(Object.keys(expectedJoins).sort());
+    for (const [key, message] of koreanErrors) {
+      const joins = expectedJoins[key] ?? [];
+      for (const join of joins) expect(message).toContain(join);
+      expect(message.match(/\u00a0/g) ?? []).toHaveLength(
+        joins.reduce((count, join) => count + [...join].filter((char) => char === "\u00a0").length, 0),
+      );
+    }
+    expect(englishErrors.every(([, message]) => !message.includes("\u00a0"))).toBe(true);
   });
 
   it.each([

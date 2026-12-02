@@ -172,7 +172,7 @@
 html[lang="ko"] .th-login .th-alert > span {
   word-break: keep-all;
   overflow-wrap: anywhere;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .th-login-foot {
