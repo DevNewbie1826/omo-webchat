@@ -29,6 +29,7 @@ func TestHelloReportsLiveServerVersion(t *testing.T) {
 		ServerVersionFunc: func() string {
 			return version
 		},
+		Principal: LocalAdminForTests, Authorize: AllowAllForTests,
 	}))
 	t.Cleanup(server.Close)
 
@@ -73,6 +74,8 @@ func TestHelloReportsConstantServerVersion(t *testing.T) {
 		Manager:       manager,
 		Store:         store,
 		ServerVersion: "constant-version",
+		Principal:     LocalAdminForTests,
+		Authorize:     AllowAllForTests,
 	}))
 	t.Cleanup(server.Close)
 

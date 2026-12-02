@@ -430,7 +430,7 @@ func TestPreviewDiscardedAfterSupersedingCreateOrUnbind(t *testing.T) {
 					return meta, err
 				}
 				rec := cursorstore.Chat{ID: "preview", WorkspaceID: "workspace", SessionFile: "blocked", DurableSessionID: "durable"}
-				h := &Handler{cfg: Config{HistoryTimeout: time.Minute, Logger: slog.Default()}}
+				h := &Handler{cfg: Config{HistoryTimeout: time.Minute, Logger: slog.Default(), Principal: LocalAdminForTests, Authorize: AllowAllForTests}}
 				c := &connection{bridge: h, helloVersion: 4, ctx: t.Context()}
 				sub := newSubscriber(c)
 				c.sub = sub

@@ -32,6 +32,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc/omorpctest"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge/testsupport"
 )
 
 const (
@@ -338,7 +339,7 @@ func run() error {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	sessions := auth.NewSessionStore(ctx, password, logger)
 	bridge := wsbridge.New(wsbridge.Config{
-		Context: ctx, Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger,
+		Context: ctx, Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, Principal: testsupport.LocalAdminForTests, Authorize: testsupport.AllowAllForTests,
 	})
 	server := api.New(ctx, &config.Config{Root: *root}, store, sessions, manager, bridge, logger)
 	app := server.Handler()

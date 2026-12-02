@@ -25,6 +25,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc/omorpctest"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge/testsupport"
 )
 
 func serve(ctx context.Context) (failure error) {
@@ -76,7 +77,7 @@ func serve(ctx context.Context) (failure error) {
 		failure = errors.Join(failure, manager.CloseAll(closeCtx))
 	}()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	bridge := wsbridge.New(wsbridge.Config{Context: ctx, Manager: manager, Store: store, Logger: logger, ServerVersion: client.ServerVersion()})
+	bridge := wsbridge.New(wsbridge.Config{Context: ctx, Manager: manager, Store: store, Logger: logger, ServerVersion: client.ServerVersion(), Principal: testsupport.LocalAdminForTests, Authorize: testsupport.AllowAllForTests})
 	defer bridge.CloseConnections()
 	sessions := auth.NewSessionStore(ctx, "todo-qa-password", logger)
 	app := api.New(ctx, &config.Config{Root: root, StateDir: root, Password: "todo-qa-password", Provider: "omo"}, store, sessions, manager, bridge, logger)

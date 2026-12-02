@@ -27,6 +27,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc/omorpctest"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge/testsupport"
 )
 
 // mediaPNGBase64 is a 69-byte 1x1 red PNG. The endpoint test pins exact-byte
@@ -100,12 +101,12 @@ func newMediaHarness(t *testing.T) *mediaHarness {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	authStore := auth.NewSessionStore(t.Context(), "pw", logger)
 	bridge := wsbridge.New(wsbridge.Config{
-		Context: t.Context(), Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger,
+		Context: t.Context(), Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, Principal: testsupport.LocalAdminForTests, Authorize: testsupport.AllowAllForTests,
 	})
 	server := New(t.Context(), &config.Config{Root: root}, store, authStore, manager, bridge, logger)
 	httpServer := httptest.NewServer(server.Handler())
 	t.Cleanup(httpServer.Close)
-	token, err := authStore.Create(t.Context())
+	token, err := authStore.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

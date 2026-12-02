@@ -23,6 +23,7 @@ import (
 
 func main() {
 	root := flag.String("root", "", "exclusive temporary runtime")
+	addr := flag.String("addr", "127.0.0.1:25372", "control listener address")
 	flag.Parse()
 	if *root == "" {
 		log.Fatal("root required")
@@ -151,7 +152,7 @@ func main() {
 		}
 		reply(map[string]any{"ok": true})
 	})
-	listener, err := net.Listen("tcp", "127.0.0.1:25372")
+	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -57,11 +57,13 @@ func TestGoalWatchPushesOnChange(t *testing.T) {
 	t.Cleanup(func() { _ = mgr.CloseAll(context.Background()) })
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sessions := auth.NewSessionStore(t.Context(), "pw", logger)
-	token, err := sessions.Create(t.Context())
+	token, err := sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := sessions.Middleware(New(Config{Manager: mgr, Store: store, ServerVersion: client.ServerVersion(), Logger: logger}))
+	handler := sessions.Middleware(func(userID string) (auth.Principal, bool) {
+		return auth.Principal{UserID: userID, Admin: userID == "local"}, userID == "local"
+	}, New(Config{Manager: mgr, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, Principal: LocalAdminForTests, Authorize: AllowAllForTests}))
 	ts := httptest.NewServer(handler)
 	t.Cleanup(ts.Close)
 

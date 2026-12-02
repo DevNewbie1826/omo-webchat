@@ -92,7 +92,7 @@ func newHeartbeatHarness(t *testing.T) *heartbeatHarness {
 		CloseTimeout: 100 * time.Millisecond,
 	})
 	t.Cleanup(func() { _ = mgr.CloseAll(context.Background()) })
-	bridge := New(Config{Manager: mgr, Store: store, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	bridge := New(Config{Manager: mgr, Store: store, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Principal: LocalAdminForTests, Authorize: AllowAllForTests})
 	server := httptest.NewServer(bridge)
 	t.Cleanup(server.Close)
 	t.Cleanup(bridge.CloseConnections)

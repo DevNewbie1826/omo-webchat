@@ -30,6 +30,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc/omorpctest"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge/testsupport"
 )
 
 // Retention bound of the bounded digest projection, as declared by the
@@ -163,7 +164,7 @@ func newEvictedCountsFixtureConfigured(t *testing.T, attachmentScope bool, confi
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	authStore := auth.NewSessionStore(t.Context(), "pw", logger)
 	bridge := wsbridge.New(wsbridge.Config{
-		Context: t.Context(), Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger,
+		Context: t.Context(), Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, Principal: testsupport.LocalAdminForTests, Authorize: testsupport.AllowAllForTests,
 	})
 	server := api.New(t.Context(), &config.Config{Root: root}, store, authStore, manager, bridge, logger)
 	httpServer := httptest.NewServer(server.Handler())
@@ -175,7 +176,7 @@ func newEvictedCountsFixtureConfigured(t *testing.T, attachmentScope bool, confi
 		_ = client.Close()
 		daemon.Stop()
 	})
-	token, err := authStore.Create(t.Context())
+	token, err := authStore.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
