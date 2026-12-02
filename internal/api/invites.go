@@ -35,10 +35,24 @@ type inviteResponse struct {
 
 func viewInvite(invite identity.Invite) inviteResponse {
 	role := invite.Role.String()
+	if invite.TargetKind == identity.InviteKindTeam {
+		role = teamInviteRole(invite)
+	}
 	return inviteResponse{
 		ID: invite.ID, TargetKind: string(invite.TargetKind), TargetID: invite.TargetID,
 		Role: role, Email: invite.Email, InvitedBy: invite.InvitedBy,
 		CreatedAt: invite.CreatedAt, ExpiresAt: invite.ExpiresAt,
+	}
+}
+
+func teamInviteRole(invite identity.Invite) string {
+	switch invite.Role {
+	case identity.RoleFollower:
+		return string(identity.TeamMember)
+	case identity.RoleEditor:
+		return string(identity.TeamManager)
+	default:
+		return ""
 	}
 }
 
@@ -117,6 +131,11 @@ func (s *Server) handleAcceptInvite(w http.ResponseWriter, r *http.Request) {
 		s.writeInviteError(w, err)
 		return
 	}
+	if invite.TargetKind == identity.InviteKindTeam {
+		s.projectLifecycle.TeamMembersChanged(invite.TargetID)
+		writeJSON(w, http.StatusOK, map[string]string{"teamId": invite.TargetID, "role": teamInviteRole(invite)})
+		return
+	}
 	s.projectLifecycle.MembersChanged(invite.TargetID)
 	writeJSON(w, http.StatusOK, map[string]string{
 		"projectId": invite.TargetID, "role": s.projectRole(principal, invite.TargetID).String(),
@@ -144,6 +163,11 @@ func (s *Server) handleRedeemInvite(w http.ResponseWriter, r *http.Request) {
 		s.writeInviteError(w, err)
 		return
 	}
+	if invite.TargetKind == identity.InviteKindTeam {
+		s.projectLifecycle.TeamMembersChanged(invite.TargetID)
+		writeJSON(w, http.StatusOK, map[string]string{"teamId": invite.TargetID, "role": teamInviteRole(invite)})
+		return
+	}
 	s.projectLifecycle.MembersChanged(invite.TargetID)
 	writeJSON(w, http.StatusOK, map[string]string{
 		"projectId": invite.TargetID, "role": s.projectRole(principal, invite.TargetID).String(),
@@ -159,6 +183,8 @@ func (s *Server) writeInviteError(w http.ResponseWriter, err error) {
 	case errors.Is(err, identity.ErrInviteGone):
 		writeJSON(w, http.StatusGone, map[string]string{"error": "invite expired or no longer active", "code": "invite_gone"})
 	case errors.Is(err, identity.ErrInviteNotFound):
+		writeError(w, http.StatusNotFound, "not found")
+	case errors.Is(err, identity.ErrTeamNotFound):
 		writeError(w, http.StatusNotFound, "not found")
 	case errors.Is(err, identity.ErrInviteLimit):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "pending invite limit reached", "code": "invite_limit"})

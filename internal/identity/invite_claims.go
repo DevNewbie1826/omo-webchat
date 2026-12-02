@@ -46,11 +46,22 @@ func (s *Store) ClaimInvite(claim InviteClaim, now time.Time) (Invite, error) {
 		if claimed.Status != InvitePending || !now.Before(claimed.ExpiresAt) {
 			return ErrInviteGone
 		}
-		if claimed.TargetKind != InviteKindProject {
+		switch claimed.TargetKind {
+		case InviteKindProject:
+			if projectRole(*state, claimed.InvitedBy, claimed.TargetID) < RoleOwner {
+				return ErrForbidden
+			}
+		case InviteKindTeam:
+			team, exists := state.Teams[claimed.TargetID]
+			if !exists {
+				return ErrTeamNotFound
+			}
+			inviter := state.Users[claimed.InvitedBy]
+			if inviter.Disabled || (!inviter.Admin && team.OwnerID != inviter.ID && team.Members[inviter.ID] != TeamManager) {
+				return ErrForbidden
+			}
+		default:
 			return ErrInvalid
-		}
-		if projectRole(*state, claimed.InvitedBy, claimed.TargetID) < RoleOwner {
-			return ErrForbidden
 		}
 		if claimed.Email != "" && (!user.EmailVerified || normalizeEmail(user.Email) != claimed.Email) {
 			return ErrInviteEmailMismatch
@@ -61,14 +72,32 @@ func (s *Store) ClaimInvite(claim InviteClaim, now time.Time) (Invite, error) {
 		if claimed.Role != RoleFollower && claimed.Role != RoleEditor {
 			return ErrInvalid
 		}
-		key := grantKey(claimed.TargetID, "user:"+user.ID)
-		grant := state.Grants[key]
-		if grant.Role < claimed.Role {
-			grant = Grant{ProjectID: claimed.TargetID, Principal: "user:" + user.ID, Role: claimed.Role}
-			state.Grants[key] = grant
+		switch claimed.TargetKind {
+		case InviteKindProject:
+			key := grantKey(claimed.TargetID, "user:"+user.ID)
+			grant := state.Grants[key]
+			if grant.Role < claimed.Role {
+				grant = Grant{ProjectID: claimed.TargetID, Principal: "user:" + user.ID, Role: claimed.Role}
+				state.Grants[key] = grant
+			}
+			change.ProjectIDs = []string{claimed.TargetID}
+			change.UserIDs = []string{user.ID}
+		case InviteKindTeam:
+			team := state.Teams[claimed.TargetID]
+			wanted := TeamMember
+			if claimed.Role == RoleEditor {
+				wanted = TeamManager
+			}
+			if wanted == TeamManager || team.Members[user.ID] == "" {
+				if team.Members == nil {
+					team.Members = make(map[string]TeamRole)
+				}
+				team.Members[user.ID] = wanted
+				state.Teams[team.ID] = team
+			}
+			change.ProjectIDs = grantedTeamProjects(*state, team.ID)
+			change.UserIDs = teamUserIDs(team)
 		}
-		change.ProjectIDs = []string{claimed.TargetID}
-		change.UserIDs = []string{user.ID}
 		claimed.Status = InviteAccepted
 		state.Invites[claimed.ID] = claimed
 		return nil
@@ -102,15 +131,21 @@ func (s *Store) DeclineInvite(inviteID, userID string, now time.Time) error {
 		}
 		invite.Status = InviteDeclined
 		state.Invites[inviteID] = invite
-		change.ProjectIDs = []string{invite.TargetID}
-		change.UserIDs = []string{user.ID}
+		if invite.TargetKind == InviteKindTeam {
+			team := state.Teams[invite.TargetID]
+			change.ProjectIDs = grantedTeamProjects(*state, team.ID)
+			change.UserIDs = teamUserIDs(team)
+		} else {
+			change.ProjectIDs = []string{invite.TargetID}
+			change.UserIDs = []string{user.ID}
+		}
 		return nil
 	})
 }
 
-// RevokeInvite closes a pending project invitation.
+// RevokeInvite closes a pending project or team invitation.
 func (s *Store) RevokeInvite(target InviteTarget, now time.Time) error {
-	if target.ActorID == "" || target.Kind != InviteKindProject || target.ID == "" || target.InviteID == "" {
+	if target.ActorID == "" || (target.Kind != InviteKindProject && target.Kind != InviteKindTeam) || target.ID == "" || target.InviteID == "" {
 		return ErrInvalid
 	}
 	change := Change{Kind: "invite"}
@@ -119,10 +154,23 @@ func (s *Store) RevokeInvite(target InviteTarget, now time.Time) error {
 		if !ok || actor.Disabled {
 			return ErrForbidden
 		}
-		if projectRole(*state, target.ActorID, target.ID) < RoleOwner {
-			return ErrForbidden
+		switch target.Kind {
+		case InviteKindProject:
+			if projectRole(*state, target.ActorID, target.ID) < RoleOwner {
+				return ErrForbidden
+			}
+			change.ProjectIDs = []string{target.ID}
+		case InviteKindTeam:
+			team, exists := state.Teams[target.ID]
+			if !exists {
+				return ErrTeamNotFound
+			}
+			if !actor.Admin && team.OwnerID != actor.ID && team.Members[actor.ID] != TeamManager {
+				return ErrForbidden
+			}
+			change.ProjectIDs = grantedTeamProjects(*state, team.ID)
+			change.UserIDs = teamUserIDs(team)
 		}
-		change.ProjectIDs = []string{target.ID}
 		invite, ok := state.Invites[target.InviteID]
 		if !ok || invite.TargetKind != target.Kind || invite.TargetID != target.ID {
 			return ErrInviteNotFound

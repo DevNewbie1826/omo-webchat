@@ -64,7 +64,7 @@ type InviteClaim struct {
 func (s *Store) CreateInvite(request InviteRequest, now time.Time) (Invite, string, error) {
 	request.Email = normalizeEmail(request.Email)
 	address, emailErr := mail.ParseAddress(request.Email)
-	if request.TargetKind != InviteKindProject ||
+	if (request.TargetKind != InviteKindProject && request.TargetKind != InviteKindTeam) ||
 		request.TargetID == "" || request.InvitedBy == "" ||
 		(request.Role != RoleFollower && request.Role != RoleEditor) ||
 		(request.Email == "" && !request.Link) ||
@@ -99,10 +99,23 @@ func (s *Store) CreateInvite(request InviteRequest, now time.Time) (Invite, stri
 		if !ok || actor.Disabled {
 			return ErrForbidden
 		}
-		if projectRole(*state, request.InvitedBy, request.TargetID) < RoleOwner {
-			return ErrForbidden
+		switch request.TargetKind {
+		case InviteKindProject:
+			if projectRole(*state, request.InvitedBy, request.TargetID) < RoleOwner {
+				return ErrForbidden
+			}
+			change.ProjectIDs = []string{request.TargetID}
+		case InviteKindTeam:
+			team, exists := state.Teams[request.TargetID]
+			if !exists {
+				return ErrTeamNotFound
+			}
+			if !actor.Admin && team.OwnerID != actor.ID && team.Members[actor.ID] != TeamManager {
+				return ErrForbidden
+			}
+			change.UserIDs = teamUserIDs(team)
+			change.ProjectIDs = grantedTeamProjects(*state, team.ID)
 		}
-		change.ProjectIDs = []string{request.TargetID}
 		pending := 0
 		for _, current := range state.Invites {
 			if current.TargetKind == request.TargetKind && current.TargetID == request.TargetID &&
@@ -135,6 +148,32 @@ func (s *Store) InvitesForTarget(kind InviteTargetKind, targetID string, now tim
 	return invites
 }
 
+// TeamInvitesFor returns pending invitations to a team for its managers.
+func (s *Store) TeamInvitesFor(teamID, actorID string, now time.Time) ([]Invite, error) {
+	state := s.snapshot()
+	team, ok := state.Teams[teamID]
+	if !ok {
+		return nil, ErrTeamNotFound
+	}
+	actor, ok := state.Users[actorID]
+	if !ok || actor.Disabled {
+		return nil, ErrTeamNotFound
+	}
+	if !actor.Admin && team.OwnerID != actor.ID && team.Members[actor.ID] != TeamManager {
+		return nil, ErrForbidden
+	}
+	invites := make([]Invite, 0)
+	for _, invite := range state.Invites {
+		if invite.TargetKind == InviteKindTeam && invite.TargetID == teamID &&
+			invite.Status == InvitePending && now.Before(invite.ExpiresAt) {
+			invites = append(invites, invite)
+		}
+	}
+	sortInvites(invites)
+	return invites, nil
+}
+
+// InvitesForEmail returns pending invitations only for the user's verified email.
 func (s *Store) InvitesForEmail(email string, verified bool, now time.Time) []Invite {
 	email = normalizeEmail(email)
 	if !verified || email == "" {
@@ -186,7 +225,15 @@ func inviteTargetActive(state diskState, invite Invite) bool {
 	if !ok || inviter.Disabled {
 		return false
 	}
-	return invite.TargetKind == InviteKindProject && projectRole(state, inviter.ID, invite.TargetID) >= RoleOwner
+	switch invite.TargetKind {
+	case InviteKindProject:
+		return projectRole(state, inviter.ID, invite.TargetID) >= RoleOwner
+	case InviteKindTeam:
+		team, exists := state.Teams[invite.TargetID]
+		return exists && (inviter.Admin || team.OwnerID == inviter.ID || team.Members[inviter.ID] == TeamManager)
+	default:
+		return false
+	}
 }
 
 func normalizeEmail(email string) string {
