@@ -190,6 +190,15 @@ type HelloFrame struct {
 	ExtraFields map[string]json.RawMessage `json:"-"`
 }
 
+// AccessChangedFrame — The viewer's role on a project changed while connected but still grants access; losing access is error code access_revoked instead.
+type AccessChangedFrame struct {
+	Role string `json:"role"`
+	Type string `json:"type"`
+	WsID string `json:"wsId"`
+	// ExtraFields preserves unknown properties for forward-compatible round trips.
+	ExtraFields map[string]json.RawMessage `json:"-"`
+}
+
 type AckFrame struct {
 	Command string  `json:"command"`
 	ID      *string `json:"id,omitempty"`
@@ -490,9 +499,11 @@ type QueueFrame struct {
 }
 
 type QueueItem struct {
-	CreatedAt int64  `json:"createdAt"`
-	HasImage  bool   `json:"hasImage"`
-	ID        string `json:"id"`
+	// Identity of the user who queued this item
+	AuthorID  *string `json:"authorId,omitempty"`
+	CreatedAt int64   `json:"createdAt"`
+	HasImage  bool    `json:"hasImage"`
+	ID        string  `json:"id"`
 	// The chat.send requestId that enqueued this item
 	RequestID *string `json:"requestId,omitempty"`
 	Text      string  `json:"text"`
@@ -1240,6 +1251,24 @@ func (v HelloFrame) MarshalJSON() ([]byte, error) {
 	return marshalWithExtra(plain(v), v.ExtraFields)
 }
 
+func (v *AccessChangedFrame) UnmarshalJSON(data []byte) error {
+	type plain AccessChangedFrame
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	extra, err := captureExtraFields(data, []string{"role", "type", "wsId"}, []string{}, []string{})
+	if err != nil {
+		return err
+	}
+	v.ExtraFields = extra
+	return nil
+}
+
+func (v AccessChangedFrame) MarshalJSON() ([]byte, error) {
+	type plain AccessChangedFrame
+	return marshalWithExtra(plain(v), v.ExtraFields)
+}
+
 func (v *AckFrame) UnmarshalJSON(data []byte) error {
 	type plain AckFrame
 	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
@@ -1713,7 +1742,7 @@ func (v *QueueItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
 		return err
 	}
-	extra, err := captureExtraFields(data, []string{"createdAt", "hasImage", "id", "requestId", "text"}, []string{}, []string{})
+	extra, err := captureExtraFields(data, []string{"authorId", "createdAt", "hasImage", "id", "requestId", "text"}, []string{}, []string{})
 	if err != nil {
 		return err
 	}
@@ -2590,6 +2619,7 @@ func (HelloFrame) serverFrame()             {}
 func (ChatGoalFrame) serverFrame()          {}
 func (ChatTodoFrame) serverFrame()          {}
 func (QueueFrame) serverFrame()             {}
+func (AccessChangedFrame) serverFrame()     {}
 func (u UnknownFrame) serverFrame()         {}
 
 func (PingFrame) clientFrame()              {}
@@ -2656,6 +2686,8 @@ const (
 	ErrorCodeCompactFailed         ErrorCode = "compact_failed"
 	ErrorCodeSendBackpressure      ErrorCode = "send_backpressure"
 	ErrorCodeQueueItemNotFound     ErrorCode = "queue_item_not_found"
+	ErrorCodeForbidden             ErrorCode = "forbidden"
+	ErrorCodeAccessRevoked         ErrorCode = "access_revoked"
 )
 
 // DurableNoticeKind values, from notice-kinds.json.
@@ -2813,6 +2845,8 @@ func NewServerFrame(wireType string) ServerFrame {
 		return new(ChatTodoFrame)
 	case "queue":
 		return new(QueueFrame)
+	case "access.changed":
+		return new(AccessChangedFrame)
 	}
 	return nil
 }
@@ -2921,7 +2955,7 @@ func ParseServerFrame(data []byte) (ServerFrame, error) {
 				return nil, err
 			}
 		case "error":
-			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"candidates": validationSchema{Type: "array", Items: &validationSchema{Type: "object", Properties: map[string]validationSchema{"hostPath": validationSchema{Type: "string"}, "id": validationSchema{Type: "string"}, "name": validationSchema{Type: "string"}}, Required: []string{"id", "name"}}}, "code": validationSchema{Type: "string", Enum: []string{"pi_eof", "resume_failed", "session_unloaded", "session_mismatch", "prompt_in_flight", "compaction_in_flight", "provider_error", "provider_disconnected", "reconnect_exhausted", "unsupported_provider", "persist_failed", "decode_failed", "incomplete_history", "external-write-detected", "session-active", "adoption_required", "bad_frame", "unknown_type", "bad_create", "bad_provider", "no_workspace", "no_chat", "start_failed", "initialize_failed", "provider_overflow", "provider_timeout", "bad_approval", "bad_resume", "bad_send", "bad_set", "set_model_failed", "set_thinking_failed", "approval_failed", "no_session", "send_failed", "compact_failed", "send_backpressure", "queue_item_not_found"}}, "command": validationSchema{Type: "string"}, "dangling": validationSchema{Type: "boolean"}, "knownLeaf": validationSchema{Type: "string"}, "message": validationSchema{Type: "string"}, "observedLeaf": validationSchema{Type: "string"}, "requestId": validationSchema{Type: "string"}, "sessionId": validationSchema{Type: "string"}, "type": validationSchema{Const: "error"}}, Required: []string{"type", "message"}}); err != nil {
+			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"candidates": validationSchema{Type: "array", Items: &validationSchema{Type: "object", Properties: map[string]validationSchema{"hostPath": validationSchema{Type: "string"}, "id": validationSchema{Type: "string"}, "name": validationSchema{Type: "string"}}, Required: []string{"id", "name"}}}, "code": validationSchema{Type: "string", Enum: []string{"pi_eof", "resume_failed", "session_unloaded", "session_mismatch", "prompt_in_flight", "compaction_in_flight", "provider_error", "provider_disconnected", "reconnect_exhausted", "unsupported_provider", "persist_failed", "decode_failed", "incomplete_history", "external-write-detected", "session-active", "adoption_required", "bad_frame", "unknown_type", "bad_create", "bad_provider", "no_workspace", "no_chat", "start_failed", "initialize_failed", "provider_overflow", "provider_timeout", "bad_approval", "bad_resume", "bad_send", "bad_set", "set_model_failed", "set_thinking_failed", "approval_failed", "no_session", "send_failed", "compact_failed", "send_backpressure", "queue_item_not_found", "forbidden", "access_revoked"}}, "command": validationSchema{Type: "string"}, "dangling": validationSchema{Type: "boolean"}, "knownLeaf": validationSchema{Type: "string"}, "message": validationSchema{Type: "string"}, "observedLeaf": validationSchema{Type: "string"}, "requestId": validationSchema{Type: "string"}, "sessionId": validationSchema{Type: "string"}, "type": validationSchema{Const: "error"}}, Required: []string{"type", "message"}}); err != nil {
 				return nil, err
 			}
 		case "notice":
@@ -2945,7 +2979,11 @@ func ParseServerFrame(data []byte) (ServerFrame, error) {
 				return nil, err
 			}
 		case "queue":
-			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"engine": validationSchema{Type: "object", Properties: map[string]validationSchema{"ordered": validationSchema{Type: "array", Items: &validationSchema{Type: "object", Properties: map[string]validationSchema{"mode": validationSchema{Type: "string", Enum: []string{"followUp", "steer"}}, "text": validationSchema{Type: "string"}}, Required: []string{"text", "mode"}}}, "pendingMessageCount": validationSchema{Type: "integer"}}, Required: []string{"pendingMessageCount", "ordered"}}, "items": validationSchema{Type: "array", Items: &validationSchema{Type: "object", Properties: map[string]validationSchema{"createdAt": validationSchema{Type: "integer"}, "hasImage": validationSchema{Type: "boolean"}, "id": validationSchema{Type: "string"}, "requestId": validationSchema{Type: "string"}, "text": validationSchema{Type: "string"}}, Required: []string{"id", "text", "hasImage", "createdAt"}}}, "revision": validationSchema{Type: "integer"}, "sessionId": validationSchema{Type: "string"}, "type": validationSchema{Const: "queue"}}, Required: []string{"type", "sessionId", "revision", "items", "engine"}}); err != nil {
+			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"engine": validationSchema{Type: "object", Properties: map[string]validationSchema{"ordered": validationSchema{Type: "array", Items: &validationSchema{Type: "object", Properties: map[string]validationSchema{"mode": validationSchema{Type: "string", Enum: []string{"followUp", "steer"}}, "text": validationSchema{Type: "string"}}, Required: []string{"text", "mode"}}}, "pendingMessageCount": validationSchema{Type: "integer"}}, Required: []string{"pendingMessageCount", "ordered"}}, "items": validationSchema{Type: "array", Items: &validationSchema{Type: "object", Properties: map[string]validationSchema{"authorId": validationSchema{Type: "string"}, "createdAt": validationSchema{Type: "integer"}, "hasImage": validationSchema{Type: "boolean"}, "id": validationSchema{Type: "string"}, "requestId": validationSchema{Type: "string"}, "text": validationSchema{Type: "string"}}, Required: []string{"id", "text", "hasImage", "createdAt"}}}, "revision": validationSchema{Type: "integer"}, "sessionId": validationSchema{Type: "string"}, "type": validationSchema{Const: "queue"}}, Required: []string{"type", "sessionId", "revision", "items", "engine"}}); err != nil {
+				return nil, err
+			}
+		case "access.changed":
+			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"role": validationSchema{Type: "string", Enum: []string{"owner", "editor", "follower"}}, "type": validationSchema{Const: "access.changed"}, "wsId": validationSchema{Type: "string"}}, Required: []string{"type", "wsId", "role"}}); err != nil {
 				return nil, err
 			}
 		}
@@ -2993,6 +3031,7 @@ func ServerFrameTypes() []string {
 		"chat.goal",
 		"chat.todo",
 		"queue",
+		"access.changed",
 	}
 }
 

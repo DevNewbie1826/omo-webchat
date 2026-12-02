@@ -336,11 +336,13 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		},
 	})
 	var apiServer *Server
-	bridge := wsbridge.New(wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
+	bridge := newRunWebSocketBridge(func() *Server { return apiServer }, identities, wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
 		PrepareChatVersion: func(c context.Context, wsID, chatID string) (uint64, error) {
 			return apiServer.prepareChatVersion(c, wsID, chatID)
 		},
-		ChatVersion: func(id string) uint64 { return apiServer.chatLifecycleVersion(id) }})
+		ChatVersion: func(id string) uint64 { return apiServer.chatLifecycleVersion(id) },
+		PublicURL:   cfg.PublicURL,
+	})
 	sessions := auth.NewSessionStore(ctx, cfg.Password, logger)
 	authorizer := identity.NewAuthorizer(identities, func(projectID string) bool {
 		_, err := cursors.GetWorkspace(projectID)

@@ -72,6 +72,7 @@ type collector struct {
 	timeout      time.Duration
 	closed       chan struct{}
 	closeOnce    sync.Once
+	closeErr     error
 	streamClosed bool
 	generation   uint64
 }
@@ -110,9 +111,10 @@ func (c *collector) OnMessage(_ *gws.Conn, m *gws.Message) {
 	c.wake()
 }
 
-func (c *collector) OnClose(_ *gws.Conn, _ error) {
+func (c *collector) OnClose(_ *gws.Conn, err error) {
 	c.closeOnce.Do(func() {
 		c.mu.Lock()
+		c.closeErr = err
 		c.streamClosed = true
 		c.generation++
 		if c.closed == nil {
@@ -329,7 +331,7 @@ func TestContextUsageWithPercentHandlesZeroDenominator(t *testing.T) {
 }
 
 func TestHelloWriteFailureShutdownRemovesConnectionRegistry(t *testing.T) {
-	h := New(Config{Context: context.Background()})
+	h := New(Config{Context: context.Background(), Principal: LocalAdminForTests, Authorize: AllowAllForTests})
 	sock := &gws.Conn{}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &connection{bridge: h, socket: sock, ctx: ctx, cancel: cancel}
@@ -373,12 +375,14 @@ func TestBridgeEndToEndResumeReplayAndErrors(t *testing.T) {
 	t.Cleanup(func() { _ = mgr.CloseAll(context.Background()) })
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sessions := auth.NewSessionStore(t.Context(), "pw", logger)
-	token, err := sessions.Create(t.Context())
+	token, err := sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := sessions.Middleware(New(Config{
-		Manager: mgr, Store: store, ServerVersion: client.ServerVersion(), Logger: logger,
+	h := sessions.Middleware(func(userID string) (auth.Principal, bool) {
+		return auth.Principal{UserID: userID, Admin: userID == "local"}, userID == "local"
+	}, New(Config{
+		Manager: mgr, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, Principal: LocalAdminForTests, Authorize: AllowAllForTests,
 		PrepareChatVersion: func(_ context.Context, _ string, chatID string) (uint64, error) {
 			if chatID == "deleted" {
 				return 0, ErrChatDeleted
@@ -631,7 +635,7 @@ func newInPlaceBridgeHarnessWithHistory(t *testing.T, chatID string, entries int
 	})
 	harness := &inPlaceBridgeHarness{daemon: d, store: store, manager: manager, path: path}
 	bridge := New(Config{
-		Manager: manager, Store: store,
+		Manager: manager, Store: store, Principal: LocalAdminForTests, Authorize: AllowAllForTests,
 		PrepareChatVersion: func(context.Context, string, string) (uint64, error) { return harness.chatVersion.Load(), nil },
 		ChatVersion:        func(string) uint64 { return harness.chatVersion.Load() },
 	})

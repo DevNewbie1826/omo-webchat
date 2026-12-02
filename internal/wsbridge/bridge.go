@@ -19,8 +19,10 @@ import (
 	"github.com/lxzan/gws"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/adoptcopy"
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/coldhistory"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
@@ -199,39 +201,11 @@ func loadOrCreateInPlaceAuthorization(key inPlaceAuthorizationKey) *inPlaceAutho
 	return authorization
 }
 
-// Config supplies the independently-owned v2 session stack.
-type Config struct {
-	Context       context.Context
-	Manager       *session.Manager
-	Store         *cursorstore.Store
-	SendQueue     *sendqueue.Store
-	ServerVersion string
-	// ServerVersionFunc supplies the live engine version for each hello frame.
-	// When nil, ServerVersion is sent as a constant.
-	ServerVersionFunc func() string
-	Logger            *slog.Logger
-	WriteTimeout      time.Duration
-	// HistoryTimeout is independent of the 15-second interactive command budget.
-	HistoryTimeout time.Duration
-	// Now supplies the clock used by the subscriber recovery health budget.
-	Now func() time.Time
-	// PrepareChat validates workspace/chat metadata immediately before attach.
-	PrepareChat func(context.Context, string, string) error
-	// PrepareChatVersion captures a deletion generation atomically with prepare;
-	// ChatVersion must be a lock-free read because validation runs inside the
-	// manager's per-chat flight.
-	PrepareChatVersion func(context.Context, string, string) (uint64, error)
-	ChatVersion        func(string) uint64
-	// ActivitySource defaults to Manager when it implements ActivitySource.
-	// The explicit field keeps the manager-cache seam independently testable.
-	ActivitySource ActivitySource
-	todoWatch      *todoWatchOptions
-}
-
 // Handler is a gws event handler and an HTTP WebSocket endpoint.
 type Handler struct {
 	gws.BuiltinEventHandler
 	cfg                Config
+	publicHost         string
 	upgrader           *gws.Upgrader
 	conns              sync.Map // *gws.Conn -> *connection
 	dispatching        sync.Map // chat ID -> delivery ID admitted by this process
@@ -258,6 +232,9 @@ func New(cfg Config) *Handler {
 		cfg.Now = time.Now
 	}
 	h := &Handler{cfg: cfg}
+	if public, err := url.Parse(cfg.PublicURL); err == nil {
+		h.publicHost = public.Host
+	}
 	if cfg.Manager != nil {
 		cfg.Manager.SetQueueCallbacks(h.SessionRunSettled, h.SessionQueueUpdated)
 		cfg.Manager.SetSessionReconciler(h.reconcileRecoveredSession)
@@ -265,11 +242,16 @@ func New(cfg Config) *Handler {
 	h.upgrader = gws.NewUpgrader(h, &gws.ServerOption{
 		Recovery:          gws.Recovery,
 		PermessageDeflate: gws.PermessageDeflate{Enabled: true},
-		Authorize:         func(r *http.Request, _ gws.SessionStorage) bool { return originAllowed(r) },
+		Authorize:         func(r *http.Request, _ gws.SessionStorage) bool { return h.originAllowed(r) },
 	})
+	stopIdentity := func() {}
+	if cfg.Identity != nil {
+		stopIdentity = cfg.Identity.Subscribe(h.identityChanged)
+	}
 	if done := cfg.Context.Done(); done != nil {
 		go func() {
 			<-done
+			stopIdentity()
 			h.CloseConnections()
 		}()
 	}
@@ -300,7 +282,7 @@ func Unavailable(reason string) http.Handler {
 	})
 }
 
-func originAllowed(r *http.Request) bool {
+func (h *Handler) originAllowed(r *http.Request) bool {
 	origins := r.Header.Values("Origin")
 	if len(origins) == 0 {
 		return true
@@ -315,7 +297,7 @@ func originAllowed(r *http.Request) bool {
 	if !strings.EqualFold(o.Scheme, "http") && !strings.EqualFold(o.Scheme, "https") {
 		return false
 	}
-	return strings.EqualFold(o.Host, r.Host)
+	return strings.EqualFold(o.Host, r.Host) || (h.publicHost != "" && strings.EqualFold(o.Host, h.publicHost))
 }
 
 func (h *Handler) serverVersion() string {
@@ -330,7 +312,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "v2 websocket bridge is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if !originAllowed(r) {
+	if h.cfg.Principal == nil {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	principal, ok := h.cfg.Principal(r)
+	if !ok {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	if !h.originAllowed(r) {
 		http.Error(w, "websocket origin not allowed", http.StatusForbidden)
 		return
 	}
@@ -347,12 +338,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(h.cfg.Context)
 	c := &connection{
 		bridge:             h,
+		principal:          principal,
 		socket:             sock,
 		ctx:                ctx,
 		cancel:             cancel,
 		work:               make(chan []byte, 64),
 		queueWork:          make(chan queuePublication, 64),
 		subscriberRecovery: make(chan struct{}, 1),
+		accessCheck:        make(chan struct{}, 1),
 	}
 	c.sub = newSubscriber(c)
 	h.conns.Store(sock, c)
@@ -447,6 +440,7 @@ type subscriberRecovery struct {
 
 type connection struct {
 	bridge             *Handler
+	principal          auth.Principal
 	socket             *gws.Conn
 	ctx                context.Context
 	cancel             context.CancelFunc
@@ -458,6 +452,7 @@ type connection struct {
 	stateMu            sync.Mutex
 	wsID, chatID       string
 	bindingGeneration  uint64
+	boundRole          identity.Role // role on wsID when last bound or announced
 	sess               *session.Session
 	detach             func()
 	goalCancel         context.CancelFunc
@@ -470,6 +465,7 @@ type connection struct {
 	work               chan []byte
 	queueWork          chan queuePublication
 	subscriberRecovery chan struct{}
+	accessCheck        chan struct{}
 	recoveryCount      int
 	healthySince       time.Time
 	recoveryExhausted  bool
@@ -566,6 +562,10 @@ type netClosedError struct{}
 func (netClosedError) Error() string { return "websocket closed" }
 
 func (c *connection) shutdown() {
+	c.closeWith(1011, "connection shutdown")
+}
+
+func (c *connection) closeWith(code uint16, reason string) {
 	c.bridge.conns.Delete(c.socket)
 	if !c.closed.CompareAndSwap(false, true) {
 		return
@@ -577,7 +577,7 @@ func (c *connection) shutdown() {
 	c.activityMu.Unlock()
 	activity.stop()
 	c.unbind()
-	c.closeWebSocket(1011, "connection shutdown")
+	c.closeWebSocket(code, reason)
 }
 
 func (c *connection) closeWebSocket(code uint16, reason string) {
@@ -603,8 +603,14 @@ func (c *connection) unbindSubscriber(expected *subscriber) (string, *session.Se
 }
 
 func (c *connection) detachBinding(expected *subscriber) (string, *session.Session, *subscriber) {
+	return c.detachBindingIf(func() bool { return expected == nil || c.sub == expected })
+}
+
+// detachBindingIf detaches the binding when current, evaluated under stateMu,
+// still holds.
+func (c *connection) detachBindingIf(current func() bool) (string, *session.Session, *subscriber) {
 	c.stateMu.Lock()
-	if expected != nil && c.sub != expected {
+	if !current() {
 		c.stateMu.Unlock()
 		return "", nil, nil
 	}
@@ -653,9 +659,19 @@ func (c *connection) sessionForBinding(chatID string, generation uint64) (*sessi
 
 func (c *connection) run() {
 	for {
+		// A pending access check runs before the next queued frame, so a frame
+		// sent after an identity change is dispatched under the new access.
+		select {
+		case <-c.accessCheck:
+			c.recheckAccess()
+			continue
+		default:
+		}
 		select {
 		case <-c.ctx.Done():
 			return
+		case <-c.accessCheck:
+			c.recheckAccess()
 		case raw := <-c.work:
 			c.route(raw)
 		case <-c.subscriberRecovery:
@@ -881,6 +897,9 @@ func (c *connection) routeFrame(ctx context.Context, frame wscontract.ClientFram
 		c.sendError("session_mismatch", "no chat is bound to this socket", "", requestID(frame))
 		return
 	}
+	if bound != "" && !c.authorizeBoundFrame(workspaceID, bindingGeneration, typ, frame) {
+		return
+	}
 
 	// Session operations from different sockets share the manager's per-chat
 	// flight. Disconnect already enters that flight internally via StopContext.
@@ -959,92 +978,6 @@ func (c *connection) routeFrame(ctx context.Context, frame wscontract.ClientFram
 		}
 	default:
 		c.sendError("unknown_type", "unknown frame type: "+typ, "", requestID(frame))
-	}
-}
-
-func (c *connection) handleChatSend(ctx context.Context, workspaceID, chatID string, generation uint64, f *wscontract.ChatSendFrame) {
-	op := &chatSendOperation{
-		bridge: c.bridge, conn: c, workspaceID: workspaceID, chatID: chatID,
-		bindingGeneration: generation, kind: string(f.Run.Kind), message: f.Run.Message, requestID: deref(f.RequestID),
-	}
-	op.images = make([]map[string]string, len(f.Run.Images))
-	for i, image := range f.Run.Images {
-		op.images[i] = map[string]string{"type": "image", "data": image.Data, "mimeType": image.MimeType}
-	}
-	if op.kind != "prompt" && op.kind != "steer" && op.kind != "follow_up" && op.kind != "followUp" {
-		c.sendError("bad_frame", "unknown run kind", "chat.send", op.requestID)
-		return
-	}
-
-	release, err := c.bridge.cfg.Manager.EnterChat(ctx, op.chatID)
-	if err != nil {
-		if op.bindingCurrent() {
-			c.sendSessionError(err, "chat.send", op.requestID)
-		}
-		return
-	}
-	// A recovery ahead of this send in the per-chat FIFO may have replaced the
-	// provider route without changing the logical socket binding. Refresh the
-	// route while revalidating the captured binding generation.
-	sess, current := c.sessionForBinding(op.chatID, op.bindingGeneration)
-	if !current {
-		release()
-		return
-	}
-	run := sess.RunSnapshot()
-	backlog := c.bridge.cfg.SendQueue != nil && c.bridge.cfg.SendQueue.HasBacklog(op.chatID)
-	if op.kind != "steer" && (run.Streaming || run.Compacting || backlog) && c.bridge.cfg.SendQueue != nil {
-		if prior, duplicate := sess.SendOperationResult(op.requestID); duplicate {
-			release()
-			if prior != nil {
-				c.sendSessionError(prior, "chat.send", op.requestID)
-			} else {
-				c.sendAck("chat.send", op.requestID)
-			}
-			return
-		}
-		_, _, err := c.bridge.cfg.SendQueue.Append(op.chatID, sendqueue.Item{Text: op.message, Images: op.images, RequestID: op.requestID})
-		if err != nil {
-			release()
-			c.sendError("persist_failed", err.Error(), "chat.send", op.requestID)
-			return
-		}
-		release()
-		c.sendAck("chat.send", op.requestID)
-		c.bridge.publishQueue(op.chatID, sess)
-		if backlog && !run.Streaming && !run.Compacting {
-			c.bridge.scheduleIdleDrain(op.chatID, sess)
-		}
-		return
-	}
-	err = op.send(ctx, sess, func(completionErr error) {
-		if errors.Is(completionErr, session.ErrSendOutcomeUnknown) {
-			// The frame was written and the outcome was lost with the transport
-			// epoch: the provider may still apply the original request, so an
-			// automatic resend could duplicate the prompt. Withhold the outcome —
-			// the operation stays admitted in the request-ID ledger, and an
-			// explicit client replay with the same request ID deduplicates
-			// against it instead of reaching the provider again.
-			return
-		}
-		if isResumableSendError(completionErr) {
-			op.enqueueRecovery(sess, true, completionErr)
-			return
-		}
-		sess.CompleteDetachedSend(op.requestID, completionErr)
-	})
-	if isResumableSendError(err) {
-		op.enqueueRecovery(sess, false, err)
-		release()
-		return
-	}
-	release()
-	if err != nil {
-		if op.bindingCurrent() {
-			c.sendSessionError(err, "chat.send", op.requestID)
-		}
-	} else if op.requestID != "" && op.bindingCurrent() {
-		c.sendAck("chat.send", op.requestID)
 	}
 }
 
@@ -1368,6 +1301,12 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 	if c.closed.Load() || (sub.automatic && ctx.Err() != nil) {
 		return
 	}
+	// A project the caller cannot see answers exactly like a missing one.
+	role := c.role(f.WsID)
+	if role == identity.RoleNone {
+		c.sendError("no_workspace", "workspace not found", "", "")
+		return
+	}
 	var preparedGeneration uint64
 	guarded := c.bridge.cfg.PrepareChatVersion != nil && c.bridge.cfg.ChatVersion != nil
 	if guarded {
@@ -1417,6 +1356,11 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 		c.sendError("bad_create", "chat does not belong to workspace", "", "")
 		return
 	}
+	attachOnly := role < identity.RoleEditor
+	if attachOnly && !c.followerMayAttach(f) {
+		c.sendError("forbidden", errAttachOnly.Error(), "", "")
+		return
+	}
 	if !cursorstore.IsLaunchableProvider(rec.Provider) {
 		c.sendError("unsupported_provider", ErrUnsupportedProvider.Error(), "", "")
 		return
@@ -1449,6 +1393,7 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 		c.bindingGeneration++
 		c.invalidateTodoWatchLocked()
 		c.wsID, c.chatID, c.sess, c.detach = f.WsID, f.ChatID, acquired, wrappedDetach
+		c.boundRole = role
 		c.stateMu.Unlock()
 		sub.signalRecovery()
 		if activateErr := sub.activate(ctx, !started); activateErr != nil {
@@ -1482,6 +1427,20 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 			return nil
 		}
 	}
+	if attachOnly {
+		// Re-checked inside the per-chat flight: a route that died after the
+		// pre-check must not be reopened on a follower's behalf.
+		versionCheck := validate
+		validate = func() error {
+			if !c.bridge.cfg.Manager.Live(f.ChatID) {
+				return errAttachOnly
+			}
+			if versionCheck != nil {
+				return versionCheck()
+			}
+			return nil
+		}
+	}
 	var stagedSession *session.Session
 	var stagedStarted bool
 	var stagedDetach func()
@@ -1506,11 +1465,11 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 			}
 			after := func(*session.Session) error { return initializeErr }
 			if recovery {
-				sess, _, detach, err = c.bridge.cfg.Manager.AcquireInitializedCheckedWithRecoveryAndRun(ctx, ref, sub, initialize, nil, after)
+				sess, _, detach, err = c.bridge.cfg.Manager.AcquireInitializedCheckedWithRecoveryAndRun(ctx, ref, sub, initialize, validate, after)
 			} else if sub.automatic {
-				sess, _, detach, err = c.bridge.cfg.Manager.AcquireInitializedCheckedAndRun(ctx, ref, sub, initialize, nil, after)
+				sess, _, detach, err = c.bridge.cfg.Manager.AcquireInitializedCheckedAndRun(ctx, ref, sub, initialize, validate, after)
 			} else {
-				sess, _, detach, err = c.bridge.cfg.Manager.AcquireInitializedCheckedAndRunRecovering(ctx, ref, sub, initialize, nil, after)
+				sess, _, detach, err = c.bridge.cfg.Manager.AcquireInitializedCheckedAndRunRecovering(ctx, ref, sub, initialize, validate, after)
 			}
 		} else if recovery {
 			sess, _, detach, err = c.bridge.cfg.Manager.AcquireInitializedCheckedWithRecoveryAndRun(ctx, ref, sub, stage, validate, commit)
@@ -1565,6 +1524,9 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 			message = "could not recover the session stream; please reconnect"
 		case errors.Is(err, ErrChatDeleted):
 			code = "no_chat"
+		case errors.Is(err, errAttachOnly):
+			code = "forbidden"
+			message = errAttachOnly.Error()
 		case errors.Is(err, cursorstore.ErrAdoptionRequired):
 			code = "adoption_required"
 			message = "session must be adopted before opening"
@@ -1666,35 +1628,6 @@ func (c *connection) handleQueueClear(ctx context.Context, chatID string, sess *
 	c.bridge.publishQueue(chatID, sess)
 }
 
-func (h *Handler) queueFrame(chatID string, sess *session.Session) wscontract.QueueFrame {
-	frame := wscontract.QueueFrame{Type: "queue", SessionID: chatID, Items: []wscontract.QueueItem{}, Engine: wscontract.QueueEngine{Ordered: []wscontract.QueueEngineOrderedItem{}}}
-	if h.cfg.SendQueue != nil {
-		snapshot := h.cfg.SendQueue.Snapshot(chatID)
-		frame.Revision = snapshot.Revision
-		frame.Items = make([]wscontract.QueueItem, len(snapshot.Items))
-		for i, item := range snapshot.Items {
-			frame.Items[i] = wscontract.QueueItem{ID: item.ID, Text: item.Text, HasImage: item.HasImage, CreatedAt: item.CreatedAt}
-			if item.RequestID != "" {
-				requestID := item.RequestID
-				frame.Items[i].RequestID = &requestID
-			}
-		}
-	}
-	if sess != nil {
-		engine := sess.EngineQueueSnapshot()
-		frame.Engine.PendingMessageCount = int64(engine.PendingMessageCount)
-		frame.Engine.Ordered = make([]wscontract.QueueEngineOrderedItem, len(engine.Ordered))
-		for i, item := range engine.Ordered {
-			mode := item.Mode
-			if mode == "follow_up" {
-				mode = "followUp"
-			}
-			frame.Engine.Ordered[i] = wscontract.QueueEngineOrderedItem{Text: item.Text, Mode: mode}
-		}
-	}
-	return frame
-}
-
 func (h *Handler) publishQueue(chatID string, sess *session.Session) {
 	if h.cfg.SendQueue == nil {
 		return
@@ -1784,7 +1717,7 @@ func (h *Handler) flushHead(chatID string, sess *session.Session) {
 		}
 	}
 	wasDispatching := dispatch != nil
-	item, ok, err := h.cfg.SendQueue.BeginDispatch(chatID)
+	item, ok, err := h.beginPromptDispatch(chatID)
 	if err != nil {
 		h.cfg.Logger.Error("beginning send queue dispatch", "chat_id", chatID, "error", err)
 		return
@@ -1945,6 +1878,12 @@ func (c *connection) sendAck(command, requestID string) {
 
 func (c *connection) sendError(code, message, command, requestID string) {
 	sid, _ := c.binding()
+	c.sendErrorFor(sid, code, message, command, requestID)
+}
+
+// sendErrorFor sends an error frame tagged with sid, which may be a chat this
+// socket was bound to until a moment ago.
+func (c *connection) sendErrorFor(sid, code, message, command, requestID string) {
 	m := map[string]any{"type": "error", "code": code, "message": message}
 	if sid != "" {
 		m["sessionId"] = sid

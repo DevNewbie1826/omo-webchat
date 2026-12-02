@@ -89,9 +89,23 @@
     },
     {
       "$ref": "#/$defs/QueueFrame"
+    },
+    {
+      "$ref": "#/$defs/AccessChangedFrame"
     }
   ],
   "$defs": {
+    "AccessChangedFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "wsId", "role"],
+      "description": "The viewer's role on a project changed while connected but still grants access; losing access is error code access_revoked instead.",
+      "properties": {
+        "type": { "const": "access.changed" },
+        "wsId": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner", "editor", "follower"] }
+      }
+    },
     "SubmittedAnswer": {
       "type": "object",
       "additionalProperties": false,
@@ -1147,6 +1161,10 @@
         "requestId": {
           "type": "string",
           "description": "The chat.send requestId that enqueued this item"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Identity of the user who queued this item"
         }
       }
     },

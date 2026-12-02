@@ -2212,6 +2212,21 @@ func (m *Manager) Get(chatID string) (*Session, bool) {
 	return s, ok
 }
 
+// Live reports whether chatID has a published provider route on a current
+// epoch that an acquisition would join as-is, without opening, resuming or
+// replacing a route.
+func (m *Manager) Live(chatID string) bool {
+	m.mu.Lock()
+	s := m.byChat[chatID]
+	published := s != nil && m.byRoute[s.routingID] == s && m.epochCurrentLocked(s.epoch)
+	if published {
+		_, invalidated := m.invalidatedEpochs[s.epoch]
+		published = !invalidated
+	}
+	m.mu.Unlock()
+	return published && s.acquisitionError() == nil
+}
+
 func (m *Manager) LiveSummaries() []Summary {
 	m.mu.Lock()
 	all := make([]*Session, 0, len(m.byChat))
