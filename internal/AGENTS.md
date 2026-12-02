@@ -15,7 +15,6 @@ internal/
 ├── fileid/       # file identity helpers
 ├── fileio/       # file opening helpers
 ├── omorpc/       # omo RPC client, lifecycle, and protocol integration
-├── privproto/    # privileged supervisor protocol
 ├── procexec/     # process execution helpers
 ├── rpcwatch/     # RPC activity watchers
 ├── sendqueue/    # durable queued message storage
@@ -42,7 +41,6 @@ internal/
 | Filesystem identity and durability | internal/fileid, internal/fileio, internal/dirsync | File identity, safe opens, and directory sync |
 | Session adoption and filesystem fixtures | internal/adoptcopy, internal/testfs | Safe copies and test filesystem helpers |
 | Process execution and RPC watching | internal/procexec, internal/rpcwatch | Platform process execution and RPC activity watches |
-| Supervisor protocol | internal/privproto | Privileged helper request and response types |
 
 ## CONVENTIONS
 - `slog` for logging; errors wrapped with `%w`; context cancellation drives teardown.
