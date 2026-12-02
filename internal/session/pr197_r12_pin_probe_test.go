@@ -79,9 +79,9 @@ func TestPR197R12SilentOwnershipHandoffReleasesExposedPins(t *testing.T) {
 			store := newResolvingCursorStore()
 			mgr := NewManager(Config{Store: store})
 			t.Cleanup(func() { mustOK(t, mgr.CloseAll(context.Background())) })
-			_, stopAll := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+			_, stopAll := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 			defer stopAll()
-			_, stopFiltered := mgr.SubscribeActivity(false, []string{"never-matches"}, func(Summary, bool) {})
+			_, stopFiltered := mgr.SubscribeActivity(false, []string{"never-matches"}, allVisible, func(Summary, bool) {})
 			defer stopFiltered()
 			ingest := func(id string) {
 				mgr.ingestEpochEvent(omorpc.EpochToken{}, &omorpc.Event{
@@ -127,9 +127,9 @@ func TestPR197R12DeletionChurnBoundsEveryEvidenceStore(t *testing.T) {
 	store := newResolvingCursorStore()
 	mgr := NewManager(Config{Store: store})
 	t.Cleanup(func() { mustOK(t, mgr.CloseAll(context.Background())) })
-	_, stopAll := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+	_, stopAll := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 	defer stopAll()
-	_, stopFiltered := mgr.SubscribeActivity(false, []string{"never-matches"}, func(Summary, bool) {})
+	_, stopFiltered := mgr.SubscribeActivity(false, []string{"never-matches"}, allVisible, func(Summary, bool) {})
 	defer stopFiltered()
 	ingest := func(id string) Summary {
 		_, snapshot, _ := mgr.ingestEpochEvent(omorpc.EpochToken{}, &omorpc.Event{
@@ -188,7 +188,7 @@ func TestPR197R12BoundRenameAdvancesInheritedRevision(t *testing.T) {
 		t.Fatal("replacement did not inherit and advance the old revision")
 	}
 	updates := make(chan Summary, 4)
-	_, stop := mgr.SubscribeActivity(false, []string{chat.id}, func(s Summary, _ bool) { updates <- s })
+	_, stop := mgr.SubscribeActivity(false, []string{chat.id}, allVisible, func(s Summary, _ bool) { updates <- s })
 	defer stop()
 
 	// When the real bound-session rename path publishes a changed title.

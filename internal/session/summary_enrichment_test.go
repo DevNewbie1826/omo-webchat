@@ -108,7 +108,7 @@ func TestSetSessionNamePersistsAndFramesUserTitle(t *testing.T) {
 	if snapshot := awaitOverview(t, updates); snapshot.ChatID != sess.ChatID() || snapshot.Title != "User title" {
 		t.Fatalf("overview rename = %+v", snapshot)
 	}
-	initial, stop := mgr.SubscribeActivity(false, []string{sess.ChatID()}, func(Summary, bool) {})
+	initial, stop := mgr.SubscribeActivity(false, []string{sess.ChatID()}, allVisible, func(Summary, bool) {})
 	defer stop()
 	if len(initial) != 1 || initial[0].Title != "User title" {
 		t.Fatalf("initial overview after rename = %+v", initial)

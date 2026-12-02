@@ -35,7 +35,7 @@ func TestPR197R6FreshDeletionAfterBoundRetirements(t *testing.T) {
 		t.Error("fresh deletion was evicted by its own insertion")
 	}
 	updates := make(chan Summary, 2)
-	_, stop := mgr.SubscribeActivity(true, nil, func(s Summary, _ bool) { updates <- s })
+	_, stop := mgr.SubscribeActivity(true, nil, allVisible, func(s Summary, _ bool) { updates <- s })
 	defer stop()
 	emitUnboundActivity(d, durable, activitySnapshotOrder[0], map[string]any{"tasks": []any{}})
 	emitUnboundActivity(d, "r6-retirement-barrier", activitySnapshotOrder[0], map[string]any{"tasks": []any{}})

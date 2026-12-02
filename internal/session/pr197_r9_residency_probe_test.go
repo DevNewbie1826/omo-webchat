@@ -11,7 +11,7 @@ func TestPR197R9ReversePublicationHistoryReleasesStoppedResidents(t *testing.T) 
 	d := newDaemon(t)
 	mgr := testManager(t, dial(t, d), newMemStore(), 64)
 	updates := make(chan Summary, 1)
-	_, stop := mgr.SubscribeActivity(true, nil, func(s Summary, _ bool) { updates <- s })
+	_, stop := mgr.SubscribeActivity(true, nil, allVisible, func(s Summary, _ bool) { updates <- s })
 	defer stop()
 	chats := make([]string, 3*maxIdentityTombstones+17)
 	for i := range chats {

@@ -31,7 +31,7 @@ func TestPR197FinalRenameAfterCacheEvictionAdvancesRevision(t *testing.T) {
 			before := mgr.LiveSummaries()[0]
 			high := *before.LiveValues().LastActivityMS
 			updates := make(chan Summary, 1)
-			_, stop := mgr.SubscribeActivity(false, []string{"rename-chat"}, func(row Summary, _ bool) {
+			_, stop := mgr.SubscribeActivity(false, []string{"rename-chat"}, allVisible, func(row Summary, _ bool) {
 				updates <- row
 			})
 			defer stop()

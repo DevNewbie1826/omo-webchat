@@ -73,7 +73,7 @@ func TestApplyChatTitleRefreshesCachedUnboundRow(t *testing.T) {
 	if revision == nil || *revision <= *before {
 		t.Fatalf("rename did not advance freshness revision: before=%v after=%v", *before, revision)
 	}
-	initial, stop := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+	initial, stop := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 	stop()
 	if len(initial) != 1 || initial[0].Title != "Renamed title" {
 		t.Fatalf("new subscription initial rows = %+v", initial)

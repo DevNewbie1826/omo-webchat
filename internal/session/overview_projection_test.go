@@ -15,7 +15,7 @@ func TestPR197ProjectionReadsCurrentOwnerWithoutAnotherEvent(t *testing.T) {
 	event := &omorpc.Event{Type: "extension_event", SessionID: "durable",
 		Raw: []byte(`{"name":"omo.task.updated","data":{"tasks":[]}}`)}
 	updates := make(chan Summary, 1)
-	_, stop := mgr.SubscribeActivity(false, []string{"durable"}, func(s Summary, _ bool) { updates <- s })
+	_, stop := mgr.SubscribeActivity(false, []string{"durable"}, allVisible, func(s Summary, _ bool) { updates <- s })
 	defer stop()
 	_, first, _ := mgr.ingestEpochEvent(omorpc.EpochToken{}, event)
 	if first.ChatID != "durable" {
@@ -29,7 +29,7 @@ func TestPR197ProjectionReadsCurrentOwnerWithoutAnotherEvent(t *testing.T) {
 	// subscribers. Neither a claim nor a rename requires another engine event.
 	for _, name := range []string{"Claimed", "Renamed"} {
 		store.setOwner("durable", "chat", name)
-		initial, stop := mgr.SubscribeActivity(false, []string{"chat"}, func(Summary, bool) {})
+		initial, stop := mgr.SubscribeActivity(false, []string{"chat"}, allVisible, func(Summary, bool) {})
 		stop()
 		for _, rows := range [][]Summary{initial, mgr.LiveSummaries()} {
 			if len(rows) != 1 || rows[0].ChatID != "chat" || rows[0].Title != name || rows[0].DurableSessionID != "durable" {
@@ -44,7 +44,7 @@ func TestPR197ProjectionReadsCurrentOwnerWithoutAnotherEvent(t *testing.T) {
 
 	// Losing ownership suppresses the row immediately, not after a new event.
 	store.deleteOwner("durable")
-	initial, unsubscribe := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+	initial, unsubscribe := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 	unsubscribe()
 	if len(initial) != 0 || len(mgr.LiveSummaries()) != 0 {
 		t.Fatalf("unowned former chat survived read: %+v", initial)
@@ -240,7 +240,7 @@ func TestPR197ProjectionRemapsSubscriberInitialIdentity(t *testing.T) {
 	mgr.ingestEpochEvent(omorpc.EpochToken{}, event)
 	store.setOwner("durable", "first-chat", "First")
 	updates := make(chan Summary, 1)
-	initial, stop := mgr.SubscribeActivity(false, []string{"first-chat"}, func(s Summary, _ bool) { updates <- s })
+	initial, stop := mgr.SubscribeActivity(false, []string{"first-chat"}, allVisible, func(s Summary, _ bool) { updates <- s })
 	defer stop()
 	if len(initial) != 1 || initial[0].ChatID != "first-chat" {
 		t.Fatalf("initial projection = %+v", initial)
@@ -271,7 +271,7 @@ func TestPR197ProjectionRetainsReassignedDurableWhenFormerOwnerDeleted(t *testin
 		return nil
 	})
 	mustOK(t, err)
-	initial, stop := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+	initial, stop := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 	stop()
 	for _, rows := range [][]Summary{mgr.LiveSummaries(), initial} {
 		if len(rows) != 1 || rows[0].ChatID != "current-chat" || rows[0].TaskDigest == nil {
@@ -298,7 +298,7 @@ func TestPR197ProjectionDeletingDuplicateCursorKeepsBoundOwner(t *testing.T) {
 	}
 
 	mustOK(t, mgr.DeleteChatIdentity("duplicate", sess.ID(), func() error { return nil }))
-	initial, unsubscribe := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+	initial, unsubscribe := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 	unsubscribe()
 	for _, rows := range [][]Summary{initial, mgr.LiveSummaries()} {
 		if len(rows) != 1 || rows[0].ChatID != "owner" || rows[0].TaskDigest == nil || rows[0].TaskDigest.Tasks[0].TaskID != "kept" {

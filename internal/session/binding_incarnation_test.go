@@ -165,7 +165,7 @@ func TestBindingIncarnationOverviewQueuedBeforeRebind(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	snapshots := make(chan Summary, 8)
-	_, unsubscribe := m.SubscribeActivity(true, nil, func(s Summary, _ bool) {
+	_, unsubscribe := m.SubscribeActivity(true, nil, allVisible, func(s Summary, _ bool) {
 		once.Do(func() { close(entered); <-release })
 		snapshots <- s
 	})

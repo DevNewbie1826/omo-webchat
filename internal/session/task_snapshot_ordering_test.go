@@ -467,7 +467,7 @@ func TestTaskStateOrderingEvidence(t *testing.T) {
 		h.m.byRoute[h.s.routingID] = h.s
 		h.m.mu.Unlock()
 		updates := make(chan Summary, 8)
-		_, unsubscribe := h.m.SubscribeActivity(true, nil, func(s Summary, _ bool) { updates <- s })
+		_, unsubscribe := h.m.SubscribeActivity(true, nil, allVisible, func(s Summary, _ bool) { updates <- s })
 		defer unsubscribe()
 		r := newRecorder(16)
 		detach := h.s.Attach(r)
