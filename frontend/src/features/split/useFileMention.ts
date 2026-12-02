@@ -32,7 +32,7 @@ interface FetchOutcome {
   readonly error: MentionListError | undefined;
 }
 
-export function useFileMention(cwd: string, input: string, caret: number): FileMention {
+export function useFileMention(cwd: string, input: string, caret: number, wsId?: string): FileMention {
   const trigger = useMemo(() => detectFileTrigger(input, caret), [input, caret]);
   const query = trigger?.query ?? "";
   const browse = isPathBrowseQuery(query);
@@ -61,10 +61,10 @@ export function useFileMention(cwd: string, input: string, caret: number): FileM
     setLoading(true);
     const handle = window.setTimeout(() => {
       const outcome: Promise<FetchOutcome> = browse
-        ? listDir(cwd, query, ctrl.signal)
+        ? listDir(cwd, query, ctrl.signal, wsId)
             .then((r): FetchOutcome => ({ entries: r.entries, capped: r.capped, error: undefined }))
             .catch((e: MentionListError): FetchOutcome => ({ entries: [], capped: false, error: e }))
-        : searchFiles(cwd, query, ctrl.signal).then(
+        : searchFiles(cwd, query, ctrl.signal, wsId).then(
             (r): FetchOutcome => ({ entries: r, capped: false, error: undefined }),
           );
       void outcome.then(({ entries, capped: cap, error }) => {
@@ -87,7 +87,7 @@ export function useFileMention(cwd: string, input: string, caret: number): FileM
       ctrl.abort();
       window.clearTimeout(handle);
     };
-  }, [cwd, trigger, query, hidden, browse]);
+  }, [cwd, trigger, query, hidden, browse, wsId]);
 
   const open = !!trigger && !hidden;
   const clamped = results.length > 0 ? Math.min(Math.max(activeIndex, 0), results.length - 1) : -1;

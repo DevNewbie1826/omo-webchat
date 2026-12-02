@@ -14,6 +14,10 @@ import (
 // symlink evaluation) and only a validated leaf name is appended, because
 // EvalSymlinks cannot resolve a path whose final segment does not exist yet.
 func (s *Server) handleMakeDir(w http.ResponseWriter, r *http.Request) {
+	if pickerRestricted(r.Context()) {
+		s.handlePickerMakeDir(w, r)
+		return
+	}
 	var req struct {
 		Path string `json:"path"`
 		Name string `json:"name"`

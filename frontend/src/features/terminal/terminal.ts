@@ -1,5 +1,20 @@
 import { apiJson, apiRaw, apiVoid, qs } from "../../lib/api";
+import { currentUserIsAdmin, isAdmin } from "../auth/auth";
 import type { ChatProvider, Terminal } from "../workspace/workspace";
+
+type FsRoute = "browse" | "list" | "download" | "read" | "search" | "write" | "mkdir";
+
+function fsUrl(route: FsRoute, path: string, wsId?: string, admin = currentUserIsAdmin()): string {
+  const prefix = wsId && !admin
+    ? `/api/workspaces/${encodeURIComponent(wsId)}/fs`
+    : "/api/fs";
+  return `${prefix}/${route}${route === "mkdir" ? "" : qs({ path })}`;
+}
+
+async function projectFsUrl(route: FsRoute, path: string, wsId?: string): Promise<string> {
+  const admin = wsId === undefined ? true : await isAdmin();
+  return fsUrl(route, path, wsId, admin);
+}
 
 export async function createTerminal(
   wsId: string,
@@ -48,8 +63,8 @@ export interface FsList {
   readonly entries: readonly FsEntry[];
 }
 
-export async function fsList(path: string): Promise<FsList> {
-  return apiJson<FsList>(`/api/fs/list${qs({ path })}`);
+export async function fsList(path: string, wsId?: string): Promise<FsList> {
+  return apiJson<FsList>(await projectFsUrl("list", path, wsId));
 }
 
 export interface FsBrowse {
@@ -58,23 +73,23 @@ export interface FsBrowse {
   readonly dirs: readonly string[];
 }
 
-export async function fsBrowse(path: string): Promise<FsBrowse> {
-  return apiJson<FsBrowse>(`/api/fs/browse${qs({ path })}`);
+export async function fsBrowse(path: string, wsId?: string): Promise<FsBrowse> {
+  return apiJson<FsBrowse>(await projectFsUrl("browse", path, wsId));
 }
 
 export interface FsCreatedFolder {
   readonly path: string;
 }
 
-export async function fsCreateFolder(parent: string, name: string): Promise<FsCreatedFolder> {
-  return apiJson<FsCreatedFolder>("/api/fs/mkdir", {
+export async function fsCreateFolder(parent: string, name: string, wsId?: string): Promise<FsCreatedFolder> {
+  return apiJson<FsCreatedFolder>(await projectFsUrl("mkdir", parent, wsId), {
     method: "POST",
     body: { path: parent, name },
   });
 }
 
-export function downloadUrl(path: string): string {
-  return `/api/fs/download${qs({ path })}`;
+export function downloadUrl(path: string, wsId?: string): string {
+  return fsUrl("download", path, wsId);
 }
 
 export interface FsFile {
@@ -82,12 +97,12 @@ export interface FsFile {
   readonly size: number;
 }
 
-export async function fsRead(path: string): Promise<FsFile> {
-  return apiJson<FsFile>(`/api/fs/read${qs({ path })}`);
+export async function fsRead(path: string, wsId?: string): Promise<FsFile> {
+  return apiJson<FsFile>(await projectFsUrl("read", path, wsId));
 }
 
-export async function fsWrite(path: string, content: string): Promise<void> {
-  await apiVoid(`/api/fs/write${qs({ path })}`, {
+export async function fsWrite(path: string, content: string, wsId?: string): Promise<void> {
+  await apiVoid(await projectFsUrl("write", path, wsId), {
     method: "POST",
     body: { content },
   });

@@ -4,6 +4,9 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
@@ -23,6 +26,8 @@ const (
 	policyAuthenticated
 	policyAdmin
 	policyProject
+	policyProjectFilesRead
+	policyPicker
 	policyChat
 	policyFollowerTouchNoop
 	policyEditorOwnChatOrOwner
@@ -43,6 +48,18 @@ var (
 
 func projectPolicy(minRole identity.Role) policy {
 	return policy{kind: policyProject, minRole: minRole}
+}
+
+func projectFilesReadPolicy() policy {
+	return policy{kind: policyProjectFilesRead}
+}
+
+func pickerPolicy() policy {
+	return policy{kind: policyPicker}
+}
+
+func chatPolicy(minRole identity.Role) policy {
+	return policy{kind: policyChat, minRole: minRole}
 }
 
 type route struct {
@@ -89,6 +106,10 @@ func (s *Server) guard(rt route) http.Handler {
 		return s.requireAdmin(rt.handler)
 	case policyProject:
 		return s.requireProject(rt.policy.minRole, rt.handler)
+	case policyProjectFilesRead:
+		return s.requireProjectFilesRead(rt.handler)
+	case policyPicker:
+		return s.requirePicker(rt.handler)
 	case policyChat:
 		return s.requireChat(rt.policy.minRole, rt.handler)
 	case policyFollowerTouchNoop:
@@ -114,6 +135,92 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 }
 
 type pickerKey struct{}
+
+func (s *Server) requirePicker(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if principalFromRequest(r).Admin {
+			next.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), pickerKey{}, true)))
+	})
+}
+
+func pickerRestricted(ctx context.Context) bool {
+	restricted, _ := ctx.Value(pickerKey{}).(bool)
+	return restricted
+}
+
+func (s *Server) pickerCanBrowse(principal auth.Principal, path string) bool {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	for _, workspace := range s.cursors.ListWorkspaces() {
+		if s.projectRole(principal, workspace.ID) != identity.RoleNone {
+			continue
+		}
+		if pathWithinWorkspace(workspace.Path, resolved) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) pickerMkdirTarget(root *os.Root, relative string) (*os.Root, bool) {
+	target, err := root.OpenRoot(relative)
+	if err != nil {
+		return nil, false
+	}
+	info, err := target.Stat(".")
+	if err != nil {
+		target.Close()
+		return nil, false
+	}
+	resolved, err := filepath.EvalSymlinks(target.Name())
+	if err != nil {
+		target.Close()
+		return nil, false
+	}
+	pathInfo, err := os.Stat(resolved)
+	if err != nil || !os.SameFile(info, pathInfo) {
+		target.Close()
+		return nil, false
+	}
+	for _, workspace := range s.cursors.ListWorkspaces() {
+		if pathWithinWorkspace(workspace.Path, resolved) {
+			target.Close()
+			return nil, false
+		}
+	}
+	return target, true
+}
+
+func pathWithinWorkspace(workspacePath, path string) bool {
+	base, err := filepath.EvalSymlinks(workspacePath)
+	if err != nil {
+		return false
+	}
+	relative, err := filepath.Rel(base, path)
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+func (s *Server) requireProjectFilesRead(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		access, ok := s.resolveProject(w, r)
+		if !ok {
+			return
+		}
+		if access.role == identity.RoleFollower {
+			settings, enabled := s.identities.ProjectSettings(access.workspace.ID)
+			if !enabled || !settings.FollowersCanReadFiles {
+				writeForbidden(w)
+				return
+			}
+		}
+		next.ServeHTTP(w, r.WithContext(withProject(r.Context(), access)))
+	})
+}
 
 func (s *Server) requireProject(minRole identity.Role, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
