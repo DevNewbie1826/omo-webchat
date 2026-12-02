@@ -305,12 +305,31 @@ func (s *Server) wsRole(userID, wsID string) identity.Role {
 	return s.projectRole(principal, wsID)
 }
 
+func (s *Server) visibleProjects(r *http.Request) map[string]identity.Role {
+	principal := principalFromRequest(r)
+	if principal.Admin {
+		visible := make(map[string]identity.Role)
+		for _, workspace := range s.cursors.ListWorkspaces() {
+			visible[workspace.ID] = identity.RoleOwner
+		}
+		return visible
+	}
+	if s.authorizer == nil {
+		return map[string]identity.Role{}
+	}
+	return s.authorizer.VisibleProjects(principal.UserID)
+}
+
 func principalFromRequest(r *http.Request) auth.Principal {
 	principal, ok := auth.PrincipalFrom(r.Context())
 	if !ok {
 		return auth.Principal{UserID: "local", Admin: true}
 	}
 	return principal
+}
+
+func (s *Server) canSeeUnassignedLiveSessions(r *http.Request) bool {
+	return principalFromRequest(r).Admin
 }
 
 func followerTouchNoop(next http.Handler) http.Handler {

@@ -62,11 +62,20 @@ func (s *Server) projectWorkspace(ws cursorstore.Workspace) workspaceResponse {
 	}
 	return workspaceResponse{ID: ws.ID, Name: ws.Name, Path: ws.Path, Chats: chats}
 }
-func (s *Server) handleListWorkspaces(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
+	s.adoptionMu.Lock()
+	defer s.adoptionMu.Unlock()
 	rows := s.cursors.ListWorkspaces()
-	out := make([]workspaceResponse, len(rows))
-	for i, ws := range rows {
-		out[i] = s.projectWorkspace(ws)
+	visible := s.visibleProjects(r)
+	out := make([]workspaceResponse, 0, len(rows))
+	for _, ws := range rows {
+		role, ok := visible[ws.ID]
+		if !ok {
+			continue
+		}
+		project := s.projectWorkspace(ws)
+		project.Role = role.String()
+		out = append(out, project)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

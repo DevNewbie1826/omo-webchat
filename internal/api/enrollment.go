@@ -78,6 +78,15 @@ func (s *Server) reconcileEnrollment(sessions []rpcwatch.Session) error {
 			}
 		}
 		if ws.ID == "" {
+			if s.strictProjectPaths() {
+				overlaps, err := s.projectPathOverlaps(cwd)
+				if err != nil {
+					return err
+				}
+				if overlaps {
+					continue
+				}
+			}
 			id, err := newID("ws-")
 			if err != nil {
 				return err
