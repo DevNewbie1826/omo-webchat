@@ -17,6 +17,8 @@ func TestPermissionMatrix(t *testing.T) {
 		"POST /api/login":                                            everyone,
 		"POST /api/logout":                                           everyone,
 		"GET /api/auth/methods":                                      everyone,
+		"GET /api/auth/oidc/login":                                   everyone,
+		"GET /api/auth/oidc/callback":                                everyone,
 		"GET /api/auth/check":                                        everyone,
 		"GET /api/workspaces":                                        everyone,
 		"POST /api/workspaces":                                       everyone,
