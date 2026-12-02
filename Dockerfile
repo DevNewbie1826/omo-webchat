@@ -35,9 +35,11 @@ RUN apt-get update \
  && groupadd --system omo-webchat \
  && useradd --system --home-dir /var/lib/omo-webchat --no-create-home --gid omo-webchat --shell /usr/sbin/nologin webchat \
  && install -d -o root -g omo-webchat -m 0750 /etc/omo-webchat /run/omo-webchat \
+ && install -d -o webchat -g omo-webchat -m 0700 /run/omo-webchat/tmp \
  && install -d -o root -g root -m 0711 /home/omo \
  && install -d -o webchat -g omo-webchat -m 0750 /var/lib/omo-webchat \
- && install -d -o root -g omo-webchat -m 0711 /projects
+ && install -d -o root -g omo-webchat -m 0711 /projects \
+ && chmod 0755 /tmp /var/tmp /run/lock
 COPY --from=go-build /out/omo-webchat /usr/local/bin/omo-webchat
 COPY --from=go-build /out/omo-webchat-supervisor /usr/local/bin/omo-webchat-supervisor
 COPY docker/entrypoint.sh /usr/local/bin/omo-webchat-entrypoint

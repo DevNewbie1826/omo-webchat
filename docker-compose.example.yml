@@ -29,6 +29,13 @@ services:
       - omo-webchat-projects:/projects
       # Optional read-only source for a previous single-user installation:
       # - /host/path/to/old/.omo/agent:/legacy-agent:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=0755
+      - /var/tmp:rw,noexec,nosuid,nodev,mode=0755
+      - /run/lock:rw,noexec,nosuid,nodev,mode=0755
+      - /dev/shm:rw,noexec,nosuid,nodev,mode=0755
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test:
         - CMD

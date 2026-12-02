@@ -9,6 +9,23 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const release = Bun.YAML.parse(readFileSync(path.join(root, '.github/workflows/release.yaml'), 'utf8'));
 const packages = Bun.YAML.parse(readFileSync(path.join(root, '.github/workflows/package-ci.yaml'), 'utf8'));
 
+function writeDockerTestShim(binDirectory) {
+  writeFileSync(path.join(binDirectory, 'docker'), `#!/bin/bash
+set -euo pipefail
+[[ $1 == run ]] && shift
+while [[ $1 == --* ]]; do
+  case $1 in
+    --volume|--workdir|--entrypoint|--env) shift 2 ;;
+    --pull=always|--rm) shift ;;
+    *) exit 65 ;;
+  esac
+done
+[[ $1 == quay.io/skopeo/stable:latest ]] || exit 66
+shift
+exec bash "$@"
+`, { mode: 0o755 });
+}
+
 test('the gated GHCR publisher consumes the validated multi-platform artifact without rebuilding', () => {
   const build = packages.jobs.build;
   expect(build.steps.map((step) => step.run ?? '').join('\n')).toContain('--platform linux/amd64,linux/arm64');
@@ -32,10 +49,14 @@ test('the GHCR workflow publishes the existing OCI artifact under a lowercase re
   expect(step).toBeDefined();
   const temporaryDirectory = mkdtempSync(path.join(os.tmpdir(), 'task36-publisher-'));
   const binDirectory = path.join(temporaryDirectory, 'bin');
+  const scriptsDirectory = path.join(temporaryDirectory, 'scripts');
   const artifactDirectory = path.join(temporaryDirectory, 'release-artifacts');
   const capture = path.join(temporaryDirectory, 'skopeo-capture');
   mkdirSync(binDirectory);
+  mkdirSync(scriptsDirectory);
   mkdirSync(artifactDirectory);
+  writeDockerTestShim(binDirectory);
+  writeFileSync(path.join(scriptsDirectory, 'publish-oci-to-ghcr.sh'), readFileSync(path.join(root, 'scripts/publish-oci-to-ghcr.sh')));
   writeFileSync(path.join(artifactDirectory, 'omo-webchat-image.tar'), 'already-built-oci-archive');
   writeFileSync(path.join(binDirectory, 'skopeo'), `#!/bin/bash
 set -euo pipefail
@@ -63,7 +84,7 @@ exit 64
       ...process.env,
       PATH: `${binDirectory}:${process.env.PATH}`,
       CAPTURE: capture,
-      GITHUB_WORKSPACE: root,
+      GITHUB_WORKSPACE: temporaryDirectory,
       GITHUB_REPOSITORY: 'ConstructorFleet/Some-Repo',
       GHCR_TOKEN: 'test-token-never-printed',
       GHCR_USER: 'test-actor',
@@ -91,15 +112,22 @@ test('the GHCR publisher rejects malformed repository names before login or copy
   const step = publish.steps.find((candidate) => candidate.run?.includes('publish-oci-to-ghcr.sh'));
   expect(step).toBeDefined();
   const temporaryDirectory = mkdtempSync(path.join(os.tmpdir(), 'task36-invalid-repository-'));
+  const binDirectory = path.join(temporaryDirectory, 'bin');
+  const scriptsDirectory = path.join(temporaryDirectory, 'scripts');
   const artifactDirectory = path.join(temporaryDirectory, 'release-artifacts');
+  mkdirSync(binDirectory);
+  mkdirSync(scriptsDirectory);
   mkdirSync(artifactDirectory);
+  writeDockerTestShim(binDirectory);
+  writeFileSync(path.join(scriptsDirectory, 'publish-oci-to-ghcr.sh'), readFileSync(path.join(root, 'scripts/publish-oci-to-ghcr.sh')));
   writeFileSync(path.join(artifactDirectory, 'omo-webchat-image.tar'), 'already-built-oci-archive');
   const result = spawnSync('bash', ['-c', step.run], {
     cwd: temporaryDirectory,
     encoding: 'utf8',
     env: {
       ...process.env,
-      GITHUB_WORKSPACE: root,
+      PATH: `${binDirectory}:${process.env.PATH}`,
+      GITHUB_WORKSPACE: temporaryDirectory,
       GITHUB_REPOSITORY: 'ConstructorFleet',
       GHCR_TOKEN: 'test-token-never-printed',
       GHCR_USER: 'test-actor',

@@ -72,6 +72,7 @@ assert_reaped_process_table() {
 
 supervisor_container="${suffix}-supervisor"
 start_container "$supervisor_container"
+bash test/docker_write_boundary.sh "$supervisor_container"
 docker exec "$supervisor_container" sh -c 'kill -TERM "$(cat /run/omo-webchat/supervisor.pid)"'
 wait_for_exit "$supervisor_container"
 test "$(docker inspect -f '{{.State.ExitCode}}' "$supervisor_container")" -eq 1

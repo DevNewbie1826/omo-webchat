@@ -65,6 +65,14 @@ func Test_account_ops_build_the_exact_argv_plan(t *testing.T) {
 				if uid := ownerUID(t, home); uid != 21001 {
 					t.Fatalf("home owner = %d, want 21001", uid)
 				}
+				tmp := filepath.Join(home, ".tmp")
+				info, err = os.Stat(tmp)
+				if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+					t.Fatalf("engine temp dir = %v, %v; want a 0700 directory", info, err)
+				}
+				if uid := ownerUID(t, tmp); uid != 21001 {
+					t.Fatalf("engine temp dir owner = %d, want 21001", uid)
+				}
 			} else {
 				fx.ok(t, tc.op, args)
 			}
@@ -131,6 +139,23 @@ func Test_deleteUser_removeHome_never_follows_symlinks_out_of_the_home(t *testin
 	}
 	if _, err := os.Stat(filepath.Join(keep, "precious")); err != nil {
 		t.Fatalf("removal followed a symlink out of the home: %v", err)
+	}
+}
+
+func Test_ensureHome_rejects_symlinked_engine_temp_dir(t *testing.T) {
+	requireRoot(t)
+	fx := newFixture(t)
+	home := fx.makeHome(t, victim)
+	if err := os.Symlink(fx.outside, filepath.Join(home, ".tmp")); err != nil {
+		t.Fatal(err)
+	}
+
+	err := fx.server.ensureHome(victim, 20002, 20002)
+	if err == nil {
+		t.Fatal("ensureHome accepted a symlinked engine temp directory")
+	}
+	if uid := ownerUID(t, fx.outside); uid == 20002 {
+		t.Fatalf("ensureHome changed the symlink target owner to uid %d", uid)
 	}
 }
 

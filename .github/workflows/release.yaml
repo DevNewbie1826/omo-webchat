@@ -81,17 +81,24 @@ jobs:
           artifact-ids: ${{ needs.validate.outputs.artifact-id }}
           path: release-artifacts
           merge-multiple: true
-      - name: Install OCI registry copy tool
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends skopeo
       - name: Publish the validated OCI archive without rebuilding
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        shell: bash
-        run: bash "$GITHUB_WORKSPACE/scripts/publish-oci-to-ghcr.sh"
+        run: |
+          docker run --rm --pull=always \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            --workdir "$GITHUB_WORKSPACE" \
+            --env GHCR_TOKEN \
+            --env GHCR_USER \
+            --env GITHUB_REPOSITORY \
+            --env GITHUB_WORKSPACE \
+            --env TAG \
+            --entrypoint bash \
+            quay.io/skopeo/stable:latest \
+            "$GITHUB_WORKSPACE/scripts/publish-oci-to-ghcr.sh"
 
   public-native:
     needs: [validate, publish]

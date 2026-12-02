@@ -1,6 +1,9 @@
 #!/bin/bash
 set -eu
 
+chmod 0755 /tmp /var/tmp /run/lock /dev/shm /dev/mqueue
+export TMPDIR=/run/omo-webchat/tmp
+
 if [ "${1:-}" = "omo-webchat" ]; then
   shift
   exec setpriv --reuid webchat --regid omo-webchat --init-groups omo-webchat "$@"

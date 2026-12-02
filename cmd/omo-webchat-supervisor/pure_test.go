@@ -19,7 +19,8 @@ func Test_buildEngineEnv_is_exactly_the_allowlist(t *testing.T) {
 		Lookup: func(key string) (string, bool) { value, ok := supervisorEnv[key]; return value, ok },
 	})
 	want := []string{"HOME=/homes/omo-u-aaaaaaaaaa", "HTTPS_PROXY=http://p:1", "LANG=C.UTF-8", "LOGNAME=omo-u-aaaaaaaaaa",
-		"OMO_CODING_AGENT_DIR=/homes/omo-u-aaaaaaaaaa/.omo/agent", "OMO_KEY=v", "PATH=/opt/bin", "SHELL=/bin/bash", "TZ=UTC", "USER=omo-u-aaaaaaaaaa"}
+		"OMO_CODING_AGENT_DIR=/homes/omo-u-aaaaaaaaaa/.omo/agent", "OMO_KEY=v", "PATH=/opt/bin", "SHELL=/bin/bash",
+		"TMPDIR=/homes/omo-u-aaaaaaaaaa/.tmp", "TZ=UTC", "USER=omo-u-aaaaaaaaaa"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("env = %q\nwant  %q", got, want)
 	}

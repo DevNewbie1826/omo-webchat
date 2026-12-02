@@ -122,6 +122,20 @@ func (s *Server) ensureHome(username string, uid, gid int) error {
 	if err := unix.Fchmod(homeFD, 0o700); err != nil {
 		return fmt.Errorf("chmod home: %w", err)
 	}
+	if err := unix.Mkdirat(homeFD, ".tmp", 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
+		return fmt.Errorf("create engine temp dir: %w", err)
+	}
+	tmpFD, err := openBeneath(homeFD, ".tmp", unix.O_RDONLY|unix.O_DIRECTORY)
+	if err != nil {
+		return fmt.Errorf("open engine temp dir: %w", err)
+	}
+	defer unix.Close(tmpFD)
+	if err := unix.Fchown(tmpFD, uid, gid); err != nil {
+		return fmt.Errorf("chown engine temp dir: %w", err)
+	}
+	if err := unix.Fchmod(tmpFD, 0o700); err != nil {
+		return fmt.Errorf("chmod engine temp dir: %w", err)
+	}
 	return nil
 }
 
