@@ -60,11 +60,7 @@ var (
 // catalog. The source is passed solely to adoptcopy's read-only copy workflow;
 // the resulting owned path is the only path persisted as the chat identity.
 func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
+	ws := projectFrom(r.Context()).workspace
 	var req adoptWorkspaceSessionRequest
 	if decodeJSON(r, &req) != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -205,11 +201,7 @@ func (s *Server) writeAdoptionTransitionError(w http.ResponseWriter, err error) 
 // its original file. Validation is read-only; the provider is opened later by
 // the normal chat.create bridge flow.
 func (s *Server) handleOpenWorkspaceSession(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
+	ws := projectFrom(r.Context()).workspace
 	var req openWorkspaceSessionRequest
 	if decodeJSON(r, &req) != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")

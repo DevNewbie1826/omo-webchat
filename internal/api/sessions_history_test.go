@@ -48,7 +48,7 @@ func listWorkspaceSessions(t *testing.T, s *Server, wsID, q string) sessionHisto
 	r := httptest.NewRequest(http.MethodGet, "/?"+q, nil)
 	r.SetPathValue("wsId", wsID)
 	w := httptest.NewRecorder()
-	s.handleListWorkspaceSessions(w, r)
+	guardedRoute(t, s, "GET /api/workspaces/{wsId}/sessions")(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}

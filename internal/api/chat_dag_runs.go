@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 )
 
@@ -43,16 +42,7 @@ type dagCatalogResponse struct {
 }
 
 func (s *Server) dagChatScope(w http.ResponseWriter, r *http.Request) (string, string, bool) {
-	workspace, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
-	if err != nil {
-		s.writeStoreError(w, err)
-		return "", "", false
-	}
-	chat, err := s.cursors.GetChat(r.PathValue("chatId"))
-	if err != nil || chat.WorkspaceID != workspace.ID {
-		s.writeStoreError(w, cursorstore.ErrNotFound)
-		return "", "", false
-	}
+	workspace, chat := projectFrom(r.Context()).workspace, chatFrom(r.Context())
 	cwd, err := validatedChatCWD(workspace.Path, chat.CWD)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "DAG run not found")

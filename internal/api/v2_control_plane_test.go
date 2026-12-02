@@ -14,7 +14,7 @@ func TestCursorMetadataCRUD(t *testing.T) {
 	create := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(`{"name":"chat","provider":"omo"}`))
 	create.SetPathValue("wsId", ws.ID)
 	cw := httptest.NewRecorder()
-	s.handleCreateChat(cw, create)
+	guardedRoute(t, s, "POST /api/workspaces/{wsId}/chats")(cw, create)
 	if cw.Code != http.StatusCreated {
 		t.Fatalf("create %d: %s", cw.Code, cw.Body.String())
 	}
@@ -26,7 +26,7 @@ func TestCursorMetadataCRUD(t *testing.T) {
 	rename.SetPathValue("wsId", ws.ID)
 	rename.SetPathValue("chatId", c.ID)
 	rw := httptest.NewRecorder()
-	s.handleRenameChat(rw, rename)
+	guardedRoute(t, s, "PATCH /api/workspaces/{wsId}/chats/{chatId}")(rw, rename)
 	if rw.Code != http.StatusOK {
 		t.Fatalf("rename %d: %s", rw.Code, rw.Body.String())
 	}
@@ -52,7 +52,7 @@ func TestCreateChatRejectsResumeIdentity(t *testing.T) {
 	create.SetPathValue("wsId", ws.ID)
 	w := httptest.NewRecorder()
 
-	s.handleCreateChat(w, create)
+	guardedRoute(t, s, "POST /api/workspaces/{wsId}/chats")(w, create)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("create status = %d, body = %s", w.Code, w.Body.String())

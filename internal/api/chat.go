@@ -25,12 +25,7 @@ type createChatRequest struct {
 }
 
 func (s *Server) handleCreateChat(w http.ResponseWriter, r *http.Request) {
-	wsID := r.PathValue("wsId")
-	ws, err := s.cursors.GetWorkspace(wsID)
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
+	ws := projectFrom(r.Context()).workspace
 	var req createChatRequest
 	if decodeJSON(r, &req) != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -56,7 +51,7 @@ func (s *Server) handleCreateChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal, _ := auth.PrincipalFrom(r.Context())
-	c := cursorstore.Chat{ID: id, WorkspaceID: wsID, CreatedBy: principal.UserID, CWD: ws.Path, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
+	c := cursorstore.Chat{ID: id, WorkspaceID: ws.ID, CreatedBy: principal.UserID, CWD: ws.Path, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
 	if err = s.cursors.SaveChat(c); err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -136,10 +131,10 @@ func (s *Server) bumpChatLifecycleVersion(id string) {
 }
 
 func (s *Server) handleDeleteChat(w http.ResponseWriter, r *http.Request) {
-	wsID, id := r.PathValue("wsId"), r.PathValue("chatId")
+	id := r.PathValue("chatId")
 	s.chatLifecycleMu.Lock()
 	c, err := s.cursors.GetChat(id)
-	if err != nil || c.WorkspaceID != wsID {
+	if err != nil {
 		s.chatLifecycleMu.Unlock()
 		s.writeStoreError(w, cursorstore.ErrNotFound)
 		return
@@ -208,20 +203,15 @@ func (s *Server) handleRenameChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name is required")
 		return
 	}
-	id := r.PathValue("chatId")
-	c, err := s.cursors.GetChat(id)
-	if err != nil || c.WorkspaceID != r.PathValue("wsId") {
-		s.writeStoreError(w, cursorstore.ErrNotFound)
-		return
-	}
-	// Atomic name mutation: an open persisting a new identity between the
-	// read above and this write cannot be clobbered, and any established
+	id := chatFrom(r.Context()).ID
+	// Atomic name mutation: an open persisting a new identity between route
+	// resolution and this write cannot be clobbered, and any established
 	// name clears the placeholder marker.
-	if err = s.cursors.UpdateName(id, name, cursorstore.NameSourceUser); err != nil {
+	if err := s.cursors.UpdateName(id, name, cursorstore.NameSourceUser); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
-	c, err = s.cursors.GetChat(id)
+	c, err := s.cursors.GetChat(id)
 	if err != nil {
 		s.writeStoreError(w, err)
 		return

@@ -34,6 +34,7 @@ type workspaceResponse struct {
 	ID    string         `json:"id"`
 	Name  string         `json:"name"`
 	Path  string         `json:"path"`
+	Role  string         `json:"role,omitempty"`
 	Chats []chatResponse `json:"chats"`
 }
 
@@ -70,7 +71,7 @@ func (s *Server) handleListWorkspaces(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 func newID(prefix string) (string, error) {
-	b := make([]byte, 4)
+	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
@@ -192,7 +193,9 @@ func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.projectWorkspace(ws))
+	response := s.projectWorkspace(ws)
+	response.Role = projectFrom(r.Context()).role.String()
+	writeJSON(w, http.StatusOK, response)
 }
 func (s *Server) resolvePath(p string) (string, error) {
 	if strings.TrimSpace(p) == "" {

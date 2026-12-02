@@ -162,7 +162,7 @@ func TestUploadAcceptsCursorStoreOnlyChatAndRejectsMissingChat(t *testing.T) {
 		req.SetPathValue("wsId", ws.ID)
 		req.SetPathValue("chatId", test.chatID)
 		rec := httptest.NewRecorder()
-		s.handleUpload(rec, req)
+		guardedRoute(t, s, "POST /api/workspaces/{wsId}/chats/{chatId}/upload")(rec, req)
 		if rec.Code != test.want {
 			t.Fatalf("chat %q status = %d, want %d: %s", test.chatID, rec.Code, test.want, rec.Body.String())
 		}

@@ -399,11 +399,7 @@ func storedIdentityDangling(path string) bool {
 }
 
 func (s *Server) handleListWorkspaceSessions(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
+	ws := projectFrom(r.Context()).workspace
 	limit, err := parseSessionHistoryLimit(r.URL.Query().Get("limit"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid limit")

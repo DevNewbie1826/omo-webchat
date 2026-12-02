@@ -18,16 +18,7 @@ type chatGoalResponse struct {
 // durable session id, so the raw cwd is what gets encoded — matching the path
 // the engine wrote.
 func (s *Server) handleGetChatGoal(w http.ResponseWriter, r *http.Request) {
-	workspace, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	chat, err := s.cursors.GetChat(r.PathValue("chatId"))
-	if err != nil || chat.WorkspaceID != workspace.ID {
-		s.writeStoreError(w, cursorstore.ErrNotFound)
-		return
-	}
+	workspace, chat := projectFrom(r.Context()).workspace, chatFrom(r.Context())
 	if _, err := validatedChatCWD(workspace.Path, chat.CWD); err != nil {
 		s.logger.Warn("rejecting unconfined chat goal lookup", "chat_id", chat.ID, "err", err)
 		s.writeStoreError(w, cursorstore.ErrNotFound)

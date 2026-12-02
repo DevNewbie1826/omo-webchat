@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 
@@ -34,17 +35,17 @@ type chatLifecycleGenerationRecord struct {
 
 // Server holds the single v2 stack shared by all HTTP handlers.
 type Server struct {
-	cfg        *config.Config
-	cursors    *cursorstore.Store
-	sessions   *auth.SessionStore
-	identities *identity.Store
-	authorizer *identity.Authorizer
-	manager    *session.Manager
-	rpcWatcher *rpcwatch.Watcher
-	queue      *sendqueue.Store
-	bridge     http.Handler
-	logger     *slog.Logger
-	ctx        context.Context
+	cfg              *config.Config
+	cursors          *cursorstore.Store
+	sessions         *auth.SessionStore
+	identities       *identity.Store
+	authorizer       *identity.Authorizer
+	manager          *session.Manager
+	rpcWatcher       *rpcwatch.Watcher
+	queue            *sendqueue.Store
+	bridge           http.Handler
+	logger           *slog.Logger
+	ctx              context.Context
 
 	// Installation updates and engine restarts replace the same binary, so
 	// both endpoints single-flight on one mutex and never overlap.
@@ -92,47 +93,27 @@ func New(ctx context.Context, cfg *config.Config, cursors *cursorstore.Store, se
 }
 
 func (s *Server) Handler() http.Handler {
+	return s.serve(s.routes())
+}
+
+// routes is the declared REST surface; each feature owns its routes_*.go slice.
+func (s *Server) routes() []route {
+	return slices.Concat(s.authRoutes(), s.workspaceRoutes(), s.chatRoutes(), s.fsRoutes(), s.clientRoutes(), s.systemRoutes())
+}
+
+// serve registers public routes directly and every other route behind the
+// session middleware and its policy guard.
+func (s *Server) serve(routes []route) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/login", s.handleLogin)
-
 	protected := http.NewServeMux()
-	protected.HandleFunc("POST /api/logout", s.handleLogout)
-	protected.HandleFunc("GET /api/auth/check", s.handleAuthCheck)
-	protected.HandleFunc("GET /api/workspaces", s.handleListWorkspaces)
-	protected.HandleFunc("POST /api/workspaces", s.handleCreateWorkspace)
-	protected.HandleFunc("DELETE /api/workspaces/{wsId}", s.handleDeleteWorkspace)
-	protected.HandleFunc("PATCH /api/workspaces/{wsId}", s.handleRenameWorkspace)
-	protected.HandleFunc("GET /api/workspaces/{wsId}/sessions", s.handleListWorkspaceSessions)
-	protected.HandleFunc("POST /api/workspaces/{wsId}/sessions/adopt", s.handleAdoptWorkspaceSession)
-	protected.HandleFunc("POST /api/workspaces/{wsId}/sessions/open", s.handleOpenWorkspaceSession)
-	protected.HandleFunc("POST /api/workspaces/{wsId}/chats", s.handleCreateChat)
-	protected.HandleFunc("DELETE /api/workspaces/{wsId}/chats/{chatId}", s.handleDeleteChat)
-	protected.HandleFunc("PATCH /api/workspaces/{wsId}/chats/{chatId}", s.handleRenameChat)
-	protected.HandleFunc("POST /api/workspaces/{wsId}/chats/{chatId}/touch", s.handleTouchChat)
-	protected.HandleFunc("GET /api/workspaces/{wsId}/chats/{chatId}/activity", s.handleGetChatActivity)
-	protected.HandleFunc("GET /api/workspaces/{wsId}/chats/{chatId}/history", s.handleGetChatHistory)
-	protected.HandleFunc("GET /api/workspaces/{wsId}/chats/{chatId}/tasks", s.handleGetChatTasks)
-	protected.HandleFunc("GET /api/workspaces/{wsId}/chats/{chatId}/dag-runs", s.handleListChatDagRuns)
-	protected.HandleFunc("GET /api/workspaces/{wsId}/chats/{chatId}/dag-runs/{runId}", s.handleGetChatDagRun)
-	protected.HandleFunc("GET /api/workspaces/{wsId}/chats/{chatId}/goal", s.handleGetChatGoal)
-	protected.HandleFunc("GET /api/workspaces/{wsId}/chats/{chatId}/media", s.handleGetChatMedia)
-	protected.HandleFunc("POST /api/workspaces/{wsId}/chats/{chatId}/upload", s.handleUpload)
-	protected.HandleFunc("GET /api/providers", s.handleListProviders)
-	protected.HandleFunc("GET /api/sessions/live", s.handleListLiveSessions)
-	protected.Handle("GET /api/v2/ws", s.bridge)
-	protected.HandleFunc("GET /api/fs/browse", s.handleBrowse)
-	protected.HandleFunc("GET /api/fs/list", s.handleList)
-	protected.HandleFunc("GET /api/fs/download", s.handleDownload)
-	protected.HandleFunc("GET /api/fs/read", s.handleReadFile)
-	protected.HandleFunc("GET /api/fs/search", s.handleSearch)
-	protected.HandleFunc("POST /api/fs/write", s.handleWriteFile)
-	protected.HandleFunc("POST /api/fs/mkdir", s.handleMakeDir)
-	protected.HandleFunc("GET /api/layout", s.handleGetLayout)
-	protected.HandleFunc("PUT /api/layout", s.handleSetLayout)
-	protected.HandleFunc("GET /api/system/stats", s.handleSystemStats)
-	protected.HandleFunc("POST /api/system/update", s.handleSystemUpdate)
-	protected.HandleFunc("POST /api/system/engine/restart", s.handleSystemEngineRestart)
-
+	for _, rt := range routes {
+		pattern := rt.method + " " + rt.pattern
+		if rt.policy.kind == policyPublic {
+			mux.Handle(pattern, rt.handler)
+			continue
+		}
+		protected.Handle(pattern, s.guard(rt))
+	}
 	mux.Handle("/api/", s.sessions.Middleware(s.resolvePrincipal, protected))
 	mux.Handle("/", s.staticHandler())
 	return mux

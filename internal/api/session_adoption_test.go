@@ -72,7 +72,7 @@ func adoptWorkspaceSession(t *testing.T, s *Server, wsID string, body any) *http
 	r := httptest.NewRequest(http.MethodPost, "/api/workspaces/"+wsID+"/sessions/adopt", bytes.NewReader(raw))
 	r.SetPathValue("wsId", wsID)
 	w := httptest.NewRecorder()
-	s.handleAdoptWorkspaceSession(w, r)
+	guardedRoute(t, s, "POST /api/workspaces/{wsId}/sessions/adopt")(w, r)
 	return w
 }
 

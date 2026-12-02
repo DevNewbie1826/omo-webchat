@@ -3,13 +3,9 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"io"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
-
-	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 )
 
 const (
@@ -95,17 +91,13 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
+	ws := projectFrom(r.Context()).workspace
+	target, err := openScopedFS(ws.Path, "")
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.writeScopedPathError(w, err)
 		return
 	}
-	chatID := r.PathValue("chatId")
-	chat, err := s.cursors.GetChat(chatID)
-	if err != nil || chat.WorkspaceID != ws.ID {
-		s.writeStoreError(w, cursorstore.ErrNotFound)
-		return
-	}
+	defer target.root.Close()
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid multipart form")
@@ -118,7 +110,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	uploaded := make([]string, 0, len(files))
 	for _, fh := range files {
-		if err := saveUpload(fh, ws.Path); err != nil {
+		if err := saveUploadScoped(target.root, fh); err != nil {
 			s.logger.Error("saving upload", "file", fh.Filename, "err", err)
 			writeError(w, http.StatusInternalServerError, "failed to save "+fh.Filename)
 			return
@@ -126,23 +118,4 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		uploaded = append(uploaded, filepath.Base(fh.Filename))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"uploaded": uploaded})
-}
-
-func saveUpload(fh *multipart.FileHeader, destDir string) error {
-	src, err := fh.Open()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = src.Close() }()
-	name := filepath.Base(filepath.Clean(fh.Filename))
-	if name == "" || name == "." || name == ".." {
-		return errors.New("invalid filename")
-	}
-	dst, err := os.OpenFile(filepath.Join(destDir, name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = dst.Close() }()
-	_, err = io.Copy(dst, src)
-	return err
 }

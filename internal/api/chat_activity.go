@@ -89,16 +89,7 @@ func validatedActivityCWD(workspacePath, cwd string) (string, error) {
 }
 
 func (s *Server) handleGetChatActivity(w http.ResponseWriter, r *http.Request) {
-	workspace, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	chat, err := s.cursors.GetChat(r.PathValue("chatId"))
-	if err != nil || chat.WorkspaceID != workspace.ID {
-		s.writeStoreError(w, cursorstore.ErrNotFound)
-		return
-	}
+	workspace, chat := projectFrom(r.Context()).workspace, chatFrom(r.Context())
 	cwd, err := validatedActivityCWD(workspace.Path, chat.CWD)
 	if err != nil {
 		s.logger.Warn("rejecting unconfined chat activity store", "chat_id", chat.ID, "err", err)
