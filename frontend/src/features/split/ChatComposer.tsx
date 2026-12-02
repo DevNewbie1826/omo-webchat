@@ -92,7 +92,7 @@ export function ChatComposer({ session, commands, running, blockingQuestion = fa
   }, [questionTarget, replyMode, replySuspended]);
   const fileId = useId();
   const fileListboxId = `${fileId}-file-listbox`, fileOptionIdPrefix = `${fileId}-file-option`;
-  const fileMention = useFileMention(cwd, input, caret);
+  const fileMention = useFileMention(cwd, input, caret, session?.wsId);
   const allCommands = useMemo(() => mergeCommands(commands, onNewChat !== undefined), [commands, onNewChat]);
   const commandTrigger = useMemo(() => detectCommandTrigger(input, caret), [input, caret]);
   const matches = useMemo(() => {

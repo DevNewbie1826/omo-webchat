@@ -1,5 +1,6 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseChatServerFrame } from "../../lib/chatWs";
 import { messageText } from "./chatEntries";
 import { steerMarks } from "./chatSteerMarks";
 import {
@@ -150,5 +151,52 @@ describe("useChatSession steer occurrence identity", () => {
 
     expectOnlyLaterOccurrenceMarked(remounted);
     expect(remounted.current?.historyRootKnown).toBe(false);
+  });
+
+  it("matches a shared-project steer echo after parsing its attribution envelope", async () => {
+    const harness = mountReconnectHarness();
+    mounted.push(harness);
+    act(() => {
+      harness.deliver({ type: "run.started", sessionId: session.id });
+      harness.current?.steer("shared steer");
+      const frame = parseChatServerFrame({
+        type: "message",
+        sessionId: session.id,
+        message: { role: "user", blocks: [{ kind: "text", text: "⟦from:Alice|u-alice⟧\nshared steer" }] },
+      });
+      if (frame === null) throw new Error("shared user echo did not parse");
+      harness.deliver(frame);
+    });
+
+    expect(harness.current?.messages).toMatchObject([
+      { role: "user", customType: "steer", authorId: "u-alice", blocks: [{ text: "shared steer" }] },
+    ]);
+    expect(harness.current?.steerPending).toEqual([]);
+  });
+
+  it("matches an appended entry prefix that includes the attribution envelope", async () => {
+    const harness = mountReconnectHarness();
+    mounted.push(harness);
+    act(() => {
+      harness.deliver({
+        type: "message",
+        sessionId: session.id,
+        message: { role: "user", blocks: [{ kind: "text", text: "shared prompt" }] },
+      });
+      const appended = parseChatServerFrame({
+        type: "entry.appended",
+        sessionId: session.id,
+        id: "entry-shared",
+        parentId: null,
+        role: "user",
+        textPrefix: "⟦from:Alice|u-alice⟧\nshared prompt",
+      });
+      if (appended === null) throw new Error("shared entry append did not parse");
+      harness.deliver(appended);
+    });
+
+    expect(harness.current?.messages).toMatchObject([
+      { role: "user", id: "entry-shared", blocks: [{ text: "shared prompt" }] },
+    ]);
   });
 });

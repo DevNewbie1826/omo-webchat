@@ -209,3 +209,27 @@ it("binds equal-text live messages FIFO, respecting role and Unicode code-point 
   deliver({type:"entry.appended",sessionId:"s",id:"second",parentId:"first",role:"user",textPrefix:prefix});
   expect(state().messages.map(message => message.id)).toEqual(["a",undefined,"first","second"]);
 }));
+
+it("binds a long live prompt to the envelope-stripped appended prefix", () => harness(({state,deliver}) => {
+  const prompt = "long shared prompt ".repeat(8);
+  const envelope = "⟦from:Alice Example Sender Name|u-123456789012345678901234567890⟧\n";
+  const persisted = envelope + prompt;
+  const textPrefix = Array.from(persisted).slice(0, 128).join("");
+
+  deliver({type:"message",sessionId:"s",message:{role:"user",blocks:[{kind:"text",text:persisted}]}});
+  deliver({type:"entry.appended",sessionId:"s",id:"long-entry",parentId:null,role:"user",textPrefix});
+
+  expect(state().messages.at(-1)).toMatchObject({
+    id:"long-entry",
+    authorId:"u-123456789012345678901234567890",
+    authorName:"Alice Example Sender Name",
+  });
+  expect(messageText(state().messages.at(-1)!)).toBe(prompt);
+}));
+
+it("does not bind a live message to an empty appended prefix", () => harness(({state,deliver}) => {
+  deliver({type:"message",sessionId:"s",message:{role:"user",content:"hello"}});
+  deliver({type:"entry.appended",sessionId:"s",id:"empty-prefix",parentId:null,role:"user",textPrefix:""});
+
+  expect(state().messages.at(-1)?.id).toBeUndefined();
+}));

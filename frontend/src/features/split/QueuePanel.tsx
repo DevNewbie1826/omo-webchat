@@ -134,7 +134,10 @@ export function QueuePanel({ items, engine, placeholders, onRemove, onMove, onCl
             ))}
             {engine.ordered.map((engineItem, index) => (
               <li key={`engine-${index}`} className="th-queue-row th-queue-row--engine">
-                <span className="th-queue-text" title={engineItem.text}>{engineItem.text}</span>
+                <span className="th-queue-text" title={engineItem.authorName ? `${engineItem.authorName}: ${engineItem.text}` : engineItem.text}>
+                  {engineItem.authorName && <span>{engineItem.authorName}: </span>}
+                  {engineItem.text}
+                </span>
               </li>
             ))}
           </ul>

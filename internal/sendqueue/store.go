@@ -17,18 +17,6 @@ import (
 
 var ErrItemNotFound = errors.New("sendqueue: item not found")
 
-type Item struct {
-	ID            string              `json:"id"`
-	Text          string              `json:"text"`
-	HasImage      bool                `json:"hasImage"`
-	CreatedAt     int64               `json:"createdAt"`
-	RequestID     string              `json:"requestId,omitempty"`
-	DeliveryID    string              `json:"deliveryId,omitempty"`
-	DispatchState string              `json:"dispatchState,omitempty"`
-	HistoryCursor string              `json:"historyCursor,omitempty"`
-	Images        []map[string]string `json:"images,omitempty"`
-}
-
 const (
 	DispatchReserved  = "reserved"
 	DispatchAttempted = "attempted"

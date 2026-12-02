@@ -2,6 +2,7 @@ import type { ChatServerFrame } from "./chatWs";
 import { parseFallbackApprovalFrame } from "./chatWsParseFallback";
 import type { EntryAppendedFrame } from "./chatWs";
 import { parseConversationFrame } from "./chatWsParseConversation";
+import { parseAttributionText } from "./chatWsParseAttribution";
 import { isRecord, optString, reqString, sanitizeJson } from "./chatWsParseFields";
 import { parseLifecycleFrame } from "./chatWsParseLifecycle";
 import { parseSessionFrame } from "./chatWsParseSession";
@@ -48,11 +49,11 @@ export function parseChatServerFrame(msg: unknown): ChatServerFrame | null {
     const sessionId = reqString(msg, "sessionId");
     const id = reqString(msg, "id");
     const role = reqString(msg, "role");
-    const textPrefix = reqString(msg, "textPrefix");
+    const rawTextPrefix = reqString(msg, "textPrefix");
     const parentId = msg["parentId"];
     const bindingId = optString(msg, "bindingId");
     if (
-      sessionId === null || id === null || role === null || textPrefix === null
+      sessionId === null || id === null || role === null || rawTextPrefix === null
       || (parentId !== null && typeof parentId !== "string")
       || bindingId === null
     ) return null;
@@ -62,7 +63,7 @@ export function parseChatServerFrame(msg: unknown): ChatServerFrame | null {
       id,
       parentId,
       role,
-      textPrefix,
+      textPrefix: parseAttributionText(rawTextPrefix)?.text ?? rawTextPrefix,
       ...(bindingId === undefined ? {} : { bindingId }),
     } satisfies EntryAppendedFrame;
   }

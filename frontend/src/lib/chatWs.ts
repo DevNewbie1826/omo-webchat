@@ -134,7 +134,7 @@ type ToolFrameSeam = Omit<ct.ToolFrame, "partial" | "result"> & {
 /** Seam adapter: AssistantMessage carries the seam ContentBlock in blocks, so
  * features' UiMessage (extends AssistantMessage) keeps one block type. */
 type AssistantMessageSeam = Omit<ct.AssistantMessage, "blocks"> & {
-  readonly blocks?: readonly ContentBlockSeam[];
+  readonly blocks?: readonly ContentBlockSeam[]; readonly authorId?: string; readonly authorName?: string;
 };
 
 /** Seam adapter: completed message frames carry the seam AssistantMessage. */

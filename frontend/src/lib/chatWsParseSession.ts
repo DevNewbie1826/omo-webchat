@@ -1,6 +1,7 @@
 import type { ChatServerFrame } from "./chatWs";
 import { parseApprovalFrame } from "./chatWsParseApproval";
-import type { QueueEngine, QueueEngineOrderedItem, QueueItem } from "./contract/types_gen";
+import { parseUserEntryAttribution } from "./chatWsParseAttribution";
+import { parseQueueFrame } from "./chatWsParseQueue";
 import {
   isRecord,
   mapRecords,
@@ -17,35 +18,6 @@ import {
 } from "./chatWsParseFields";
 
 type SessionFrameType = "state" | "stats" | "extensionEvent" | "sessions.activity" | "approval" | "questions.snapshot" | "commands" | "models" | "entries" | "chat.goal" | "queue";
-
-function parseQueueItem(record: Record<string, unknown>): QueueItem | null {
-  const id = reqString(record, "id");
-  const text = reqString(record, "text");
-  const hasImage = reqBoolean(record, "hasImage");
-  const createdAt = reqNumber(record, "createdAt");
-  const requestId = optString(record, "requestId");
-  if (id === null || text === null || hasImage === null || createdAt === null || requestId === null) return null;
-  return {
-    id,
-    text,
-    hasImage,
-    createdAt,
-    ...(requestId !== undefined ? { requestId } : {}),
-  };
-}
-
-function parseQueueEngine(value: unknown): QueueEngine | null {
-  if (!isRecord(value)) return null;
-  const pendingMessageCount = reqNumber(value, "pendingMessageCount");
-  const ordered = mapRecords(value["ordered"], (record): QueueEngineOrderedItem | null => {
-    const text = reqString(record, "text");
-    const mode = record["mode"];
-    if (text === null) return null;
-    return mode === "followUp" || mode === "steer" ? { text, mode } : null;
-  });
-  if (pendingMessageCount === null || ordered === null) return null;
-  return { pendingMessageCount, ordered };
-}
 
 function parseLeanCounts(
   value: unknown,
@@ -250,18 +222,13 @@ export function parseSessionFrame(
       return { type: "chat.goal", sessionId, goal };
     }
     case "queue": {
-      if (sessionId === null) return null;
-      const revision = reqNumber(msg, "revision");
-      const items = mapRecords(msg["items"], parseQueueItem);
-      const engine = parseQueueEngine(msg["engine"]);
-      if (revision === null || items === null || engine === null) return null;
-      return { type: "queue", sessionId, revision, items, engine };
+      return parseQueueFrame(msg, sessionId);
     }
     case "entries": {
       if (sessionId === null) return null;
       const rawEntries = msg["entries"];
       if (!Array.isArray(rawEntries)) return null;
-      const entries = rawEntries.map((item) => sanitizeJson(item));
+      const entries = rawEntries.map(parseUserEntryAttribution);
       const leafId = optString(msg, "leafId");
       if (leafId === null) return null;
       // final is REQUIRED on every entries page (invariant 18); a frame
