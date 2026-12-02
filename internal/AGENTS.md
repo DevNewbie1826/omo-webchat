@@ -14,6 +14,7 @@ internal/
 ├── dirsync/      # directory durability helpers
 ├── fileid/       # file identity helpers
 ├── fileio/       # file opening helpers
+├── identity/     # users, teams, grants, project roles, change feed
 ├── omorpc/       # omo RPC client, lifecycle, and protocol integration
 ├── procexec/     # process execution helpers
 ├── rpcwatch/     # RPC activity watchers
@@ -41,6 +42,9 @@ internal/
 | Filesystem identity and durability | internal/fileid, internal/fileio, internal/dirsync | File identity, safe opens, and directory sync |
 | Session adoption and filesystem fixtures | internal/adoptcopy, internal/testfs | Safe copies and test filesystem helpers |
 | Process execution and RPC watching | internal/procexec, internal/rpcwatch | Platform process execution and RPC activity watches |
+| Identity store and state file | internal/identity | `store.go`, `statefile.go`: `Open`, `Store.Put*`; `identity-v1.json` written via `atomicfile` at `0600`, memory swapped only after the write succeeds; `ErrCorrupt` on a bad file, never reset; strict schema decode, layouts stay opaque JSON |
+| Project roles and authorization | internal/identity | `authorize.go`: `NewAuthorizer`, `Authorizer.ProjectRole/VisibleProjects`; max of grants, team grants capped at Editor, admin is implicit owner, disabled or unknown user or missing project is `RoleNone` |
+| Identity change feed | internal/identity | `store.go`: `Store.Subscribe`, `Change`; callbacks run after the flush and outside the lock |
 
 ## CONVENTIONS
 - `slog` for logging; errors wrapped with `%w`; context cancellation drives teardown.
