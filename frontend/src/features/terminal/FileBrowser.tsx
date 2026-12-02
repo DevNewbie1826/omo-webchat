@@ -54,7 +54,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
     activeRequestRef.current = tick;
     setLoading(true);
     setError("");
-    fsList(path)
+    fsList(path, wsId)
       .then((res) => {
         if (!cancelled && activeRequestRef.current === tick) setData(res);
       })
@@ -67,7 +67,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
     return () => {
       cancelled = true;
     };
-  }, [path, tick, t]);
+  }, [path, tick, t, wsId]);
 
   const upload = useCallback(
     async (files: readonly File[]): Promise<void> => {
@@ -200,6 +200,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
         <FileEditor
           path={editing.path}
           name={editing.name}
+          wsId={wsId}
           {...(closeRequest ? { requestClose: closeRequest } : {})}
           onClose={(target) => {
             if (target === "browser") onClose();
@@ -253,7 +254,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
           ) : data.entries.length === 0 ? (
             <div className="th-files-status">{t("files.empty")}</div>
           ) : (
-            <FileTree entries={data.entries} path={data.path} locale={locale} onOpenFile={openFile} />
+            <FileTree entries={data.entries} path={data.path} wsId={wsId} locale={locale} onOpenFile={openFile} />
           )}
         </>
       )}

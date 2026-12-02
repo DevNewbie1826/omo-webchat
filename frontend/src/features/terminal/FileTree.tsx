@@ -9,6 +9,7 @@ import type { FsEntry, FsList } from "./terminal";
 interface FileTreeProps {
   readonly entries: readonly FsEntry[];
   readonly path: string;
+  readonly wsId?: string;
   readonly locale: string;
   readonly onOpenFile: (name: string, dir: string) => void;
 }
@@ -28,6 +29,7 @@ function indentStyle(depth: number): { readonly paddingLeft: number } {
 
 interface EntryRowProps {
   readonly depth: number;
+  readonly wsId: string | undefined;
   readonly locale: string;
   readonly onOpenFile: (name: string, dir: string) => void;
 }
@@ -37,7 +39,7 @@ interface FileRowProps extends EntryRowProps {
   readonly dir: string;
 }
 
-function FileRow({ entry, dir, depth, locale, onOpenFile }: FileRowProps) {
+function FileRow({ entry, dir, depth, wsId, locale, onOpenFile }: FileRowProps) {
   const { t } = useT();
   return (
     <div className="th-files-row" style={indentStyle(depth)}>
@@ -65,7 +67,7 @@ function FileRow({ entry, dir, depth, locale, onOpenFile }: FileRowProps) {
         className="th-files-dl"
         title={t("files.download")}
         onClick={() => {
-          void apiDownload(downloadUrl(joinPath(dir, entry.name)), entry.name).catch((error: unknown) => {
+          void apiDownload(downloadUrl(joinPath(dir, entry.name), wsId), entry.name).catch((error: unknown) => {
             console.error("File download failed", error);
           });
         }}
@@ -81,7 +83,7 @@ interface FolderNodeProps extends EntryRowProps {
   readonly path: string;
 }
 
-function FolderNode({ name, path, depth, locale, onOpenFile }: FolderNodeProps) {
+function FolderNode({ name, path, depth, wsId, locale, onOpenFile }: FolderNodeProps) {
   const { t } = useT();
   const [expanded, setExpanded] = useState(false);
   const [children, setChildren] = useState<FsList | null>(null);
@@ -101,7 +103,7 @@ function FolderNode({ name, path, depth, locale, onOpenFile }: FolderNodeProps) 
     if (next && children === null && !loading) {
       setLoading(true);
       setError("");
-      fsList(path)
+      fsList(path, wsId)
         .then((res) => {
           if (mountedRef.current) setChildren(res);
         })
@@ -155,6 +157,7 @@ function FolderNode({ name, path, depth, locale, onOpenFile }: FolderNodeProps) 
                 name={entry.name}
                 path={joinPath(path, entry.name)}
                 depth={depth + 1}
+                wsId={wsId}
                 locale={locale}
                 onOpenFile={onOpenFile}
               />
@@ -164,6 +167,7 @@ function FolderNode({ name, path, depth, locale, onOpenFile }: FolderNodeProps) 
                 entry={entry}
                 dir={path}
                 depth={depth + 1}
+                wsId={wsId}
                 locale={locale}
                 onOpenFile={onOpenFile}
               />
@@ -174,7 +178,7 @@ function FolderNode({ name, path, depth, locale, onOpenFile }: FolderNodeProps) 
   );
 }
 
-export function FileTree({ entries, path, locale, onOpenFile }: FileTreeProps) {
+export function FileTree({ entries, path, wsId, locale, onOpenFile }: FileTreeProps) {
   return (
     <div className="th-files-list">
       {sortEntries(entries).map((entry) =>
@@ -184,6 +188,7 @@ export function FileTree({ entries, path, locale, onOpenFile }: FileTreeProps) {
             name={entry.name}
             path={joinPath(path, entry.name)}
             depth={0}
+            wsId={wsId}
             locale={locale}
             onOpenFile={onOpenFile}
           />
@@ -193,6 +198,7 @@ export function FileTree({ entries, path, locale, onOpenFile }: FileTreeProps) {
             entry={entry}
             dir={path}
             depth={0}
+            wsId={wsId}
             locale={locale}
             onOpenFile={onOpenFile}
           />

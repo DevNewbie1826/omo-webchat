@@ -14,12 +14,13 @@ export interface FileEditorCloseRequest {
 export interface FileEditorProps {
   readonly path: string;
   readonly name: string;
+  readonly wsId?: string;
   readonly requestClose?: FileEditorCloseRequest;
   readonly onClose: (target: "editor" | "browser") => void;
   readonly notify: (msg: string, kind?: ToastKind) => void;
 }
 
-export function FileEditor({ path, name, requestClose, onClose, notify }: FileEditorProps) {
+export function FileEditor({ path, name, wsId, requestClose, onClose, notify }: FileEditorProps) {
   const { t } = useT();
   const { confirm, dialog: confirmDialog } = useConfirm(t);
   const [content, setContent] = useState<string | null>(null);
@@ -35,7 +36,7 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
     setLoading(true);
     setError("");
     setContent(null);
-    fsRead(path)
+    fsRead(path, wsId)
       .then((res) => {
         if (cancelled) return;
         setContent(res.content);
@@ -51,7 +52,7 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
     return () => {
       cancelled = true;
     };
-  }, [path, t]);
+  }, [path, t, wsId]);
 
   const dirty = content !== null && content !== original;
 
@@ -60,7 +61,7 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
     savingRef.current = true;
     setSaving(true);
     try {
-      await fsWrite(path, content);
+      await fsWrite(path, content, wsId);
       setOriginal(content);
       notify(t("editor.saved"), "success");
     } catch (err: unknown) {
@@ -69,7 +70,7 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
       savingRef.current = false;
       setSaving(false);
     }
-  }, [path, content, dirty, notify, t]);
+  }, [path, content, dirty, notify, t, wsId]);
 
   const handleClose = useCallback(async (target: "editor" | "browser" = "editor"): Promise<void> => {
     if (dirty) {
