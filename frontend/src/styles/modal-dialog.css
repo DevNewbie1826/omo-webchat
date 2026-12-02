@@ -91,7 +91,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--th-radius-sm);
-  color: var(--th-muted);
+  color: var(--th-text);
   transition: color var(--th-dur-fast) var(--th-ease),
     background var(--th-dur-fast) var(--th-ease);
 }
@@ -99,6 +99,11 @@
 .th-modal-close:hover {
   color: var(--th-text);
   background: var(--th-hover);
+}
+
+.th-modal-close > svg {
+  width: var(--th-space-6);
+  height: var(--th-space-6);
 }
 
 .th-modal .th-btn {

@@ -31,6 +31,16 @@
   animation: th-modal-in var(--th-dur-slow) var(--th-ease-out);
 }
 
+@keyframes th-login-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 .th-login-methods {
   display: flex;
   flex-direction: column;
@@ -72,6 +82,11 @@
 .th-login .th-login-sso:active {
   background: var(--th-accent-solid-hover);
   transform: translateY(var(--th-space-0-5));
+}
+
+.th-login .th-login-sso,
+.th-login .th-field-label {
+  font-size: var(--login-desktop-secondary-size);
 }
 
 .th-login-alternative {
@@ -152,6 +167,12 @@
 
 .th-login .th-alert {
   font-size: var(--login-desktop-body-size);
+}
+
+html[lang="ko"] .th-login .th-alert > span {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .th-login-foot {

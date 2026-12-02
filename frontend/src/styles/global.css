@@ -136,11 +136,16 @@ ol {
   *,
   *::before,
   *::after {
-    /* Global reduced-motion policy: every animation and transition
-       collapses to zero duration and a single iteration; components must
-       convey state by text/glyph alone under this preference. */
+    /* Global reduced-motion policy: animations and transitions collapse to
+       zero duration and a single iteration; the login card keeps an
+       opacity-only cross-fade below. Components must convey state by
+       text/glyph alone under this preference. */
     animation: none !important;
     transition: none !important;
+  }
+
+  .th-login-card {
+    animation: th-login-fade-in var(--th-dur-fast) var(--th-ease-out) !important;
   }
 
   /* The universal rule above does not match view-transition pseudos. Duration

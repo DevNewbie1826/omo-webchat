@@ -179,6 +179,26 @@ describe("LoginPage SSO authentication", () => {
       .toBe(translate("en", `login.ssoError.${code}`));
   });
 
+  it.each([
+    ["idp_error", "en", "Sign in with SSO to try again"],
+    ["idp_error", "ko", "SSO로\u00a0다시\u00a0로그인"],
+    ["invalid_token", "en", "Sign in with SSO to try again"],
+    ["invalid_token", "ko", "SSO로\u00a0다시\u00a0로그인"],
+  ] as const)("gives a next step for %s in %s", async (code, lang, nextStep) => {
+    await renderLogin(`/login?error=${code}`, { oidc: true, password: false }, lang);
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(nextStep);
+  });
+
+  it.each([
+    ["en", "Enter your password"],
+    ["ko", "비밀번호를 입력하세요"],
+  ] as const)("uses an instructional %s password placeholder", async (lang, placeholder) => {
+    await renderLogin("/login", { oidc: false, password: true }, lang);
+
+    expect(container.querySelector<HTMLInputElement>("#th-password")?.placeholder).toBe(placeholder);
+  });
+
   it("uses a generic translated message for unknown error input", async () => {
     await renderLogin("/login?error=%3Cscript%3Ealert(1)%3C%2Fscript%3E", { oidc: true, password: false });
 

@@ -138,6 +138,7 @@
   width: auto;
   padding: var(--th-space-2);
   background: transparent;
+  backdrop-filter: none;
   border: 0;
   border-radius: inherit;
   box-shadow: none;

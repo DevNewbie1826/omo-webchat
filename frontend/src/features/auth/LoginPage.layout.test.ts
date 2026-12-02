@@ -44,6 +44,7 @@ const declaration = (stylesheet: postcss.Root, options: DeclarationOptions): str
 describe("login layout and type contracts", () => {
   const login = readStyles("login");
   const global = readStyles("global");
+  const controls = readStyles("form-controls");
 
   it("lets the login document scroll while preserving a centered short-page card", () => {
     expect(declaration(global, {
@@ -95,6 +96,58 @@ describe("login layout and type contracts", () => {
       .toBe("var(--login-desktop-secondary-size)");
     expect(declaration(login, { selector: ".th-login-alternative", property: "font-size" }))
       .toBe("var(--login-desktop-secondary-size)");
+  });
+
+  it("keeps desktop SSO and password labels at fourteen pixels", () => {
+    expect(declaration(login, { selector: ".th-login .th-login-sso", property: "font-size" }))
+      .toBe("var(--login-desktop-secondary-size)");
+    expect(declaration(login, { selector: ".th-login .th-field-label", property: "font-size" }))
+      .toBe("var(--login-desktop-secondary-size)");
+  });
+
+  it("keeps English alert wrapping and uses Korean login word wrapping", () => {
+    const koreanSelector = 'html[lang="ko"] .th-login .th-alert > span';
+    expect(declaration(login, { selector: koreanSelector, property: "word-break" })).toBe("keep-all");
+    expect(declaration(login, { selector: koreanSelector, property: "overflow-wrap" })).toBe("anywhere");
+    expect(declaration(login, { selector: koreanSelector, property: "text-wrap" })).toBe("pretty");
+    expect(declaration(controls, { selector: ".th-alert", property: "word-break" })).toBe("keep-all");
+    expect(declaration(controls, { selector: ".th-alert", property: "overflow-wrap" })).toBe("anywhere");
+
+    let englishSelectorFound = false;
+    login.walkRules((rule) => {
+      if (rule.selector.includes('html[lang="en"] .th-login .th-alert > span')) {
+        englishSelectorFound = true;
+      }
+    });
+    expect(englishSelectorFound).toBe(false);
+  });
+
+  it("cross-fades the login card with opacity only under reduced motion", () => {
+    let reducedMotionAnimation = "";
+    global.walkAtRules("media", (media) => {
+      if (media.params !== "(prefers-reduced-motion: reduce)") return;
+      media.walkRules((rule) => {
+        if (rule.selector !== ".th-login-card") return;
+        rule.walkDecls("animation", (decl) => {
+          reducedMotionAnimation = decl.value;
+        });
+      });
+    });
+    expect(reducedMotionAnimation).toContain("th-login-fade-in");
+
+    let opacityStops: string[] = [];
+    let transformStops: string[] = [];
+    login.walkAtRules("keyframes", (frames) => {
+      if (frames.params !== "th-login-fade-in") return;
+      opacityStops = [];
+      transformStops = [];
+      frames.walkDecls((decl) => {
+        if (decl.prop === "opacity") opacityStops.push(decl.value);
+        if (decl.prop === "transform") transformStops.push(decl.value);
+      });
+    });
+    expect(opacityStops).toEqual(["0", "1"]);
+    expect(transformStops).toEqual([]);
   });
 
   it("keeps the methods retry control at least forty-four pixels tall", () => {

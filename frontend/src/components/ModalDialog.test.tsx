@@ -230,4 +230,15 @@ describe("ModalDialog stack", () => {
     expect(document.activeElement).toBe(opener);
     expect(document.body.style.overflow).toBe("scroll");
   });
+
+  it("gives the Close control a tooltip matching its accessible name", () => {
+    act(() => root.render(<StrictMode><DialogPair lowerOpen upperOpen /></StrictMode>));
+
+    const close = document.querySelector<HTMLButtonElement>(
+      '[aria-labelledby="upper-title"] .th-modal-close',
+    );
+
+    expect(close?.getAttribute("aria-label")).toBe("Close upper");
+    expect(close?.title).toBe(close?.getAttribute("aria-label"));
+  });
 });

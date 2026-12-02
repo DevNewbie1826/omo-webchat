@@ -71,7 +71,7 @@ export function ModalDialog({ open, onClose, labelledBy, closeLabel = "Close", i
         aria-labelledby={labelledBy}
         tabIndex={-1}
       >
-        <button type="button" className="th-modal-close" onClick={onClose} aria-label={closeLabel}>
+        <button type="button" className="th-modal-close" onClick={onClose} aria-label={closeLabel} title={closeLabel}>
           <IconX size={15} />
         </button>
         {children}
