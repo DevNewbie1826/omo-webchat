@@ -40,6 +40,7 @@ type Server struct {
 	sessions         *auth.SessionStore
 	identities       *identity.Store
 	authorizer       *identity.Authorizer
+	projectLifecycle projectLifecycle
 	manager          *session.Manager
 	rpcWatcher       *rpcwatch.Watcher
 	queue            *sendqueue.Store
@@ -83,7 +84,7 @@ func WithIdentity(store *identity.Store, authorizer *identity.Authorizer) Option
 // New creates the API server around the required v2 stack.
 func New(ctx context.Context, cfg *config.Config, cursors *cursorstore.Store, sessions *auth.SessionStore, manager *session.Manager, bridge http.Handler, logger *slog.Logger, options ...Option) *Server {
 	binary := os.Getenv("CHAT_PI_BINARY")
-	server := &Server{ctx: ctx, cfg: cfg, cursors: cursors, sessions: sessions, manager: manager, bridge: bridge, logger: logger, activityCheck: observeSessionActivity, chatDeleting: make(map[string]bool),
+	server := &Server{ctx: ctx, cfg: cfg, cursors: cursors, sessions: sessions, manager: manager, bridge: bridge, logger: logger, activityCheck: observeSessionActivity, chatDeleting: make(map[string]bool), projectLifecycle: noopProjectLifecycle{},
 		updateInstallation: func(ctx context.Context) error { return omorpc.UpdateInstallation(ctx, binary) },
 	}
 	for _, option := range options {

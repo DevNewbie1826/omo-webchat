@@ -5,11 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 )
 
 type createWorkspaceRequest struct {
@@ -102,6 +104,22 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.adoptionMu.Lock()
+	defer s.adoptionMu.Unlock()
+	if s.strictProjectPaths() {
+		overlaps, err := s.projectPathOverlaps(path)
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		if overlaps {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": "path overlaps an existing project",
+				"code":  "path_overlap",
+			})
+			return
+		}
+	}
 	id, err := newID("ws-")
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -112,16 +130,72 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, s.projectWorkspace(ws))
+	principal := principalFromRequest(r)
+	if s.identities != nil {
+		if err = s.identities.PutGrant(identity.Grant{
+			ProjectID: ws.ID,
+			Principal: "user:" + principal.UserID,
+			Role:      identity.RoleOwner,
+		}); err != nil {
+			if rollbackErr := s.cursors.DeleteWorkspace(ws.ID); rollbackErr != nil {
+				s.logger.Error("rolling back workspace after owner grant failure", "workspaceId", ws.ID, "err", rollbackErr)
+			}
+			if cleanupErr := s.identities.DeleteProject(ws.ID); cleanupErr != nil {
+				s.logger.Error("cleaning identity records after owner grant failure", "workspaceId", ws.ID, "err", cleanupErr)
+			}
+			s.logger.Error("creating workspace owner grant failed", "workspaceId", ws.ID, "err", err)
+			writeError(w, http.StatusInternalServerError, "internal server error")
+			return
+		}
+	}
+	if s.projectLifecycle != nil {
+		if err = s.projectLifecycle.Created(r.Context(), ws); err != nil {
+			if rollbackErr := s.cursors.DeleteWorkspace(ws.ID); rollbackErr != nil {
+				s.logger.Error("rolling back workspace after project lifecycle failure", "workspaceId", ws.ID, "err", rollbackErr)
+			}
+			if s.identities != nil {
+				if cleanupErr := s.identities.DeleteProject(ws.ID); cleanupErr != nil {
+					s.logger.Error("cleaning identity records after project lifecycle failure", "workspaceId", ws.ID, "err", cleanupErr)
+				}
+			}
+			if cleanupErr := s.projectLifecycle.Deleted(r.Context(), ws); cleanupErr != nil {
+				s.logger.Error("cleaning project lifecycle after creation failure", "workspaceId", ws.ID, "err", cleanupErr)
+			}
+			s.logger.Error("creating project lifecycle failed", "workspaceId", ws.ID, "err", err)
+			writeError(w, http.StatusInternalServerError, "internal server error")
+			return
+		}
+	}
+	response := s.projectWorkspace(ws)
+	response.Role = s.projectRole(principal, ws.ID).String()
+	writeJSON(w, http.StatusCreated, response)
 }
 func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("wsId")
+	ws := projectFrom(r.Context()).workspace
+	if ws.ID == "" {
+		var err error
+		ws, err = s.cursors.GetWorkspace(id)
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+	}
 
 	// Serialize the complete stop-first transaction with chat opens. Metadata
 	// must remain available until every provider route has reached a definitive
 	// close outcome, so a transient stop failure can be retried safely.
+	s.adoptionMu.Lock()
+	defer s.adoptionMu.Unlock()
 	s.chatLifecycleMu.Lock()
-	defer s.chatLifecycleMu.Unlock()
+	chatLifecycleLocked := true
+	unlockChatLifecycle := func() {
+		if chatLifecycleLocked {
+			s.chatLifecycleMu.Unlock()
+			chatLifecycleLocked = false
+		}
+	}
+	defer unlockChatLifecycle()
 	chats := s.workspaceLifecycleChats(id)
 	for _, c := range chats {
 		s.chatDeleting[c.ID] = true
@@ -177,7 +251,78 @@ func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clearDeleting()
+	unlockChatLifecycle()
+	if s.identities != nil {
+		if err := s.identities.DeleteProject(id); err != nil {
+			s.logger.Error("deleting project identity records failed", "workspaceId", id, "err", err)
+		}
+	}
+	if s.projectLifecycle != nil {
+		if err := s.projectLifecycle.Deleted(r.Context(), ws); err != nil {
+			s.logger.Error("deleting project lifecycle failed", "workspaceId", id, "err", err)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) strictProjectPaths() bool {
+	return s.cfg != nil && (s.cfg.OIDCIssuer != "" || s.cfg.MultiUser)
+}
+
+func (s *Server) projectPathOverlaps(path string) (bool, error) {
+	candidate, err := filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return false, err
+	}
+	for _, workspace := range s.cursors.ListWorkspaces() {
+		existing, err := filepath.Abs(filepath.Clean(workspace.Path))
+		if err != nil {
+			return false, err
+		}
+		candidateInfo, candidateErr := os.Stat(candidate)
+		if candidateErr != nil && !os.IsNotExist(candidateErr) {
+			return false, candidateErr
+		}
+		existingInfo, existingErr := os.Stat(existing)
+		if existingErr != nil && !os.IsNotExist(existingErr) {
+			return false, existingErr
+		}
+		if existingErr == nil {
+			overlaps, err := pathHasFileIdentity(candidate, existingInfo)
+			if err != nil {
+				return false, err
+			}
+			if overlaps {
+				return true, nil
+			}
+		}
+		if candidateErr == nil {
+			overlaps, err := pathHasFileIdentity(existing, candidateInfo)
+			if err != nil {
+				return false, err
+			}
+			if overlaps {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func pathHasFileIdentity(path string, target os.FileInfo) (bool, error) {
+	for current := filepath.Clean(path); ; current = filepath.Dir(current) {
+		info, err := os.Stat(current)
+		if err == nil && os.SameFile(info, target) {
+			return true, nil
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return false, err
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return false, nil
+		}
+	}
 }
 
 // workspaceLifecycleChats uses raw metadata because resumable and retiring
