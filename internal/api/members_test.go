@@ -98,6 +98,32 @@ func TestProjectMembersAddChangeRemoveAndTransfer(t *testing.T) {
 	}
 }
 
+func TestAdminWithDirectOwnerGrantAppliesKeepAs(t *testing.T) {
+	f := newAuthzFixture(t)
+	if err := f.identities.PutUser(identity.User{ID: "target"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.identities.PutGrant(identity.Grant{
+		ProjectID: "ws-matrix", Principal: "user:admin", Role: identity.RoleOwner,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	response := memberRequest(f.server.Handler(), f.tokens["admin"], httptest.NewRequest(
+		http.MethodPost, "/api/workspaces/ws-matrix/owner",
+		strings.NewReader(`{"userId":"target","keepAs":"editor"}`),
+	))
+	if response.Code != http.StatusOK {
+		t.Fatalf("admin ownership transfer = %d %s, want 200", response.Code, response.Body.String())
+	}
+	if grant, ok := f.identities.Grant("ws-matrix", "user:admin"); !ok || grant.Role != identity.RoleEditor {
+		t.Fatalf("admin direct grant = %+v, exists %v, want editor after keepAs", grant, ok)
+	}
+	if grant, ok := f.identities.Grant("ws-matrix", "user:target"); !ok || grant.Role != identity.RoleOwner {
+		t.Fatalf("target grant = %+v, exists %v, want direct owner", grant, ok)
+	}
+}
+
 func TestProjectMembersRejectMalformedInputAndUnauthorizedChanges(t *testing.T) {
 	f := newAuthzFixture(t)
 	handler := f.server.Handler()

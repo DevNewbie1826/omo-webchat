@@ -240,3 +240,30 @@ func TestPermissionMatrixDenialsOnRealHandlers(t *testing.T) {
 		}
 	})
 }
+
+func TestCreateWorkspaceWithoutPrincipalIsUnauthorized(t *testing.T) {
+	f := newAuthzFixture(t)
+	root, err := filepath.EvalSymlinks(f.server.cfg.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.server.cfg.Root = root
+	body, err := json.Marshal(createWorkspaceRequest{Name: "Anonymous", Path: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/workspaces", bytes.NewReader(body))
+	if projects := f.server.visibleProjects(request); len(projects) != 0 {
+		t.Fatalf("projects visible without a principal = %v, want none", projects)
+	}
+	response := httptest.NewRecorder()
+
+	f.server.Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("create workspace without principal = %d %s, want 401", response.Code, response.Body.String())
+	}
+	if got := f.cursors.ListWorkspaces(); len(got) != 2 {
+		t.Fatalf("workspaces after unauthenticated create = %d, want original 2", len(got))
+	}
+}

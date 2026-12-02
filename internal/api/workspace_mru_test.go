@@ -2,10 +2,12 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
+	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 )
 
 func TestWorkspaceProjectionNormalizesLegacyTimestamps(t *testing.T) {
@@ -32,6 +34,7 @@ func TestListWorkspacesOrdersChatsMRUFirst(t *testing.T) {
 		}
 	}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r = r.WithContext(auth.WithPrincipal(r.Context(), auth.Principal{UserID: "local", Admin: true}))
 	w := httptest.NewRecorder()
 	s.handleListWorkspaces(w, r)
 	var rows []workspaceResponse

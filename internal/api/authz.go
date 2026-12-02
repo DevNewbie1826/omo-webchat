@@ -323,7 +323,7 @@ func (s *Server) visibleProjects(r *http.Request) map[string]identity.Role {
 func principalFromRequest(r *http.Request) auth.Principal {
 	principal, ok := auth.PrincipalFrom(r.Context())
 	if !ok {
-		return auth.Principal{UserID: "local", Admin: true}
+		return auth.Principal{}
 	}
 	return principal
 }

@@ -140,19 +140,22 @@ func (s *Store) MutateProject(mutation ProjectMutation) (string, error) {
 			}
 			oldPrincipal := "user:" + mutation.ActorID
 			oldGrant, ok := state.Grants[grantKey(mutation.ProjectID, oldPrincipal)]
-			if !ok || oldGrant.Role != RoleOwner {
+			if (!ok || oldGrant.Role != RoleOwner) && !actor.Admin {
 				return ErrForbidden
 			}
 			principal = "user:" + targetID
-			change.UserIDs = []string{mutation.ActorID, targetID}
+			change.UserIDs = []string{targetID}
 			state.Grants[grantKey(mutation.ProjectID, principal)] = Grant{
 				ProjectID: mutation.ProjectID, Principal: principal, Role: RoleOwner,
 			}
-			if mutation.KeepAs == RoleNone {
-				delete(state.Grants, grantKey(mutation.ProjectID, oldPrincipal))
-			} else {
-				oldGrant.Role = mutation.KeepAs
-				state.Grants[grantKey(mutation.ProjectID, oldPrincipal)] = oldGrant
+			if ok && oldGrant.Role == RoleOwner {
+				change.UserIDs = append(change.UserIDs, mutation.ActorID)
+				if mutation.KeepAs == RoleNone {
+					delete(state.Grants, grantKey(mutation.ProjectID, oldPrincipal))
+				} else {
+					oldGrant.Role = mutation.KeepAs
+					state.Grants[grantKey(mutation.ProjectID, oldPrincipal)] = oldGrant
+				}
 			}
 		case SetProjectSettings:
 			state.Projects[mutation.ProjectID] = ProjectSettings{

@@ -5,13 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
-	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 )
 
 type createWorkspaceRequest struct {
@@ -87,88 +84,6 @@ func newID(prefix string) (string, error) {
 		return "", err
 	}
 	return prefix + hex.EncodeToString(b), nil
-}
-func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
-	var req createWorkspaceRequest
-	if decodeJSON(r, &req) != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		writeError(w, http.StatusBadRequest, "name is required")
-		return
-	}
-	path, err := s.resolvePath(req.Path)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	s.adoptionMu.Lock()
-	defer s.adoptionMu.Unlock()
-	if s.strictProjectPaths() {
-		overlaps, err := s.projectPathOverlaps(path)
-		if err != nil {
-			s.writeStoreError(w, err)
-			return
-		}
-		if overlaps {
-			writeJSON(w, http.StatusConflict, map[string]string{
-				"error": "path overlaps an existing project",
-				"code":  "path_overlap",
-			})
-			return
-		}
-	}
-	id, err := newID("ws-")
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	ws := cursorstore.Workspace{ID: id, Name: name, Path: path}
-	if err = s.cursors.SaveWorkspace(ws); err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	principal := principalFromRequest(r)
-	if s.identities != nil {
-		if err = s.identities.PutGrant(identity.Grant{
-			ProjectID: ws.ID,
-			Principal: "user:" + principal.UserID,
-			Role:      identity.RoleOwner,
-		}); err != nil {
-			if rollbackErr := s.cursors.DeleteWorkspace(ws.ID); rollbackErr != nil {
-				s.logger.Error("rolling back workspace after owner grant failure", "workspaceId", ws.ID, "err", rollbackErr)
-			}
-			if cleanupErr := s.identities.DeleteProject(ws.ID); cleanupErr != nil {
-				s.logger.Error("cleaning identity records after owner grant failure", "workspaceId", ws.ID, "err", cleanupErr)
-			}
-			s.logger.Error("creating workspace owner grant failed", "workspaceId", ws.ID, "err", err)
-			writeError(w, http.StatusInternalServerError, "internal server error")
-			return
-		}
-	}
-	if s.projectLifecycle != nil {
-		if err = s.projectLifecycle.Created(r.Context(), ws); err != nil {
-			if rollbackErr := s.cursors.DeleteWorkspace(ws.ID); rollbackErr != nil {
-				s.logger.Error("rolling back workspace after project lifecycle failure", "workspaceId", ws.ID, "err", rollbackErr)
-			}
-			if s.identities != nil {
-				if cleanupErr := s.identities.DeleteProject(ws.ID); cleanupErr != nil {
-					s.logger.Error("cleaning identity records after project lifecycle failure", "workspaceId", ws.ID, "err", cleanupErr)
-				}
-			}
-			if cleanupErr := s.projectLifecycle.Deleted(r.Context(), ws); cleanupErr != nil {
-				s.logger.Error("cleaning project lifecycle after creation failure", "workspaceId", ws.ID, "err", cleanupErr)
-			}
-			s.logger.Error("creating project lifecycle failed", "workspaceId", ws.ID, "err", err)
-			writeError(w, http.StatusInternalServerError, "internal server error")
-			return
-		}
-	}
-	response := s.projectWorkspace(ws)
-	response.Role = s.projectRole(principal, ws.ID).String()
-	writeJSON(w, http.StatusCreated, response)
 }
 func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("wsId")
@@ -265,66 +180,6 @@ func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) strictProjectPaths() bool {
-	return s.cfg != nil && (s.cfg.OIDCIssuer != "" || s.cfg.MultiUser)
-}
-
-func (s *Server) projectPathOverlaps(path string) (bool, error) {
-	candidate, err := filepath.Abs(filepath.Clean(path))
-	if err != nil {
-		return false, err
-	}
-	for _, workspace := range s.cursors.ListWorkspaces() {
-		existing, err := filepath.Abs(filepath.Clean(workspace.Path))
-		if err != nil {
-			return false, err
-		}
-		candidateInfo, candidateErr := os.Stat(candidate)
-		if candidateErr != nil && !os.IsNotExist(candidateErr) {
-			return false, candidateErr
-		}
-		existingInfo, existingErr := os.Stat(existing)
-		if existingErr != nil && !os.IsNotExist(existingErr) {
-			return false, existingErr
-		}
-		if existingErr == nil {
-			overlaps, err := pathHasFileIdentity(candidate, existingInfo)
-			if err != nil {
-				return false, err
-			}
-			if overlaps {
-				return true, nil
-			}
-		}
-		if candidateErr == nil {
-			overlaps, err := pathHasFileIdentity(existing, candidateInfo)
-			if err != nil {
-				return false, err
-			}
-			if overlaps {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
-}
-
-func pathHasFileIdentity(path string, target os.FileInfo) (bool, error) {
-	for current := filepath.Clean(path); ; current = filepath.Dir(current) {
-		info, err := os.Stat(current)
-		if err == nil && os.SameFile(info, target) {
-			return true, nil
-		}
-		if err != nil && !os.IsNotExist(err) {
-			return false, err
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return false, nil
-		}
-	}
-}
-
 // workspaceLifecycleChats uses raw metadata because resumable and retiring
 // manager routes are intentionally absent from live/UI projections.
 func (s *Server) workspaceLifecycleChats(workspaceID string) []cursorstore.Chat {
@@ -351,26 +206,3 @@ func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
 	response.Role = projectFrom(r.Context()).role.String()
 	writeJSON(w, http.StatusOK, response)
 }
-func (s *Server) resolvePath(p string) (string, error) {
-	if strings.TrimSpace(p) == "" {
-		return s.cfg.Root, nil
-	}
-	cleaned := filepath.Clean(p)
-	if !filepath.IsAbs(cleaned) {
-		cleaned = filepath.Join(s.cfg.Root, cleaned)
-	}
-	resolved, err := filepath.EvalSymlinks(cleaned)
-	if err != nil {
-		return "", err
-	}
-	if resolved != s.cfg.Root && !strings.HasPrefix(resolved, s.cfg.Root+string(filepath.Separator)) {
-		return "", errOutsideRoot
-	}
-	return resolved, nil
-}
-
-var errOutsideRoot = &pathError{msg: "path is outside the allowed root"}
-
-type pathError struct{ msg string }
-
-func (e *pathError) Error() string { return e.msg }
