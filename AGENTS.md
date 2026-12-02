@@ -11,6 +11,7 @@ omo-webchat: local chat web UI wrapping the `omo` CLI. Go 1.26 server (`gws` web
 ```
 .
 ├── cmd/server/        # main.go entry: config.Load -> daemon.Start + api.New -> Handler()
+├── cmd/omo-webchat-supervisor/  # Linux-only root supervisor daemon for multi-user mode (docs: internal/AGENTS.md)
 ├── internal/          # store/daemon/config/auth route to internal/AGENTS.md
 │   ├── chat/          # subprocess session engine: `omo --mode rpc`, frame protocol (own AGENTS.md)
 │   ├── api/           # HTTP/WS boundary: central mux, embedded SPA, fs handlers (own AGENTS.md)

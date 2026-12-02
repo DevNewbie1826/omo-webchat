@@ -16,6 +16,7 @@ internal/
 ├── fileio/       # file opening helpers
 ├── identity/     # users, teams, grants, project roles, change feed
 ├── omorpc/       # omo RPC client, lifecycle, and protocol integration
+├── privproto/    # wire contract for the root supervisor (cmd/omo-webchat-supervisor)
 ├── procexec/     # process execution helpers
 ├── rpcwatch/     # RPC activity watchers
 ├── sendqueue/    # durable queued message storage
@@ -45,11 +46,16 @@ internal/
 | Identity store and state file | internal/identity | `store.go`, `statefile.go`: `Open`, `Store.Put*`; `identity-v1.json` written via `atomicfile` at `0600`, memory swapped only after the write succeeds; `ErrCorrupt` on a bad file, never reset; strict schema decode, layouts stay opaque JSON |
 | Project roles and authorization | internal/identity | `authorize.go`: `NewAuthorizer`, `Authorizer.ProjectRole/VisibleProjects`; max of grants, team grants capped at Editor, admin is implicit owner, disabled or unknown user or missing project is `RoleNone` |
 | Identity change feed | internal/identity | `store.go`: `Store.Subscribe`, `Change`; callbacks run after the flush and outside the lock |
+| Supervisor wire protocol | internal/privproto | `protocol.go`: NDJSON `{id, op, args}` -> `{id, ok, result\|error}`, `ParseRequest`, `DecodeArgs`; unknown fields and trailing data are rejected, 23-op allowlist (`knownOps`), `engine.exited` event, 32 MiB frame cap. `validate.go`, `args.go`: `omo-u-`/`omo-[upt]-` name patterns, absolute clean paths |
+| Root supervisor daemon | cmd/omo-webchat-supervisor | Linux-only, must run as root. `main_linux.go`, `server_linux.go`: root-owned strict JSON config (`/etc/omo-webchat/supervisor.json`), unix socket `root:<server user's group>` `0660`, `SO_PEERCRED` uid must equal the server user's or the connection is closed before any frame. `main_other.go` prints `unsupported` and exits 2 |
+| Supervisor ACLs and descriptors | cmd/omo-webchat-supervisor | `acl_linux.go`: `setfacl -P` (`-L` for a file) on `/proc/self/fd/3`, the target pinned by openat2 `RESOLVE_BENEATH\|NO_SYMLINKS`; engine `rpc/` is never widened (`paths.go`). `fdio_linux.go` is the only file that creates raw descriptors, all `O_CLOEXEC`; `nocloexec_test.go` statically rejects `unix.Dup` and ACL xattr calls |
+| Supervisor accounts, engines, file ops | cmd/omo-webchat-supervisor | `accounts_linux.go`: group and user lifecycle. `engine_linux.go`, `events_linux.go`: engines spawned `setsid` under the user's dropped credentials, reaped with `engine.exited`. `files_linux.go`, `worker_linux.go`: file ops run in a dropped-uid child |
 
 ## CONVENTIONS
 - `slog` for logging; errors wrapped with `%w`; context cancellation drives teardown.
 - OS differences are filename-based (`*_darwin.go`, `*_linux.go`, `*_other.go`); unsupported platforms get stubs. When editing one side of a pair, check the other.
 - State files are written atomically (temp file + rename) with mode `0600`.
+- Supervisor descriptors: create them only in `cmd/omo-webchat-supervisor/fdio_linux.go` with `O_CLOEXEC`; never `Dup` or write ACL xattrs directly. `nocloexec_test.go` enforces this by name, so aliased imports escape it.
 - Cursorstore listings project persisted legacy records (`senpi` → `omo`) at read time and hide unsupported ones — storage is never mutated to match.
 
 ## ANTI-PATTERNS (THIS PROJECT)
