@@ -111,3 +111,15 @@ func (s *Server) handleAuthCheck(w http.ResponseWriter, r *http.Request) {
 		"admin": principal.Admin, "mode": mode, "passwordLogin": passwordLogin,
 	})
 }
+
+func (s *Server) handleAuthMethods(w http.ResponseWriter, r *http.Request) {
+	oidcEnabled := false
+	passwordEnabled := true
+	if s.cfg != nil {
+		oidcEnabled = s.cfg.OIDCIssuer != ""
+		passwordEnabled = s.cfg.PasswordLoginAllowed(r.RemoteAddr)
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{
+		"oidc": oidcEnabled, "password": passwordEnabled,
+	})
+}

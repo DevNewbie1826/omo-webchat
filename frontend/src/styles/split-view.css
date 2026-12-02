@@ -176,11 +176,11 @@
 }
 
 .th-picker-pane-title {
-  font-size: var(--th-type-micro-size);
+  font-size: var(--th-type-label-size);
   font-weight: var(--th-weight-emphasize);
-  line-height: var(--th-type-micro-line);
-  letter-spacing: var(--th-type-micro-tracking);
-  color: var(--th-faint);
+  line-height: var(--th-type-label-line);
+  letter-spacing: var(--th-type-label-tracking);
+  color: var(--th-muted);
 }
 
 .th-picker-pane-empty {

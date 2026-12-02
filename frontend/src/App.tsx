@@ -3,6 +3,7 @@ import { I18nContext } from "./i18n";
 import { useAppConfig } from "./app-config";
 import { useMediaQuery } from "./lib/useMediaQuery";
 import { checkAuth, logout } from "./features/auth/auth";
+import type { AuthUser } from "./features/auth/auth";
 import { setUnauthorizedHandler } from "./lib/api";
 import { LoginPage } from "./features/auth/LoginPage";
 import { MOBILE_QUERY, Sidebar } from "./components/Sidebar";
@@ -76,6 +77,7 @@ export function App() {
   const { t } = i18n;
 
   const [authed, setAuthed] = useState<boolean | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.matchMedia(MOBILE_QUERY).matches,
@@ -114,14 +116,18 @@ export function App() {
   // app to the login page without a reload. Registered before the boot
   // checkAuth so the very first probe already routes through the handler.
   useEffect(() => {
-    setUnauthorizedHandler(() => setAuthed(false));
+    setUnauthorizedHandler(() => {
+      setAuthUser(null);
+      setAuthed(false);
+    });
     return () => setUnauthorizedHandler(undefined);
   }, []);
 
   useEffect(() => {
-    void checkAuth().then((ok) => {
-      setAuthed(ok);
-      if (ok) void load();
+    void checkAuth().then((user) => {
+      setAuthUser(user);
+      setAuthed(user !== null);
+      if (user !== null) void load();
     });
   }, [load]);
 
@@ -157,20 +163,24 @@ export function App() {
     requestDiscovery();
   }, [authed, requestDiscovery, unownedLiveKey]);
 
-  const handleLogin = (): void => {
+  const handleLogin = (user: AuthUser): void => {
+    setAuthUser(user);
     setAuthed(true);
     void load();
   };
 
   const handleLogout = async (): Promise<void> => {
+    let redirect: string | undefined;
     try {
-      await logout();
+      redirect = await logout();
     } finally {
+      setAuthUser(null);
       setAuthed(false);
       setWorkspaces([]);
       setExpanded(new Set());
       setNewChatTarget(null);
     }
+    if (redirect !== undefined) window.location.assign(redirect);
   };
 
   // The session shown in the focused pane (drives single mode + sidebar highlight).
@@ -427,6 +437,7 @@ export function App() {
             onDeleteTerminal={(ws, tm) => void handleDeleteTerminal(ws, tm)}
             onRenameWorkspace={handleRenameWorkspace}
             onRenameTerminal={handleRenameTerminal}
+            authUser={authUser}
             onLogout={() => void handleLogout()}
             notify={notify}
             onLiveRecencyChange={handleLiveRecencyChange}

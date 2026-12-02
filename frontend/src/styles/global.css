@@ -17,6 +17,14 @@ body {
   touch-action: pan-x pan-y;
 }
 
+html:has(.th-login),
+body:has(.th-login) {
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 #root {
   /* Ordinary browsers use the dynamic viewport; standalone and keyboard
      surfaces follow the current VisualViewport height and origin below. */
@@ -30,6 +38,14 @@ body {
   /* Keep header and side controls clear of cutouts. The mobile input bar
      owns the bottom inset so its background can remain full-bleed. */
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+#root:has(.th-login) {
+  position: static;
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+  padding: 0;
 }
 
 html[data-th-standalone] #root,

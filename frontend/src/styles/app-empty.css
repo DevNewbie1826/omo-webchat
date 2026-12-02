@@ -46,7 +46,7 @@
   margin-bottom: var(--th-space-2);
   border-radius: 50%;
   background: radial-gradient(circle at 50% 36%, var(--th-accent) 0%, var(--th-accent-solid) 58%, var(--th-accent-solid-hover) 100%);
-  box-shadow: var(--th-highlight), 0 0 var(--th-space-8) var(--th-accent-glow);
+  box-shadow: var(--th-highlight), var(--th-shadow-raised);
   animation: th-empty-orb-in var(--th-dur-emph) var(--th-ease-out) backwards;
 }
 

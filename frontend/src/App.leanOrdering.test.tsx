@@ -7,7 +7,15 @@ import { apiJson } from "./lib/api";
 import { connectChat } from "./lib/chatWs";
 import type { ChatHandlers } from "./lib/chatWs";
 
-vi.mock("./features/auth/auth", () => ({ checkAuth: vi.fn(async () => true), logout: vi.fn() }));
+vi.mock("./features/auth/auth", () => ({
+  checkAuth: vi.fn(async () => ({
+    userId: "local",
+    displayName: "Local admin",
+    admin: true,
+    mode: "password",
+  })),
+  logout: vi.fn(),
+}));
 vi.mock("./lib/api", async original => ({ ...await original<object>(), apiJson: vi.fn() }));
 vi.mock("./lib/chatWs", () => ({ connectChat: vi.fn() }));
 vi.mock("./lib/useMediaQuery", () => ({ useMediaQuery: () => false }));

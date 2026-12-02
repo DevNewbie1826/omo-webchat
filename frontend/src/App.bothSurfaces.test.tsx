@@ -57,7 +57,13 @@ const PHASE_IDLE = {
 };
 
 vi.mock("./features/auth/auth", () => ({
-  checkAuth: vi.fn(async () => true),
+  checkAuth: vi.fn(async () => ({
+    userId: "local",
+    displayName: "Local admin",
+    admin: true,
+    mode: "password",
+  })),
+  getAuthMethods: vi.fn(async () => ({ oidc: false, password: true })),
   logout: vi.fn(async () => undefined),
 }));
 vi.mock("./lib/api", async (importOriginal) => {
@@ -315,7 +321,12 @@ describe("App + Sidebar both-surfaces live ordering", () => {
 
     // ws-1 is a live owner, so the 15s recency cadence is armed.
     expect(container.querySelector(".th-sidebar-live")).not.toBeNull();
-    const logoutButton = container.querySelector<HTMLButtonElement>('.th-sidebar-footer button[title="Log out"]');
+    const menuToggle = container.querySelector<HTMLButtonElement>('.th-sidebar-footer [aria-haspopup="menu"]');
+    expect(menuToggle).not.toBeNull();
+    await act(async () => {
+      menuToggle?.click();
+    });
+    const logoutButton = container.querySelector<HTMLButtonElement>('.th-sidebar-footer [role="menuitem"]');
     expect(logoutButton).not.toBeNull();
 
     await act(async () => {

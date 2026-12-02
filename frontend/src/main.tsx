@@ -34,6 +34,7 @@ import "./styles/approval-dock.css";
 import "./styles/question-window.css";
 import "./styles/ask-user.css";
 import "./styles/activity-shelf.css";
+import "./styles/mobile-type.css";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {

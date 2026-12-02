@@ -204,6 +204,11 @@ font-size setting. This rule makes a change to `--th-font-size` move the type
 tiers rather than only inherited body text; the compact Graph is an
 at-a-glance overview, and the setting-scaled List is its readable alternative.
 
+At widths up to 480px, the login and selected sidebar and empty-state copy
+preserve the user's type scale while applying scoped minimums of 17px for Body
+and 15px for Secondary and Label text. The global `--th-font-size` remains
+unchanged.
+
 Major surfaces use the scale as follows:
 
 - Chat message prose is Body; markdown headings use Title for `h1` and the

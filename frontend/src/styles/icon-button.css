@@ -37,10 +37,9 @@
    with the box, the coarse adaptation the token contract describes
    ("Icon buttons: 32px (44px coarse)").
 
-   Adjacency needs no container compensation: the nav cluster's default 2px
-   gap leaves a 2px dead band between two 44px boxes, and the header's own
-   44px height matches the buttons exactly; the footer's 8px top padding and
-   the coarse 8px bottom reserve (sidebar.css) hold the 44px buttons clear
+   The nav cluster adds an 8px gap between 44px boxes; the header follows their
+   height, and the footer's 8px top padding plus the coarse 8px bottom reserve
+   (sidebar.css) hold the 44px buttons clear
    of the tree and the safe-area band.
 
    The growth stays scoped to these two clusters: other icon buttons keep
@@ -50,6 +49,10 @@
    layout in session-tree.css, and the empty-state menu is a 44px absolute
    box in app-empty.css. */
 @media (pointer: coarse) {
+  .th-sidebar-nav-actions {
+    gap: var(--th-space-0);
+  }
+
   .th-sidebar-nav-actions .th-btn-icon,
   .th-sidebar-footer .th-btn-icon {
     min-width: var(--th-space-11);

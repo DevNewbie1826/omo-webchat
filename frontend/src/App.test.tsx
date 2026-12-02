@@ -159,4 +159,19 @@ describe("App unauthorized handling", () => {
     expect(container.querySelector(".th-login")).not.toBeNull();
     expect(container.querySelector('[data-testid="sidebar"]')).toBeNull();
   });
+
+  it("keeps the checked identity in App state and passes it to the Sidebar", async () => {
+    emptyState.checkAuth.mockResolvedValue({
+      userId: "u-ada",
+      displayName: "Ada Lovelace",
+      admin: false,
+      mode: "sso-dev",
+    });
+
+    await renderIntoRoot(root, <App />);
+
+    const sidebar = container.querySelector('[data-testid="sidebar"]');
+    expect(sidebar?.getAttribute("data-user-id")).toBe("u-ada");
+    expect(sidebar?.getAttribute("data-user-name")).toBe("Ada Lovelace");
+  });
 });

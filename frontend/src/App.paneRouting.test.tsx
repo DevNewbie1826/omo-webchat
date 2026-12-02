@@ -81,7 +81,16 @@ describe("App pane routing with real layout, sidebar, picker and chat", () => {
       const url = new URL(input, "http://localhost");
       const path = url.pathname;
       requests.push({ path: path + url.search, method: init?.method ?? "GET", body: String(init?.body ?? "") });
-      if (path === "/api/auth/check") return new Response(null, { status: 204 });
+      if (path === "/api/auth/check") {
+        return Response.json({
+          status: "ok",
+          userId: "local",
+          displayName: "Local admin",
+          admin: true,
+          mode: "password",
+        });
+      }
+      if (path === "/api/auth/methods") return Response.json({ oidc: false, password: true });
       if (path === "/api/login" || (path === "/api/workspaces/ws/chats/stored-a" && init?.method === "DELETE")) return new Response(null, { status: 204 });
       if (path === "/api/providers") return Response.json([{ id: "omo", available: true }]);
       if (path === "/api/workspaces") return Response.json([{ id: "ws", name: "Workspace", path: "/fixture", chats: [stored, newer] }]);

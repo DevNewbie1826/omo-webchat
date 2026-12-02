@@ -13,7 +13,12 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock("./features/auth/auth", () => ({
-  checkAuth: vi.fn(async () => true),
+  checkAuth: vi.fn(async () => ({
+    userId: "local",
+    displayName: "Local admin",
+    admin: true,
+    mode: "password",
+  })),
   logout: vi.fn(async () => undefined),
 }));
 vi.mock("./lib/api", async (importOriginal) => {
@@ -112,7 +117,12 @@ describe("App live-id discovery trigger", () => {
     installMatchMedia();
     window.localStorage.clear();
     window.localStorage.setItem("th-lang", "en");
-    vi.mocked(checkAuth).mockResolvedValue(true);
+    vi.mocked(checkAuth).mockResolvedValue({
+      userId: "local",
+      displayName: "Local admin",
+      admin: true,
+      mode: "password",
+    });
     harness.live = { sessions: [] };
     harness.catalog = [ownedWorkspace];
     container = document.createElement("div");

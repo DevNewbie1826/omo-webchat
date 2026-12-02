@@ -123,10 +123,10 @@ html[data-th-standalone]:not([data-th-keyboard-open]) .th-sidebar-inner::after {
 
 .th-sidebar-section-label {
   padding: var(--th-space-2) var(--th-space-2) var(--th-space-2);
-  font-size: var(--th-type-micro-size);
+  font-size: var(--th-type-label-size);
   font-weight: var(--th-weight-emphasize);
-  line-height: var(--th-type-micro-line);
-  letter-spacing: var(--th-type-micro-tracking);
+  line-height: var(--th-type-label-line);
+  letter-spacing: var(--th-type-label-tracking);
   color: var(--th-text-dim);
   white-space: nowrap;
 }
@@ -168,10 +168,9 @@ html[data-th-standalone]:not([data-th-keyboard-open]) .th-sidebar-inner::after {
 }
 
 /* Coarse pointers (G40): icon-button.css grows the nav-actions and footer
-   buttons to real 44x44px boxes. The nav cluster keeps its default 2px gap
-   — two 44px boxes with a 2px dead band never overlap — and the header's
-   own 44px height matches the buttons exactly, so no gap widening is
-   needed. The footer buttons previously sat on the inner column's bottom
+   buttons to real 44x44px boxes and adds an 8px nav-action gap. The footer
+   buttons previously sat
+   on the inner column's bottom
    edge with zero reserve; the 8px bottom padding keeps the in-flow 44px
    buttons clear of the safe-area inset band the shell reserves below it.
    Fine-pointer geometry is untouched.

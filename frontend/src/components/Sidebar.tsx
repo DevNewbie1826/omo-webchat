@@ -4,6 +4,8 @@ import { SessionTree } from "./SessionTree";
 import type { ToastKind } from "./SessionTree";
 import { IconChevron, IconLogOut, IconPlus, IconX } from "./icons";
 import { SettingsMenu } from "./SettingsMenu";
+import { UserMenu } from "./UserMenu";
+import type { AuthUser } from "../features/auth/auth";
 import { LiveSessionList } from "../features/workspace/LiveSessionList";
 import { useMergedLiveSummaries } from "../features/workspace/liveBadgeStore";
 import { useSessionOpenAttempts } from "../features/workspace/useSessionOpenAttempts";
@@ -42,6 +44,7 @@ export interface SidebarProps {
   readonly onDeleteTerminal: (ws: Workspace, tm: Terminal) => void;
   readonly onRenameWorkspace: (ws: Workspace, name: string) => Promise<void>;
   readonly onRenameTerminal: (ws: Workspace, tm: Terminal, name: string) => Promise<void>;
+  readonly authUser?: AuthUser | null;
   readonly onLogout: () => void;
   readonly notify: (msg: string, kind?: ToastKind) => void;
   /** Publishes the membership crawl's learned recency and live-owner
@@ -82,6 +85,7 @@ export function Sidebar({
   onDeleteTerminal,
   onRenameWorkspace,
   onRenameTerminal,
+  authUser,
   onLogout,
   notify,
   onLiveRecencyChange,
@@ -413,15 +417,22 @@ export function Sidebar({
 
           <div className="th-sidebar-footer">
             <SettingsMenu onOpenStats={() => setStatsOpen(true)} onOpenEngineRestart={() => setEngineRestartOpen(true)} />
-            <div className="th-sidebar-footer-spacer" />
-            <button
-              type="button"
-              className="th-btn-icon"
-              title={t("sidebar.logout")}
-              onClick={onLogout}
-            >
-              <IconLogOut size={15} />
-            </button>
+            {authUser ? (
+              <UserMenu user={authUser} onLogout={onLogout} />
+            ) : (
+              <>
+                <div className="th-sidebar-footer-spacer" />
+              <button
+                type="button"
+                className="th-btn-icon"
+                title={t("sidebar.logout")}
+                aria-label={t("sidebar.logout")}
+                onClick={onLogout}
+              >
+                <IconLogOut size={15} />
+              </button>
+              </>
+            )}
           </div>
         </div>
 
