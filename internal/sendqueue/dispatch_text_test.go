@@ -36,7 +36,33 @@ func TestSetDispatchTextSurvivesRestartBeforeReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 	dispatching := restarted.Snapshot("chat").Dispatching
-	if dispatching == nil || dispatching.Text != preparedText || dispatching.HistoryCursor != "history-root" {
-		t.Fatalf("restarted dispatch = %+v, want its original prepared text and history cursor", dispatching)
+	if dispatching == nil || dispatching.Text != "queued prompt" ||
+		dispatching.DispatchText != preparedText || dispatching.HistoryCursor != "history-root" {
+		t.Fatalf("restarted dispatch = %+v, want raw queue text, prepared dispatch text, and history cursor", dispatching)
+	}
+}
+
+func TestRestoreDispatchKeepsRawTextForSendTimeFormatting(t *testing.T) {
+	store, err := Load(filepath.Join(t.TempDir(), "queue-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Append("chat", Item{Text: "queued prompt", AuthorID: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	item, ok, err := store.BeginDispatch("chat")
+	if err != nil || !ok {
+		t.Fatalf("begin dispatch = (%+v, %v, %v)", item, ok, err)
+	}
+	if _, err := store.SetDispatchText("chat", item.DeliveryID, "⟦from:Alice|alice⟧\nqueued prompt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RestoreDispatch("chat", item.DeliveryID); err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot := store.Snapshot("chat")
+	if len(snapshot.Items) != 1 || snapshot.Items[0].Text != "queued prompt" || snapshot.Items[0].DispatchText != "" {
+		t.Fatalf("restored queue item = %+v, want raw text without prepared dispatch payload", snapshot.Items)
 	}
 }

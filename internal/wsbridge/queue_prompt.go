@@ -15,6 +15,9 @@ func (h *Handler) beginPromptDispatch(chatID string) (sendqueue.Item, bool, erro
 		return item, ok, err
 	}
 	if item.DispatchState == sendqueue.DispatchAttempted {
+		if item.DispatchText != "" {
+			item.Text = item.DispatchText
+		}
 		return item, true, nil
 	}
 	user := identity.User{}
@@ -26,8 +29,5 @@ func (h *Handler) beginPromptDispatch(chatID string) (sendqueue.Item, bool, erro
 		}
 	}
 	item.Text = promptEnvelope(item.Text, user, memberCount)
-	if _, err := h.cfg.SendQueue.SetDispatchText(chatID, item.DeliveryID, item.Text); err != nil {
-		return sendqueue.Item{}, false, err
-	}
 	return item, true, nil
 }

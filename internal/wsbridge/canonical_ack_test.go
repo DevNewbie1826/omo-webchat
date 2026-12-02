@@ -86,13 +86,16 @@ func TestCanonicalCompletedAckLiveAndReplay(t *testing.T) {
 // durable request may complete after a fresh bridge/session owner attaches.
 func TestCanonicalQueuedFailureRestoresSameRequestForRestartCompletion(t *testing.T) {
 	h := newInPlaceBridgeHarness(t, "canonical-queue-retry")
+	configurePromptIdentity(t, h, "B", true)
 	path := t.TempDir() + "/queue.json"
 	queue, err := sendqueue.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.bridge.cfg.SendQueue = queue
-	itemID, _, err := queue.Append("canonical-queue-retry", sendqueue.Item{Text: "queued original", RequestID: "same-request"})
+	itemID, _, err := queue.Append("canonical-queue-retry", sendqueue.Item{
+		Text: "queued original", RequestID: "same-request", AuthorID: "u-b",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +117,7 @@ func TestCanonicalQueuedFailureRestoresSameRequestForRestartCompletion(t *testin
 		t.Fatal(err)
 	}
 	restarted := restartInPlaceBridge(t, h, queue)
+	configurePromptIdentity(t, restarted, "B", true)
 	restartConn, replay := restarted.connect(t)
 	writeClient(t, restartConn, map[string]any{"type": "chat.create", "wsId": "ws-1", "chatId": "canonical-queue-retry"})
 	replay.next(t, "ready")
@@ -125,6 +129,20 @@ func TestCanonicalQueuedFailureRestoresSameRequestForRestartCompletion(t *testin
 	}
 	if got := h.daemon.RequestCount(omorpc.CmdPrompt); got != 2 {
 		t.Fatalf("prompt attempts = %d, want rejected then successful", got)
+	}
+	promptMessages := make([]any, 0, 2)
+	for _, request := range h.daemon.Requests() {
+		if request["type"] == omorpc.CmdPrompt {
+			promptMessages = append(promptMessages, request["message"])
+		}
+	}
+	if len(promptMessages) != 2 {
+		t.Fatalf("prompt messages = %v, want both provider attempts", promptMessages)
+	}
+	for _, message := range promptMessages {
+		if message != "⟦from:B|u-b⟧\nqueued original" {
+			t.Fatalf("provider retry message = %v, want exactly one sender envelope", message)
+		}
 	}
 	if got := queue.Snapshot("canonical-queue-retry"); got.Dispatching != nil || len(got.Items) != 0 {
 		t.Fatalf("completed queue = %+v", got)

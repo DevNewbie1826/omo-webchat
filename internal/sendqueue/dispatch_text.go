@@ -9,7 +9,7 @@ func (s *Store) SetDispatchText(chatID, deliveryID, text string) (int64, error) 
 	}
 	prior := queue
 	item := cloneItem(*queue.Dispatching)
-	item.Text = text
+	item.DispatchText = text
 	queue.Dispatching = &item
 	if err := s.commitLocked(chatID, prior, &queue, "set send queue dispatch text"); err != nil {
 		return prior.Revision, err

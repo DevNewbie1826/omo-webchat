@@ -133,6 +133,12 @@ func main() {
 			}
 		case "/drop":
 			d.DropConnections()
+		case "/fail-next":
+			if q.Command == "" || q.Error == "" {
+				http.Error(w, "command and error required", 400)
+				return
+			}
+			d.FailNext(q.Command, q.Error)
 		case "/fail-open":
 			d.FailOpenPath(q.Path, q.Error, 1)
 		case "/events":

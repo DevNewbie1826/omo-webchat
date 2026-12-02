@@ -177,6 +177,9 @@ func TestPromptEnvelopeKeepsAttemptedTextAfterMembershipChanges(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("begin queued dispatch = (%+v, %v, %v)", item, ok, err)
 	}
+	if _, err := queue.SetDispatchText("prompt-queued-attempted-text", item.DeliveryID, item.Text); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := queue.MarkDispatchAttempted("prompt-queued-attempted-text", item.DeliveryID, "root"); err != nil {
 		t.Fatal(err)
 	}
