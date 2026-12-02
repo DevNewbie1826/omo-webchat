@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 )
@@ -84,7 +85,7 @@ func TestTeamGrantAndMembershipRevocation(t *testing.T) {
 		if !slices.Equal(change.ProjectIDs, []string{"ws-matrix", "ws-other"}) {
 			t.Fatalf("membership change project IDs = %v, want both granted projects", change.ProjectIDs)
 		}
-	case <-t.Context().Done():
+	case <-time.After(5 * time.Second):
 		t.Fatal("membership change was not emitted")
 	}
 	cancel()

@@ -46,7 +46,7 @@ func (s *Store) MutateTeam(mutation TeamMutation) error {
 		if !ok || actor.Disabled {
 			return ErrTeamNotFound
 		}
-		manager := actor.Admin || team.OwnerID == actor.ID || team.Members[actor.ID] == TeamManager
+		manager := canManageTeam(*state, actor.ID, team)
 		if mutation.Kind == LeaveTeam {
 			return mutateTeamLeave(state, &team, mutation, &change)
 		}
@@ -145,6 +145,12 @@ func changedTeamUsers(before, after Team) []string {
 func teamOwnerOrAdmin(state diskState, actorID string, team Team) bool {
 	actor, ok := state.Users[actorID]
 	return ok && !actor.Disabled && (actor.Admin || actor.ID == team.OwnerID)
+}
+
+func canManageTeam(state diskState, actorID string, team Team) bool {
+	actor, ok := state.Users[actorID]
+	return ok && !actor.Disabled &&
+		(actor.Admin || actor.ID == team.OwnerID || team.Members[actorID] == TeamManager)
 }
 
 func grantedTeamProjects(state diskState, teamID string) []string {

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -49,15 +51,39 @@ func (s *Server) handleWriteFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeFileAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".th-edit-*")
+	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
-	tmpName := tmp.Name()
+	defer root.Close()
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	return writeFileAtomicAt(atomicFileDestination{
+		root: root, path: filepath.Base(path), mode: mode,
+	}, data)
+}
+
+type atomicFileDestination struct {
+	root *os.Root
+	path string
+	mode os.FileMode
+}
+
+func writeFileAtomicAt(destination atomicFileDestination, data []byte) error {
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return err
+	}
+	tempName := ".th-edit-" + hex.EncodeToString(nonce[:])
+	tmp, err := destination.root.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
 	defer func() {
-		if tmpName != "" {
-			_ = os.Remove(tmpName)
+		if tempName != "" {
+			_ = destination.root.Remove(tempName)
 		}
 	}()
 	if _, err := tmp.Write(data); err != nil {
@@ -68,22 +94,18 @@ func writeFileAtomic(path string, data []byte) error {
 		_ = tmp.Close()
 		return err
 	}
+	if err := tmp.Chmod(destination.mode); err != nil {
+		_ = tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
-	if err := os.Chmod(tmpName, mode); err != nil {
+	if err := destination.root.Rename(tempName, destination.path); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, path); err != nil {
-		return err
-	}
-	tmpName = ""
-	// Best-effort directory sync persists the rename.
-	if d, err := os.Open(dir); err == nil {
+	tempName = ""
+	if d, err := destination.root.Open("."); err == nil {
 		_ = d.Sync()
 		_ = d.Close()
 	}

@@ -89,8 +89,13 @@ func TestActivityVisibilityKeepsOverflowCarriedByHiddenUpdate(t *testing.T) {
 		publishOverviewForTest(mgr, Summary{ChatID: "hidden", Title: fmt.Sprint("hidden-", i)})
 	}
 	close(release)
-	if overflow := <-delivered; overflow {
-		t.Fatal("blocking update reported overflow")
+	select {
+	case overflow := <-delivered:
+		if overflow {
+			t.Fatal("blocking update reported overflow")
+		}
+	case <-time.After(testTimeout):
+		t.Fatal("blocking update was not delivered after release")
 	}
 	select {
 	case <-drained:

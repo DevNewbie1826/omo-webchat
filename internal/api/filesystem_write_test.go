@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -17,6 +18,25 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 )
+
+type uploadCloseErrorWriter struct {
+	err error
+}
+
+func (uploadCloseErrorWriter) Write(data []byte) (int, error) {
+	return len(data), nil
+}
+
+func (writer uploadCloseErrorWriter) Close() error {
+	return writer.err
+}
+
+func TestCopyAndCloseUploadReturnsCloseError(t *testing.T) {
+	want := errors.New("close failed")
+	if err := copyAndCloseUpload(uploadCloseErrorWriter{err: want}, strings.NewReader("upload")); !errors.Is(err, want) {
+		t.Fatalf("copyAndCloseUpload() error = %v, want %v", err, want)
+	}
+}
 
 func newWriteTestServer(t *testing.T) (*Server, string) {
 	t.Helper()

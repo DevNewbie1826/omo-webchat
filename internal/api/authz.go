@@ -1,4 +1,4 @@
-// allow: SIZE_OK - REST and WebSocket authorization stay centralized here per the route-policy contract.
+// allow: SIZE_OK - Route authorization stays centralized here per the route-policy contract.
 package api
 
 import (
@@ -13,10 +13,9 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 )
 
-// REST authorization lives only in this file: every route declares a policy
-// and guard is the single place that turns a policy into checks. No access
-// and missing records answer the same 404; a visible project with too low a
-// role answers 403 code "forbidden".
+// REST route policies and guards live in this file; team-scoped authorization
+// lives in internal/identity. No access and missing records answer the same
+// 404; a visible project with too low a role answers 403 code "forbidden".
 
 type policyKind uint8
 

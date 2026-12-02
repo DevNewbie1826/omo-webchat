@@ -97,7 +97,11 @@ func TestClient_Ping_stops_when_context_is_cancelled(t *testing.T) {
 	defer client.Close()
 	result := make(chan error, 1)
 	go func() { result <- client.Ping(ctx) }()
-	<-received
+	select {
+	case <-received:
+	case <-time.After(time.Second):
+		t.Fatal("supervisor did not receive the ping request")
+	}
 	cancel()
 	select {
 	case err := <-result:

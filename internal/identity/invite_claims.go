@@ -56,8 +56,7 @@ func (s *Store) ClaimInvite(claim InviteClaim, now time.Time) (Invite, error) {
 			if !exists {
 				return ErrTeamNotFound
 			}
-			inviter := state.Users[claimed.InvitedBy]
-			if inviter.Disabled || (!inviter.Admin && team.OwnerID != inviter.ID && team.Members[inviter.ID] != TeamManager) {
+			if !canManageTeam(*state, claimed.InvitedBy, team) {
 				return ErrForbidden
 			}
 		default:
@@ -165,7 +164,7 @@ func (s *Store) RevokeInvite(target InviteTarget, now time.Time) error {
 			if !exists {
 				return ErrTeamNotFound
 			}
-			if !actor.Admin && team.OwnerID != actor.ID && team.Members[actor.ID] != TeamManager {
+			if !canManageTeam(*state, actor.ID, team) {
 				return ErrForbidden
 			}
 			change.ProjectIDs = grantedTeamProjects(*state, team.ID)

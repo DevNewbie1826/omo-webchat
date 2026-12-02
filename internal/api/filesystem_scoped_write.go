@@ -1,8 +1,6 @@
 package api
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -37,64 +35,27 @@ func (s *Server) handleProjectWriteFile(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusRequestEntityTooLarge, "content too large to save")
 		return
 	}
-	if err := writeFileAtomicScoped(target.root, target.relative, []byte(request.Content)); err != nil {
+	parent, err := target.root.OpenRoot(filepath.Dir(target.relative))
+	if err != nil {
 		s.writeFsError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func writeFileAtomicScoped(root *os.Root, path string, data []byte) error {
-	parent, err := root.OpenRoot(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
 	defer parent.Close()
-	leaf := filepath.Base(path)
+	leaf := filepath.Base(target.relative)
 	mode := os.FileMode(0o644)
 	if info, err := parent.Stat(leaf); err == nil {
 		mode = info.Mode().Perm()
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		s.writeFsError(w, err)
+		return
 	}
-	var nonce [16]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return err
+	if err := writeFileAtomicAt(atomicFileDestination{
+		root: parent, path: leaf, mode: mode,
+	}, []byte(request.Content)); err != nil {
+		s.writeFsError(w, err)
+		return
 	}
-	tempName := ".th-edit-" + hex.EncodeToString(nonce[:])
-	temp, err := parent.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if tempName != "" {
-			_ = parent.Remove(tempName)
-		}
-	}()
-	if _, err := temp.Write(data); err != nil {
-		_ = temp.Close()
-		return err
-	}
-	if err := temp.Sync(); err != nil {
-		_ = temp.Close()
-		return err
-	}
-	if err := temp.Chmod(mode); err != nil {
-		_ = temp.Close()
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	if err := parent.Rename(tempName, leaf); err != nil {
-		return err
-	}
-	tempName = ""
-	if dir, err := parent.Open("."); err == nil {
-		_ = dir.Sync()
-		_ = dir.Close()
-	}
-	return nil
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleProjectMakeDir(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +108,10 @@ func saveUploadScoped(root *os.Root, header *multipart.FileHeader) error {
 	if err != nil {
 		return err
 	}
-	defer target.Close()
-	_, err = io.Copy(target, source)
-	return err
+	return copyAndCloseUpload(target, source)
+}
+
+func copyAndCloseUpload(target io.WriteCloser, source io.Reader) error {
+	_, copyErr := io.Copy(target, source)
+	return errors.Join(copyErr, target.Close())
 }

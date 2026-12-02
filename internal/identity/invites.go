@@ -110,7 +110,7 @@ func (s *Store) CreateInvite(request InviteRequest, now time.Time) (Invite, stri
 			if !exists {
 				return ErrTeamNotFound
 			}
-			if !actor.Admin && team.OwnerID != actor.ID && team.Members[actor.ID] != TeamManager {
+			if !canManageTeam(*state, actor.ID, team) {
 				return ErrForbidden
 			}
 			change.UserIDs = teamUserIDs(team)
@@ -159,7 +159,7 @@ func (s *Store) TeamInvitesFor(teamID, actorID string, now time.Time) ([]Invite,
 	if !ok || actor.Disabled {
 		return nil, ErrTeamNotFound
 	}
-	if !actor.Admin && team.OwnerID != actor.ID && team.Members[actor.ID] != TeamManager {
+	if !canManageTeam(state, actor.ID, team) {
 		return nil, ErrForbidden
 	}
 	invites := make([]Invite, 0)
@@ -230,7 +230,7 @@ func inviteTargetActive(state diskState, invite Invite) bool {
 		return projectRole(state, inviter.ID, invite.TargetID) >= RoleOwner
 	case InviteKindTeam:
 		team, exists := state.Teams[invite.TargetID]
-		return exists && (inviter.Admin || team.OwnerID == inviter.ID || team.Members[inviter.ID] == TeamManager)
+		return exists && canManageTeam(state, inviter.ID, team)
 	default:
 		return false
 	}

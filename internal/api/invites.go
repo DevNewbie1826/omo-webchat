@@ -112,6 +112,23 @@ func inviteViews(invites []identity.Invite) []inviteResponse {
 	return views
 }
 
+func (s *Server) inviteClaimed(invite identity.Invite) {
+	if invite.TargetKind == identity.InviteKindTeam {
+		s.projectLifecycle.TeamMembersChanged(invite.TargetID)
+		return
+	}
+	s.projectLifecycle.MembersChanged(invite.TargetID)
+}
+
+func (s *Server) inviteClaimResponse(invite identity.Invite, principal auth.Principal) map[string]string {
+	if invite.TargetKind == identity.InviteKindTeam {
+		return map[string]string{"teamId": invite.TargetID, "role": teamInviteRole(invite)}
+	}
+	return map[string]string{
+		"projectId": invite.TargetID, "role": s.projectRole(principal, invite.TargetID).String(),
+	}
+}
+
 func (s *Server) handleRevokeProjectInvite(w http.ResponseWriter, r *http.Request) {
 	principal, _ := auth.PrincipalFrom(r.Context())
 	err := s.identities.RevokeInvite(identity.InviteTarget{
@@ -131,15 +148,8 @@ func (s *Server) handleAcceptInvite(w http.ResponseWriter, r *http.Request) {
 		s.writeInviteError(w, err)
 		return
 	}
-	if invite.TargetKind == identity.InviteKindTeam {
-		s.projectLifecycle.TeamMembersChanged(invite.TargetID)
-		writeJSON(w, http.StatusOK, map[string]string{"teamId": invite.TargetID, "role": teamInviteRole(invite)})
-		return
-	}
-	s.projectLifecycle.MembersChanged(invite.TargetID)
-	writeJSON(w, http.StatusOK, map[string]string{
-		"projectId": invite.TargetID, "role": s.projectRole(principal, invite.TargetID).String(),
-	})
+	s.inviteClaimed(invite)
+	writeJSON(w, http.StatusOK, s.inviteClaimResponse(invite, principal))
 }
 
 func (s *Server) handleDeclineInvite(w http.ResponseWriter, r *http.Request) {
@@ -163,15 +173,8 @@ func (s *Server) handleRedeemInvite(w http.ResponseWriter, r *http.Request) {
 		s.writeInviteError(w, err)
 		return
 	}
-	if invite.TargetKind == identity.InviteKindTeam {
-		s.projectLifecycle.TeamMembersChanged(invite.TargetID)
-		writeJSON(w, http.StatusOK, map[string]string{"teamId": invite.TargetID, "role": teamInviteRole(invite)})
-		return
-	}
-	s.projectLifecycle.MembersChanged(invite.TargetID)
-	writeJSON(w, http.StatusOK, map[string]string{
-		"projectId": invite.TargetID, "role": s.projectRole(principal, invite.TargetID).String(),
-	})
+	s.inviteClaimed(invite)
+	writeJSON(w, http.StatusOK, s.inviteClaimResponse(invite, principal))
 }
 
 func (s *Server) writeInviteError(w http.ResponseWriter, err error) {

@@ -186,11 +186,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 			}
 			s.logger.Warn("oidc invite redemption failed", "code", inviteError, "user", user.ID)
 		} else {
-			if invite.TargetKind == identity.InviteKindTeam {
-				s.projectLifecycle.TeamMembersChanged(invite.TargetID)
-			} else {
-				s.projectLifecycle.MembersChanged(invite.TargetID)
-			}
+			s.inviteClaimed(invite)
 		}
 	}
 	s.setSessionCookie(w, token)

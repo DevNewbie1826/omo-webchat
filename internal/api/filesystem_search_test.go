@@ -1,7 +1,11 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -41,6 +45,15 @@ func TestSearchFilesIn(t *testing.T) {
 	}
 	if len(paths) != 3 {
 		t.Fatalf(".go results = %v, want 3 (main.go, session.go, sub/nested.go)", paths)
+	}
+
+	scopedFile := searchFilesInFS(os.DirFS(root), "sub/nested.go", "nested")
+	if len(scopedFile) != 1 || scopedFile[0].Path != "." {
+		t.Fatalf("scoped file search = %+v, want nested.go at .", scopedFile)
+	}
+	scopedRecent := recentFilesFS(os.DirFS(root), "sub/nested.go")
+	if len(scopedRecent) != 1 || scopedRecent[0].Path != "." {
+		t.Fatalf("scoped file recent results = %+v, want nested.go at .", scopedRecent)
 	}
 }
 
@@ -107,5 +120,51 @@ func TestRecentFilesNewestFirst(t *testing.T) {
 	want := []string{"new.go", "mid.go", "old.go"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("recentFiles order = %v, want %v", names, want)
+	}
+}
+
+func TestHandleSearchReturnsFileWhenPathResolvesToFile(t *testing.T) {
+	fixture := newAuthzFixture(t)
+	root := fixture.server.cfg.Root
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root = resolvedRoot
+	fixture.server.cfg.Root = root
+	file := filepath.Join(root, "Needle.txt")
+	if err := os.WriteFile(file, []byte("content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	symlink := filepath.Join(root, "Needle-link.txt")
+	if err := os.Symlink(file, symlink); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name string
+		path string
+	}{
+		{name: "file", path: file},
+		{name: "symlink to file", path: symlink},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			query := url.Values{"path": []string{test.path}, "q": []string{"needle"}}
+			request := httptest.NewRequest(http.MethodGet, "/api/fs/search?"+query.Encode(), nil)
+			response := httptest.NewRecorder()
+			fixture.server.handleSearch(response, request)
+
+			if response.Code != http.StatusOK {
+				t.Fatalf("search status = %d %s, want 200", response.Code, response.Body.String())
+			}
+			var body struct {
+				Results []fileSearchResult `json:"results"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if len(body.Results) != 1 || body.Results[0].Path != "." || body.Results[0].Name != filepath.Base(file) {
+				t.Fatalf("file search results = %+v, want %s at .", body.Results, filepath.Base(file))
+			}
+		})
 	}
 }
