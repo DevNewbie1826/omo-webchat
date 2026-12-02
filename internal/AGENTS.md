@@ -1,31 +1,54 @@
 # INTERNAL PACKAGES
 
-Server-side Go internals. `chat/` and `api/` have their own AGENTS.md; this file covers the remaining packages plus conventions shared across all of them.
+Server-side Go internals. `api/` has its own AGENTS.md; this file covers the packages below plus conventions shared across all of them.
 
 ## STRUCTURE
 ```
 internal/
-├── api/      # HTTP + WebSocket boundary (own AGENTS.md)
-├── chat/     # subprocess session engine (own AGENTS.md)
-├── store/    # JSON state persistence: chats + workspaces, migration, unknown-field round-trip
-├── daemon/   # portable facade (daemon.go) over daemon_unix.go / daemon_other.go
-├── config/   # flag-first config loading + validation
-└── auth/     # in-memory cookie-token sessions, IP failure bans (middleware.go)
+├── api/          # HTTP + WebSocket boundary (own AGENTS.md)
+├── atomicfile/   # durable atomic JSON file writes
+├── auth/         # in-memory cookie-token sessions and middleware
+├── config/       # flag-first config loading and validation
+├── cursorstore/  # persisted chats, workspaces, and migration
+├── daemon/       # portable daemon facade and platform implementations
+├── dirsync/      # directory durability helpers
+├── fileid/       # file identity helpers
+├── fileio/       # file opening helpers
+├── omorpc/       # omo RPC client, lifecycle, and protocol integration
+├── privproto/    # privileged supervisor protocol
+├── procexec/     # process execution helpers
+├── rpcwatch/     # RPC activity watchers
+├── sendqueue/    # durable queued message storage
+├── session/      # session lifecycle, history, and activity
+├── adoptcopy/    # safe session adoption copies
+├── coldhistory/  # on-demand cold session history
+├── testfs/       # filesystem test helpers
+├── wsbridge/     # WebSocket bridge and activity forwarding
+└── wscontract/   # WebSocket frame contract types and parsing
 ```
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| Persisted state shape / migrations | store | `Load`/`LoadDir`/`StateDir`, `NewChatID`, `Chat`/`Workspace`/`Store` |
-| Daemon lifecycle / child handoff | daemon | `Start`/`Stop`/`Status`/`PrepareChild`, `RemoveChildPIDFile` |
-| CLI flags / env / root validation | config | `config.Load`; env vars are only flag defaults |
-| Login sessions / middleware | auth | `SessionStore.Create/Validate/Revoke/Authenticate/Middleware`, `SessionTTL` |
+| Persisted chats and workspaces | internal/cursorstore | `Load`/`LoadDir`/`StateDir`, `NewChatID`, `Chat`/`Workspace`/`Store` |
+| Atomic JSON persistence | internal/atomicfile | Durable same-directory temporary write and rename |
+| Daemon lifecycle and child handoff | internal/daemon | `Start`/`Stop`/`Status`/`PrepareChild`, `RemoveChildPIDFile` |
+| CLI flags, env defaults, and validation | internal/config | `config.Load`; env vars are only flag defaults |
+| Login sessions and middleware | internal/auth | `SessionStore.Create/Validate/Revoke/Authenticate/Middleware`, `SessionTTL` |
+| omo RPC client and lifecycle | internal/omorpc | RPC connection, process lifecycle, and integration fixtures |
+| Session lifecycle and history | internal/session | Session manager, history, and activity APIs |
+| WebSocket bridge and frame contract | internal/wsbridge, internal/wscontract | Bridge handlers and contract-based frame parsing |
+| Queued messages and cold history | internal/sendqueue, internal/coldhistory | Durable queue and on-demand history storage |
+| Filesystem identity and durability | internal/fileid, internal/fileio, internal/dirsync | File identity, safe opens, and directory sync |
+| Session adoption and filesystem fixtures | internal/adoptcopy, internal/testfs | Safe copies and test filesystem helpers |
+| Process execution and RPC watching | internal/procexec, internal/rpcwatch | Platform process execution and RPC activity watches |
+| Supervisor protocol | internal/privproto | Privileged helper request and response types |
 
 ## CONVENTIONS
 - `slog` for logging; errors wrapped with `%w`; context cancellation drives teardown.
 - OS differences are filename-based (`*_darwin.go`, `*_linux.go`, `*_other.go`); unsupported platforms get stubs. When editing one side of a pair, check the other.
 - State files are written atomically (temp file + rename) with mode `0600`.
-- Store listings project persisted legacy records (`senpi` → `omo`) at read time and hide unsupported ones — storage is never mutated to match.
+- Cursorstore listings project persisted legacy records (`senpi` → `omo`) at read time and hide unsupported ones — storage is never mutated to match.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 - No TLS and no `Secure` cookie attribute anywhere — never expose the server without TLS termination in front.
