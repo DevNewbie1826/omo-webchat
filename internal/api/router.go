@@ -18,6 +18,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 	"github.com/DevNewbie1826/omo-webchat/internal/rpcwatch"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
@@ -36,6 +37,8 @@ type Server struct {
 	cfg        *config.Config
 	cursors    *cursorstore.Store
 	sessions   *auth.SessionStore
+	identities *identity.Store
+	authorizer *identity.Authorizer
 	manager    *session.Manager
 	rpcWatcher *rpcwatch.Watcher
 	queue      *sendqueue.Store
@@ -64,12 +67,28 @@ type Server struct {
 	chatDeleting                map[string]bool
 }
 
+// Option configures optional API dependencies while preserving New's stack
+// constructor for existing callers.
+type Option func(*Server)
+
+// WithIdentity injects identity persistence and project authorization.
+func WithIdentity(store *identity.Store, authorizer *identity.Authorizer) Option {
+	return func(server *Server) {
+		server.identities = store
+		server.authorizer = authorizer
+	}
+}
+
 // New creates the API server around the required v2 stack.
-func New(ctx context.Context, cfg *config.Config, cursors *cursorstore.Store, sessions *auth.SessionStore, manager *session.Manager, bridge http.Handler, logger *slog.Logger) *Server {
+func New(ctx context.Context, cfg *config.Config, cursors *cursorstore.Store, sessions *auth.SessionStore, manager *session.Manager, bridge http.Handler, logger *slog.Logger, options ...Option) *Server {
 	binary := os.Getenv("CHAT_PI_BINARY")
-	return &Server{ctx: ctx, cfg: cfg, cursors: cursors, sessions: sessions, manager: manager, bridge: bridge, logger: logger, activityCheck: observeSessionActivity, chatDeleting: make(map[string]bool),
+	server := &Server{ctx: ctx, cfg: cfg, cursors: cursors, sessions: sessions, manager: manager, bridge: bridge, logger: logger, activityCheck: observeSessionActivity, chatDeleting: make(map[string]bool),
 		updateInstallation: func(ctx context.Context) error { return omorpc.UpdateInstallation(ctx, binary) },
 	}
+	for _, option := range options {
+		option(server)
+	}
+	return server
 }
 
 func (s *Server) Handler() http.Handler {
@@ -114,9 +133,20 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("POST /api/system/update", s.handleSystemUpdate)
 	protected.HandleFunc("POST /api/system/engine/restart", s.handleSystemEngineRestart)
 
-	mux.Handle("/api/", s.sessions.Middleware(localPrincipal, protected))
+	mux.Handle("/api/", s.sessions.Middleware(s.resolvePrincipal, protected))
 	mux.Handle("/", s.staticHandler())
 	return mux
+}
+
+func (s *Server) resolvePrincipal(userID string) (auth.Principal, bool) {
+	if s.identities == nil {
+		return localPrincipal(userID)
+	}
+	user, ok := s.identities.User(userID)
+	if !ok || user.Disabled {
+		return auth.Principal{}, false
+	}
+	return auth.Principal{UserID: user.ID, Admin: user.Admin}, true
 }
 
 func localPrincipal(userID string) (auth.Principal, bool) {

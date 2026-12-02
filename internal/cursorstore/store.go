@@ -71,6 +71,7 @@ type Workspace struct {
 type Chat struct {
 	ID               string `json:"id"`
 	WorkspaceID      string `json:"workspaceId"`
+	CreatedBy        string `json:"createdBy,omitempty"`
 	CWD              string `json:"cwd"`
 	SessionFile      string `json:"sessionFile,omitempty"`
 	DurableSessionID string `json:"durableSessionId,omitempty"`

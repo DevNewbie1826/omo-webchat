@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
 )
@@ -54,7 +55,8 @@ func (s *Server) handleCreateChat(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	c := cursorstore.Chat{ID: id, WorkspaceID: wsID, CWD: ws.Path, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
+	principal, _ := auth.PrincipalFrom(r.Context())
+	c := cursorstore.Chat{ID: id, WorkspaceID: wsID, CreatedBy: principal.UserID, CWD: ws.Path, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
 	if err = s.cursors.SaveChat(c); err != nil {
 		s.writeStoreError(w, err)
 		return

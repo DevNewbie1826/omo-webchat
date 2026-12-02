@@ -62,6 +62,27 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 // handleAuthCheck only runs behind the auth middleware, so reaching it means
 // the session is valid.
-func (s *Server) handleAuthCheck(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+func (s *Server) handleAuthCheck(w http.ResponseWriter, r *http.Request) {
+	principal, _ := auth.PrincipalFrom(r.Context())
+	displayName := "Local admin"
+	if s.identities != nil {
+		if user, ok := s.identities.User(principal.UserID); ok && user.DisplayName != "" {
+			displayName = user.DisplayName
+		}
+	}
+	mode := "password"
+	passwordLogin := true
+	if s.cfg != nil {
+		passwordLogin = s.cfg.PasswordLoginAllowed(r.RemoteAddr)
+		switch {
+		case s.cfg.MultiUser:
+			mode = "multi-user"
+		case s.cfg.OIDCIssuer != "":
+			mode = "sso-dev"
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "ok", "userId": principal.UserID, "displayName": displayName,
+		"admin": principal.Admin, "mode": mode, "passwordLogin": passwordLogin,
+	})
 }

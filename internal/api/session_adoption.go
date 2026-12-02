@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/adoptcopy"
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
 )
@@ -125,6 +126,7 @@ func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Requ
 		name = s.defaultChatName(ws)
 	}
 	placeholder := !established
+	principal, _ := auth.PrincipalFrom(r.Context())
 	id, err := newID("chat-")
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -133,6 +135,7 @@ func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Requ
 	chat := cursorstore.Chat{
 		ID:                 id,
 		WorkspaceID:        ws.ID,
+		CreatedBy:          principal.UserID,
 		CWD:                ws.Path,
 		SessionFile:        result.Path,
 		DurableSessionID:   result.SessionID,
@@ -283,12 +286,13 @@ func (s *Server) handleOpenWorkspaceSession(w http.ResponseWriter, r *http.Reque
 		name = s.defaultChatName(ws)
 	}
 	placeholder := !established
+	principal, _ := auth.PrincipalFrom(r.Context())
 	id, err := newID("chat-")
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
-	chat := cursorstore.Chat{ID: id, WorkspaceID: ws.ID, CWD: ws.Path, SessionFile: source.Path, DurableSessionID: source.ID, SessionProvenance: cursorstore.SessionProvenanceInPlace, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
+	chat := cursorstore.Chat{ID: id, WorkspaceID: ws.ID, CreatedBy: principal.UserID, CWD: ws.Path, SessionFile: source.Path, DurableSessionID: source.ID, SessionProvenance: cursorstore.SessionProvenanceInPlace, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
 	s.authorizeInPlaceOpen(chat.ID, req.Force)
 	if err := s.cursors.SaveChat(chat); err != nil {
 		s.writeStoreError(w, err)

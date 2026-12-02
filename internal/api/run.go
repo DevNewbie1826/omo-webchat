@@ -17,6 +17,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
@@ -320,6 +321,10 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	if err != nil {
 		return fmt.Errorf("opening cursor store: %w", err)
 	}
+	identities, err := openIdentityStore(filepath.Join(stateDir, "identity-v1.json"), cursors)
+	if err != nil {
+		return fmt.Errorf("opening identity store: %w", err)
+	}
 	queue, err := sendqueue.Load(filepath.Join(stateDir, "queue-v1.json"))
 	if err != nil {
 		return fmt.Errorf("opening send queue: %w", err)
@@ -337,7 +342,11 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		},
 		ChatVersion: func(id string) uint64 { return apiServer.chatLifecycleVersion(id) }})
 	sessions := auth.NewSessionStore(ctx, cfg.Password, logger)
-	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger)
+	authorizer := identity.NewAuthorizer(identities, func(projectID string) bool {
+		_, err := cursors.GetWorkspace(projectID)
+		return err == nil
+	})
+	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger, WithIdentity(identities, authorizer))
 	stopWatcher := apiServer.startRPCWatcher(ensured.Client)
 	defer stopWatcher()
 	apiServer.queue = queue
@@ -391,4 +400,26 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		return fmt.Errorf("http server: %w", err)
 	}
 	return nil
+}
+
+func openIdentityStore(path string, cursors *cursorstore.Store) (*identity.Store, error) {
+	_, statErr := os.Stat(path)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		return nil, fmt.Errorf("inspecting %s: %w", path, statErr)
+	}
+	store, err := identity.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if errors.Is(statErr, os.ErrNotExist) {
+		workspaces := cursors.ListWorkspaces()
+		projectIDs := make([]string, 0, len(workspaces))
+		for _, workspace := range workspaces {
+			projectIDs = append(projectIDs, workspace.ID)
+		}
+		if err := store.BootstrapLocalAdmin(projectIDs, cursors.GetLayout()); err != nil {
+			return nil, fmt.Errorf("bootstrapping %s: %w", path, err)
+		}
+	}
+	return store, nil
 }
