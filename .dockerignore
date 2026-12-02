@@ -1,0 +1,11 @@
+.git
+.github
+.omo
+.vscode
+**/node_modules
+**/.env
+**/.env.*
+**/*secret*
+bin
+release-artifacts
+test

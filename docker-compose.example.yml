@@ -1,0 +1,49 @@
+services:
+  omo-webchat:
+    image: omo-webchat:dev
+    restart: unless-stopped
+    build:
+      context: .
+      args:
+        OMO_VERSION: ${OMO_VERSION:-5.1.4}
+    # init: true is unnecessary because the image runs tini as PID 1.
+    ports:
+      - "8080:8080"
+    environment:
+      TH_PASSWORD: ${TH_PASSWORD:-change-me}
+      TH_PUBLIC_URL: ${TH_PUBLIC_URL:-https://chat.example.com}
+      TH_OIDC_ISSUER: ${TH_OIDC_ISSUER:-https://idp.example.com}
+      TH_OIDC_CLIENT_ID: ${TH_OIDC_CLIENT_ID:-omo-webchat}
+      TH_OIDC_CLIENT_SECRET: ${TH_OIDC_CLIENT_SECRET:-replace-me}
+      TH_ROOT: /projects
+      TH_STATE_DIR: /var/lib/omo-webchat
+      TH_HOMES_DIR: /home/omo
+      TH_SUPERVISOR_SOCKET: /run/omo-webchat/supervisor.sock
+      TH_UID_RANGE: 20000-59999
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+    volumes:
+      - omo-webchat-state:/var/lib/omo-webchat
+      - omo-webchat-homes:/home/omo
+      - omo-webchat-projects:/projects
+      # Optional read-only source for a previous single-user installation:
+      # - /host/path/to/old/.omo/agent:/legacy-agent:ro
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const fs=require('node:fs'); try { const pid=fs.readFileSync('/run/omo-webchat/supervisor.pid','utf8').trim(); const stat=fs.readFileSync('/proc/'+pid+'/stat','utf8'); if (stat.slice(stat.lastIndexOf(')')+2).startsWith('Z')) process.exit(1); fetch('http://127.0.0.1:8080/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1)); } catch { process.exit(1); }"
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    # Keep Docker's default capabilities: account management needs them.
+    # cap_drop: [ALL] breaks account management; no-new-privileges is fine.
+    # A TLS proxy must preserve the public Host header.
+
+volumes:
+  omo-webchat-state:
+  omo-webchat-homes:
+  omo-webchat-projects:

@@ -23,9 +23,26 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
+  - id: omo-webchat-supervisor
+    main: ./cmd/omo-webchat-supervisor
+    binary: omo-webchat-supervisor
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
 
 archives:
-  - formats:
+  - ids:
+      - omo-webchat
+    id: omo-webchat-archive
+    formats:
       - tar.gz
     # Must match the asset name install.sh downloads: omo-webchat_<os>_<arch>.tar.gz
     name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
@@ -37,6 +54,16 @@ archives:
       - goos: windows
         formats:
           - zip
+  - ids:
+      - omo-webchat-supervisor
+    id: omo-webchat-supervisor-archive
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_supervisor_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - THIRD_PARTY_NOTICES.md
+      - README.md
 
 checksum:
   name_template: "checksums.txt"

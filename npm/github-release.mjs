@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 const SELF = fileURLToPath(import.meta.url);
+const SUPERVISOR_ASSETS = new Set(['omo-webchat_supervisor_linux_amd64.tar.gz', 'omo-webchat_supervisor_linux_arm64.tar.gz']);
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 function check(value, message) { if (!value) throw new Error(message); }
 
@@ -38,6 +39,12 @@ export async function publishGitHub(manifestFile, {
   // Capture and recheck every local asset before any API write.
   const files = [];
   for (const entry of manifest.archives) {
+    const bytes = await readFile(path.resolve(path.dirname(manifestFile), entry.file));
+    check(sha256(bytes) === entry.sha256, `Local asset changed after verification: ${entry.file}`);
+    files.push({ ...entry, name: path.basename(entry.file), bytes });
+  }
+  for (const entry of manifest.githubReleaseAssets ?? []) {
+    check(SUPERVISOR_ASSETS.has(path.basename(entry.file)) && path.dirname(entry.file) === 'archives', `Unexpected GitHub release asset: ${entry.file}`);
     const bytes = await readFile(path.resolve(path.dirname(manifestFile), entry.file));
     check(sha256(bytes) === entry.sha256, `Local asset changed after verification: ${entry.file}`);
     files.push({ ...entry, name: path.basename(entry.file), bytes });
