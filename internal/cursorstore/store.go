@@ -72,6 +72,7 @@ type Chat struct {
 	ID               string `json:"id"`
 	WorkspaceID      string `json:"workspaceId"`
 	CreatedBy        string `json:"createdBy,omitempty"`
+	EngineOwner      string `json:"engineOwner,omitempty"` // multi-user takeover owner; empty means CreatedBy
 	CWD              string `json:"cwd"`
 	SessionFile      string `json:"sessionFile,omitempty"`
 	DurableSessionID string `json:"durableSessionId,omitempty"`

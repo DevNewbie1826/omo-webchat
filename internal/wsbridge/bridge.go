@@ -22,6 +22,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/coldhistory"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/engines"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
@@ -1181,7 +1182,7 @@ func (op *chatSendOperation) resumeAndRetry(stale *session.Session, admitted boo
 		op.bridge.cfg.Logger.Warn("waiting for provider route cleanup before retrying resume", "chat_id", op.chatID, "attempt", attempt+1)
 		waitCtx, waitCancel := context.WithTimeout(ctx, resumeRouteCleanupTimeout)
 		select {
-		case <-op.bridge.cfg.Manager.RouteCleanupDone(stale.RoutingID()):
+		case <-stale.RouteCleanupDone():
 		case <-waitCtx.Done():
 			err = waitCtx.Err()
 		}
@@ -1533,6 +1534,18 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 		case isSessionActiveError(err):
 			code = "session-active"
 			message = "session is active in another process"
+		case errors.Is(err, engines.ErrCapacity):
+			code = "engine_capacity"
+			message = "every engine is busy; please retry shortly"
+		case errors.Is(err, engines.ErrOwnerRequired):
+			code = "engine_owner_required"
+			message = "this chat must be taken over before it can run"
+		case errors.Is(err, engines.ErrOwnerDisabled):
+			code = "engine_owner_disabled"
+			message = "the chat owner is disabled"
+		case errors.Is(err, engines.ErrProvisioning):
+			code = "provisioning_failed"
+			message = "could not prepare the chat owner's account"
 		default:
 			var stable *omorpc.StableError
 			if errors.As(err, &stable) && stable.Code == omorpc.ErrCodeOpenFailed && strings.TrimSpace(stable.Detail) != "" {

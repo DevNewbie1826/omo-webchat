@@ -117,11 +117,25 @@ type ChatRef interface {
 	CWD() string
 }
 
+// Engine is one omo engine a chat runs on. Client is its long-lived
+// connection, DialAttach opens a dedicated connection to the same engine,
+// Done closes when the engine is retired, and Release (optional) ends the
+// hold that keeps the engine from being stopped while a chat is acquired.
+type Engine struct {
+	Client     *omorpc.Client
+	DialAttach func(context.Context) (*omorpc.Client, error)
+	Done       <-chan struct{}
+	Release    func()
+}
+
 type Config struct {
 	Client *omorpc.Client
 	// DialAttach opens a dedicated, non-reconnecting connection for an
 	// enrolled route. Nil preserves handle-only discovery for legacy callers.
-	DialAttach    func(context.Context) (*omorpc.Client, error)
+	DialAttach func(context.Context) (*omorpc.Client, error)
+	// EngineFor resolves the engine that runs a chat (multi-user mode: the
+	// chat owner's engine). Nil runs every chat on Client and DialAttach.
+	EngineFor     func(ctx context.Context, chatID string) (Engine, error)
 	Store         CursorStore
 	IdleAfter     time.Duration
 	QueueSize     int

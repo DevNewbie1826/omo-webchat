@@ -45,7 +45,12 @@
         "send_backpressure",
         "queue_item_not_found",
         "forbidden",
-        "access_revoked"
+        "access_revoked",
+        "engine_capacity",
+        "engine_owner_required",
+        "engine_owner_disabled",
+        "engine_restart_required",
+        "provisioning_failed"
       ]
     }
   }

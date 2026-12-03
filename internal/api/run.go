@@ -328,6 +328,11 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	if err != nil {
 		return fmt.Errorf("opening identity store: %w", err)
 	}
+	var (
+		manager   *session.Manager
+		queue     *sendqueue.Store
+		engineFor func(context.Context, string) (session.Engine, error)
+	)
 	if cfg.MultiUser {
 		supervisor := privhelper.NewClient(cfg.SupervisorSocket)
 		defer func() {
@@ -344,13 +349,19 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		if err := accountManager.Startup(ctx); err != nil {
 			return fmt.Errorf("re-materializing multi-user accounts: %w", err)
 		}
+		var stopEngines func()
+		engineFor, stopEngines = startUserEngines(ctx, cfg, userEngineDeps{
+			accounts: accountManager, supervisor: supervisor, identities: identities, cursors: cursors, logger: logger,
+			active: func(client *omorpc.Client) bool { return manager.EngineActive(client, queue.HasBacklog) },
+		})
+		defer stopEngines()
 	}
-	queue, err := sendqueue.Load(filepath.Join(stateDir, "queue-v1.json"))
+	queue, err = sendqueue.Load(filepath.Join(stateDir, "queue-v1.json"))
 	if err != nil {
 		return fmt.Errorf("opening send queue: %w", err)
 	}
-	manager := session.NewManager(session.Config{
-		Client: ensured.Client, Store: (*wsbridge.CursorStore)(cursors), NoticeDir: filepath.Join(cursors.StateDir(), "notices"),
+	manager = session.NewManager(session.Config{
+		Client: ensured.Client, EngineFor: engineFor, Store: (*wsbridge.CursorStore)(cursors), NoticeDir: filepath.Join(cursors.StateDir(), "notices"),
 		DialAttach: func(ctx context.Context) (*omorpc.Client, error) {
 			return omorpc.DialWithConfig(ctx, ensured.Client.SocketPath(), omorpc.Config{NoReconnect: true, EventBuffer: 1024})
 		},

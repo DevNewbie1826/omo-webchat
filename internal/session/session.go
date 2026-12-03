@@ -104,6 +104,10 @@ type DetachedSendRetryToken struct {
 type Session struct {
 	manager *Manager
 	client  *omorpc.Client
+	// engine is the long-lived client of the engine that runs this chat and
+	// engineTag qualifies its route keys; both are immutable once published.
+	engine    *omorpc.Client
+	engineTag string
 	// Guarded by lifecycleMu; client and epoch remain immutable after release.
 	attachClient                      *omorpc.Client
 	attachStop                        chan struct{}
@@ -186,7 +190,7 @@ func newSession(m *Manager, chatID, cwd string, data omorpc.OpenSessionData, res
 		nameSource = NameSourceAuto
 	}
 	s := &Session{
-		manager: m, client: m.cfg.Client, chatID: chatID, cwd: cwd,
+		manager: m, client: m.cfg.Client, engine: m.cfg.Client, chatID: chatID, cwd: cwd,
 		bindingID: rand.Text(),
 		durableID: data.State.SessionID, routingID: data.SessionID, sessionFile: data.State.SessionFile,
 		resumed: resumed, queueSize: m.cfg.QueueSize, idleAfter: m.cfg.IdleAfter, epoch: epoch,
@@ -1760,7 +1764,7 @@ func (s *Session) executeClose(ctx context.Context, txn *closeTransaction) error
 	// close_session is an explicit end, even for retained external sessions.
 	// A main-connection residual cannot detach individually; leave it for
 	// that connection's disconnect rather than end another client's session.
-	if s.enrolledAttached && (s.client != s.manager.cfg.Client || s.mainAttached) {
+	if s.enrolledAttached && (s.client != s.engine || s.mainAttached) {
 		s.releaseAttach()
 		s.completeClose(txn, route, nil)
 		return nil
@@ -1777,7 +1781,7 @@ func (s *Session) executeClose(ctx context.Context, txn *closeTransaction) error
 		_, err := s.client.CallRetainedInEpoch(ctx, s.epoch, cmd, complete)
 		return closeResult(err)
 	}
-	cleanupDone, ok := s.manager.beginFallbackCleanup(s, route)
+	cleanupDone, ok := s.manager.beginFallbackCleanup(s)
 	if !ok {
 		err := omorpc.ErrEpochMismatch
 		complete(nil, omorpc.EpochToken{}, err)
@@ -1785,7 +1789,7 @@ func (s *Session) executeClose(ctx context.Context, txn *closeTransaction) error
 	}
 	var releaseCleanup sync.Once
 	fallbackComplete := func(resp *omorpc.Response, epoch omorpc.EpochToken, callErr error) {
-		defer releaseCleanup.Do(func() { s.manager.endRouteCleanup(route, cleanupDone) })
+		defer releaseCleanup.Do(func() { s.manager.endRouteCleanup(s.routeKey(), cleanupDone) })
 		complete(resp, epoch, callErr)
 	}
 	s.lifecycleMu.Lock()

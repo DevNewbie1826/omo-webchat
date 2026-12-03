@@ -26,7 +26,7 @@ func (m *Manager) ApplyDaemonName(chatID, name string, observedAt time.Time) boo
 		return false
 	}
 	owner := m.byChat[chatID]
-	bound := owner != nil && m.byRoute[owner.routingID] == owner
+	bound := owner != nil && m.byRoute[owner.routeKey()] == owner
 	m.mu.Unlock()
 	if !bound {
 		return false

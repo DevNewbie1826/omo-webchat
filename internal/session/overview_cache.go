@@ -238,7 +238,7 @@ func (m *Manager) notifySessionOverviewUpdateLocked(s *Session, activityOnly boo
 	// Route removal is the epoch invalidation barrier. Because the caller holds
 	// lifecycleMu, this check and publication preserve the global lock order and
 	// cannot race a completed detach back into overviewCurrent.
-	registered := m.byRoute[s.routingID] == s
+	registered := m.byRoute[s.routeKey()] == s
 	if _, dead := m.invalidatedEpochs[s.epoch]; dead {
 		registered = false
 	}
@@ -314,7 +314,7 @@ func (m *Manager) ingestEpochEvent(epoch omorpc.EpochToken, ev *omorpc.Event) (*
 	if durableID, _, _, ok := decodeOverviewEvent(ev); ok && m.deletingDurable[durableID] != 0 {
 		return nil, Summary{}, nil
 	}
-	if s := m.byRoute[ev.SessionID]; s != nil && s.epoch == epoch {
+	if s := m.byRoute[m.routeKeyLocked(m.engineForEpochLocked(epoch), ev.SessionID)]; s != nil && s.epoch == epoch {
 		return s, Summary{}, nil
 	}
 	if durableID, _, _, ok := decodeOverviewEvent(ev); ok {
@@ -393,7 +393,7 @@ func (m *Manager) ApplyChatTitle(chatID, _ string) {
 		return
 	}
 	owner := m.byChat[chatID]
-	if owner != nil && m.byRoute[owner.routingID] == owner {
+	if owner != nil && m.byRoute[owner.routeKey()] == owner {
 		return
 	}
 	for durableID := range m.overviewCache {
