@@ -23,6 +23,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/engines"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
+	"github.com/DevNewbie1826/omo-webchat/internal/privhelper"
 	"github.com/DevNewbie1826/omo-webchat/internal/rpcwatch"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
@@ -44,6 +45,7 @@ type Server struct {
 	identities         *identity.Store
 	authorizer         *identity.Authorizer
 	userAccounts       UserAccounts
+	supervisor         privhelper.Client
 	resources          ResourceController
 	resourceRestarter  ResourceRestarter
 	projectLifecycle   projectLifecycle
@@ -114,6 +116,13 @@ func WithUserAccounts(accounts UserAccounts) Option {
 func WithEnginePool(pool *engines.Pool) Option {
 	return func(server *Server) {
 		server.enginePool = pool
+	}
+}
+
+// WithSupervisor injects the privileged file-operation client.
+func WithSupervisor(supervisor privhelper.Client) Option {
+	return func(server *Server) {
+		server.supervisor = supervisor
 	}
 }
 

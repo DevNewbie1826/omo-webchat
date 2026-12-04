@@ -109,17 +109,46 @@ func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := r.PathValue("id")
-	if chatIDs := s.adminOwnedChatIDs(userID); len(chatIDs) > 0 {
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "the user runs chats in shared projects", "code": "owns_chats", "chatIds": chatIDs,
-		})
-		return
-	}
 	principal, _ := auth.PrincipalFrom(r.Context())
 	orphan := body.Orphan != nil && *body.Orphan
-	deletion, err := s.identities.AdminDeleteUser(identity.AdminUserDeletion{
+	deletionRequest := identity.AdminUserDeletion{
 		ActorID: principal.UserID, UserID: userID, TransferTo: body.TransferTo, Orphan: orphan,
-	})
+	}
+	if chatIDs := s.adminOwnedChatIDs(userID); len(chatIDs) > 0 {
+		if !body.TakeoverToOwners || s.cfg == nil || !s.cfg.MultiUser {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "the user runs chats in shared projects", "code": "owns_chats", "chatIds": chatIDs,
+			})
+			return
+		}
+		if err := s.identities.ValidateAdminDeleteUser(deletionRequest); err != nil {
+			s.writeAdminError(w, err)
+			return
+		}
+		for _, chatID := range chatIDs {
+			chat, err := s.cursors.GetChat(chatID)
+			if err != nil {
+				s.writeStoreError(w, err)
+				return
+			}
+			ownerID := s.firstRemainingProjectOwner(userID, chat.WorkspaceID)
+			if ownerID == "" {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error": "the project has no remaining owner for chat takeover", "code": "owns_chats", "chatIds": chatIDs,
+				})
+				return
+			}
+			if _, err := s.takeoverChat(r.Context(), ownerID, chatID); err != nil {
+				if s.writeTakeoverError(w, err) {
+					return
+				}
+				s.logger.Error("taking over chat before user deletion", "user", userID, "chatId", chatID, "owner", ownerID, "err", err)
+				writeError(w, http.StatusInternalServerError, "internal server error")
+				return
+			}
+		}
+	}
+	deletion, err := s.identities.AdminDeleteUser(deletionRequest)
 	if err != nil {
 		s.writeAdminError(w, err)
 		return
@@ -131,6 +160,19 @@ func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) firstRemainingProjectOwner(deletingUserID, projectID string) string {
+	users := s.identities.Users()
+	sort.Slice(users, func(i, j int) bool { return users[i].ID < users[j].ID })
+	for _, user := range users {
+		account, hasAccount := s.identities.Account(user.ID)
+		if user.ID != deletingUserID && !user.Disabled && hasAccount && !account.Deleted && !account.Locked &&
+			s.authorizer.ProjectRole(user.ID, projectID) >= identity.RoleOwner {
+			return user.ID
+		}
+	}
+	return ""
 }
 
 func (s *Server) adminOwnedChatIDs(userID string) []string {

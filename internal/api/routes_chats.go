@@ -10,6 +10,7 @@ func (s *Server) chatRoutes() []route {
 	const chat = "/api/workspaces/{wsId}/chats/{chatId}"
 	return []route{
 		{method: http.MethodPost, pattern: "/api/workspaces/{wsId}/chats", policy: projectPolicy(identity.RoleEditor), handler: s.handleCreateChat},
+		{method: http.MethodPost, pattern: chat + "/takeover", policy: chatPolicy(identity.RoleOwner), handler: s.handleTakeoverChat},
 		{method: http.MethodDelete, pattern: chat, policy: editorOwnChatOrOwnerPolicy, handler: s.handleDeleteChat},
 		{method: http.MethodPatch, pattern: chat, policy: chatPolicy(identity.RoleEditor), handler: s.handleRenameChat},
 		{method: http.MethodPost, pattern: chat + "/touch", policy: followerTouchNoopPolicy, handler: s.handleTouchChat},

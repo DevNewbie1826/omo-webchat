@@ -96,36 +96,14 @@ func (s *Store) AdminUpdateUser(patch AdminUserPatch) (User, error) {
 // AdminDeleteUser removes a user's grants, team memberships, and pending
 // sent invites in one write, then leaves the user record disabled.
 func (s *Store) AdminDeleteUser(deletion AdminUserDeletion) (AdminDeletion, error) {
-	if deletion.ActorID == "" || deletion.UserID == "" {
-		return AdminDeletion{}, ErrInvalid
-	}
 	change := Change{UserIDs: []string{deletion.UserID}, Kind: "user"}
 	var result AdminDeletion
 	err := s.put(&change, func(state *diskState) error {
-		if !callerIsAdmin(*state, deletion.ActorID) {
-			return ErrForbidden
-		}
-		user, ok := state.Users[deletion.UserID]
-		if !ok {
-			return ErrNotFound
-		}
-		if user.ID == "local" {
-			return ErrProtectedUser
-		}
-		if user.Admin && !user.Disabled && enabledAdminCount(*state) == 1 {
-			return ErrLastAdmin
-		}
-		manager, err := teamOwnerSuccessor(*state, deletion.ActorID, user.ID)
+		plan, err := validateAdminUserDeletion(state, deletion)
 		if err != nil {
 			return err
 		}
-		transfers, err := validatedTransfers(*state, user.ID, deletion.TransferTo)
-		if err != nil {
-			return err
-		}
-		if blocked := lastOwnedProjects(*state, user.ID, transfers, deletion.Orphan); len(blocked) > 0 {
-			return &LastProjectOwnerError{ProjectIDs: blocked}
-		}
+		user, manager, transfers := plan.user, plan.manager, plan.transfers
 
 		projects := make(map[string]struct{})
 		for projectID, targetID := range transfers {

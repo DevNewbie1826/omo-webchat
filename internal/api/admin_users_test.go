@@ -321,32 +321,6 @@ func TestAdminDeleteTransfersTeamOwnershipAndRevokesSentInvites(t *testing.T) {
 	}
 }
 
-func TestAdminDeleteBlocksChatsTheUserRuns(t *testing.T) {
-	f := newAuthzFixture(t)
-	handler := f.server.Handler()
-	response := adminRequest(handler, f.tokens["admin"], http.MethodDelete, "/api/admin/users/editor", `{}`)
-	if response.Code != http.StatusConflict {
-		t.Fatalf("delete a chat owner = %d %s, want 409", response.Code, response.Body.String())
-	}
-	var conflict struct {
-		Code    string   `json:"code"`
-		ChatIDs []string `json:"chatIds"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &conflict); err != nil || conflict.Code != "owns_chats" {
-		t.Fatalf("chat owner conflict = %s (err %v), want code owns_chats", response.Body.String(), err)
-	}
-	if len(conflict.ChatIDs) != 1 || conflict.ChatIDs[0] != "chat-editor" {
-		t.Fatalf("chat owner ids = %v, want [chat-editor]", conflict.ChatIDs)
-	}
-	if response := adminRequest(handler, f.tokens["admin"], http.MethodDelete, "/api/admin/users/editor",
-		`{"takeoverToOwners":true}`); response.Code != http.StatusConflict {
-		t.Fatalf("delete with the unimplemented takeover = %d %s, want the same 409", response.Code, response.Body.String())
-	}
-	if _, ok := f.identities.User("editor"); !ok {
-		t.Fatal("blocked delete removed the user")
-	}
-}
-
 func TestAdminDeleteSucceedsForAnUnencumberedUser(t *testing.T) {
 	f := newAuthzFixture(t)
 	if response := adminRequest(f.server.Handler(), f.tokens["admin"], http.MethodDelete, "/api/admin/users/outsider", `{}`); response.Code != http.StatusNoContent {

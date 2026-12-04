@@ -335,6 +335,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		queue      *sendqueue.Store
 		engineFor  func(context.Context, string) (session.Engine, error)
 		enginePool *engines.Pool
+		supervisor privhelper.Client
 	)
 	var apiServer *Server
 	var userAccounts UserAccounts
@@ -342,7 +343,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	var resourceRestarter ResourceRestarter
 	var projectLifecycleHook projectLifecycle
 	if cfg.MultiUser {
-		supervisor := privhelper.NewClient(cfg.SupervisorSocket)
+		supervisor = privhelper.NewClient(cfg.SupervisorSocket)
 		defer func() {
 			if err := supervisor.Close(); err != nil {
 				logger.Error("closing account supervisor client", "err", err)
@@ -415,7 +416,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		return err == nil
 	})
 	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger,
-		WithIdentity(identities, authorizer), WithUserAccounts(userAccounts), WithEnginePool(enginePool),
+		WithIdentity(identities, authorizer), WithUserAccounts(userAccounts), WithEnginePool(enginePool), WithSupervisor(supervisor),
 		WithResourceController(resourceController, resourceRestarter), WithProjectLifecycle(projectLifecycleHook))
 	stopWatcher := apiServer.configureEngineRuntime(cfg, enginePool, engineRestartRuntime{
 		budget: restartBudget, restart: engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget), watcher: ensured.Client,

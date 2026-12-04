@@ -60,6 +60,7 @@ func TestPermissionMatrix(t *testing.T) {
 		"POST /api/workspaces/{wsId}/chats":                          editors,
 		"DELETE /api/workspaces/{wsId}/chats/{chatId}":               owners,
 		"PATCH /api/workspaces/{wsId}/chats/{chatId}":                editors,
+		"POST /api/workspaces/{wsId}/chats/{chatId}/takeover":        owners,
 		"POST /api/workspaces/{wsId}/chats/{chatId}/touch":           {reached, reached, reached, noop, missing},
 		"GET /api/workspaces/{wsId}/chats/{chatId}/activity":         followers,
 		"GET /api/workspaces/{wsId}/chats/{chatId}/history":          followers,

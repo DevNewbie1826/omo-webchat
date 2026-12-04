@@ -47,8 +47,8 @@ const (
 	NameSourceAuto = "auto"
 	NameSourceUser = "user"
 
-	// SessionProvenanceAdopted is persisted only after a session has been
-	// copied into the store's owned session directory and verified.
+	// SessionProvenanceAdopted is persisted only after a session is copied
+	// into a trusted owned sessions directory.
 	SessionProvenanceAdopted = "adopted-copy"
 	// SessionProvenanceInPlace marks an original session selected from the
 	// workspace-scoped disk catalog and validated before it was persisted.
@@ -129,21 +129,6 @@ func (s *Store) StateDir() string { return filepath.Dir(s.path) }
 // OwnedSessionDir is the only directory whose verified copies may carry owned
 // provenance. Files are direct children so path validation is unambiguous.
 func (s *Store) OwnedSessionDir() string { return filepath.Join(s.StateDir(), "adopted") }
-
-// IsOwnedSession reports whether chat carries adopted-copy provenance and its
-// session file is a direct child of ownedDir. The path check prevents a forged
-// or stale marker from granting ownership to an external file.
-func IsOwnedSession(chat Chat, ownedDir string) bool {
-	if chat.SessionProvenance != SessionProvenanceAdopted || chat.SessionFile == "" {
-		return false
-	}
-	ownedDir, err := filepath.Abs(filepath.Clean(ownedDir))
-	if err != nil {
-		return false
-	}
-	sessionFile, err := filepath.Abs(filepath.Clean(chat.SessionFile))
-	return err == nil && filepath.Dir(sessionFile) == ownedDir
-}
 
 // IsInPlaceSession reports whether chat carries the marker installed by the
 // workspace-scoped in-place-open endpoint. Absolute paths are required so a
@@ -464,20 +449,6 @@ func newerDurableClaim(candidate, current Chat) bool {
 		return candidate.CreatedAt > current.CreatedAt
 	}
 	return candidate.ID < current.ID
-}
-
-// GetChatForOpen returns only identities safe to pass to the provider. Empty
-// session files create a new provider session; non-empty legacy or
-// unknown-provenance paths require migration first.
-func (s *Store) GetChatForOpen(id string) (Chat, error) {
-	c, err := s.GetChat(id)
-	if err != nil {
-		return Chat{}, err
-	}
-	if c.SessionFile != "" && !IsOwnedSession(c, s.OwnedSessionDir()) && !IsInPlaceSession(c) && !IsNativeSession(c) {
-		return Chat{}, fmt.Errorf("%w: chat %q", ErrAdoptionRequired, id)
-	}
-	return c, nil
 }
 
 // ListChats returns launchable chats belonging to workspaceID in MRU order.
