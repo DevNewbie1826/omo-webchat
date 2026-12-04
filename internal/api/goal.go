@@ -24,7 +24,15 @@ func (s *Server) handleGetChatGoal(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, cursorstore.ErrNotFound)
 		return
 	}
-	goal, err := session.ReadGoalState(r.Context(), session.CodingAgentDir(), chat.CWD, chat.DurableSessionID)
+	agentDir, err := s.agentDirForChat(chat)
+	if err != nil {
+		s.logger.Error("resolving chat owner agent directory failed", "chat_id", chat.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	goal, err := session.ReadGoalState(r.Context(), session.AgentDirScope{
+		AgentDir: agentDir, CWD: chat.CWD, DurableSessionID: chat.DurableSessionID,
+	})
 	if err != nil {
 		if errors.Is(err, r.Context().Err()) {
 			return

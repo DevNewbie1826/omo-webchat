@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 )
@@ -37,10 +38,11 @@ type Accounts interface {
 }
 
 type Config struct {
-	Accounts   Accounts
-	Launcher   Launcher
-	MaxEngines int
-	OnChange   func(userID string, engine *Engine)
+	Accounts        Accounts
+	Launcher        Launcher
+	MaxEngines      int
+	OnChange        func(userID string, engine *Engine)
+	AgentDirForUser func(userID string) (string, error)
 	// IdleAfter is how long an engine may sit idle before SweepIdle stops it.
 	IdleAfter time.Duration
 	// Active reports server-side work on a user's engine: attached chats,
@@ -96,6 +98,12 @@ type Pool struct {
 
 	// onWait observes a caller joining another caller's operation (tests).
 	onWait func(userID string)
+}
+
+// AgentDirFor resolves chat's owner's engine state directory without starting
+// an engine; account metadata is supplied by the pool's configuration.
+func (p *Pool) AgentDirFor(chat cursorstore.Chat) (string, error) {
+	return (AgentDirResolver{MultiUser: true, UserAgentDir: p.cfg.AgentDirForUser}).AgentDirFor(chat)
 }
 
 func NewPool(cfg Config) *Pool {

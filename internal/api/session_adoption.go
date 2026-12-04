@@ -61,6 +61,13 @@ var (
 // the resulting owned path is the only path persisted as the chat identity.
 func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Request) {
 	ws := projectFrom(r.Context()).workspace
+	principal, _ := auth.PrincipalFrom(r.Context())
+	agentDir, err := s.agentDirForUser(principal.UserID)
+	if err != nil {
+		s.logger.Error("resolving session adoption agent directory failed", "user_id", principal.UserID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
 	var req adoptWorkspaceSessionRequest
 	if decodeJSON(r, &req) != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -70,7 +77,12 @@ func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Requ
 	s.adoptionMu.Lock()
 	defer s.adoptionMu.Unlock()
 
-	source, ok := findDiskSession(ws.Path, strings.TrimSpace(req.ID), strings.TrimSpace(req.ResumeIdentity))
+	source, ok, err := findDiskSession(agentDir, ws.Path, strings.TrimSpace(req.ID), strings.TrimSpace(req.ResumeIdentity))
+	if err != nil {
+		s.logger.Error("reading session adoption catalog failed", "workspace_id", ws.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
 	if !ok {
 		writeError(w, http.StatusBadRequest, "session does not belong to workspace catalog")
 		return
@@ -122,7 +134,6 @@ func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Requ
 		name = s.defaultChatName(ws)
 	}
 	placeholder := !established
-	principal, _ := auth.PrincipalFrom(r.Context())
 	id, err := newID("chat-")
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -202,6 +213,13 @@ func (s *Server) writeAdoptionTransitionError(w http.ResponseWriter, err error) 
 // the normal chat.create bridge flow.
 func (s *Server) handleOpenWorkspaceSession(w http.ResponseWriter, r *http.Request) {
 	ws := projectFrom(r.Context()).workspace
+	principal, _ := auth.PrincipalFrom(r.Context())
+	agentDir, err := s.agentDirForUser(principal.UserID)
+	if err != nil {
+		s.logger.Error("resolving session open agent directory failed", "user_id", principal.UserID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
 	var req openWorkspaceSessionRequest
 	if decodeJSON(r, &req) != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -216,7 +234,12 @@ func (s *Server) handleOpenWorkspaceSession(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	source, ok := findDiskSession(ws.Path, strings.TrimSpace(req.ID), strings.TrimSpace(req.ResumeIdentity))
+	source, ok, err := findDiskSession(agentDir, ws.Path, strings.TrimSpace(req.ID), strings.TrimSpace(req.ResumeIdentity))
+	if err != nil {
+		s.logger.Error("reading session open catalog failed", "workspace_id", ws.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
 	if !ok {
 		writeError(w, http.StatusBadRequest, "session does not belong to workspace catalog")
 		return
@@ -278,7 +301,6 @@ func (s *Server) handleOpenWorkspaceSession(w http.ResponseWriter, r *http.Reque
 		name = s.defaultChatName(ws)
 	}
 	placeholder := !established
-	principal, _ := auth.PrincipalFrom(r.Context())
 	id, err := newID("chat-")
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -346,11 +368,14 @@ func observeSessionActivity(ctx context.Context, path string, window time.Durati
 	return sessionActivity{SizeDelta: after.Size() - before.Size(), MtimeDeltaNano: after.ModTime().Sub(before.ModTime()).Nanoseconds(), Changed: !os.SameFile(before, after)}, nil
 }
 
-func findDiskSession(cwd, id, path string) (diskSession, bool) {
+func findDiskSession(agentDir, cwd, id, path string) (diskSession, bool, error) {
 	if id == "" && path == "" {
-		return diskSession{}, false
+		return diskSession{}, false, nil
 	}
-	sessions, _ := listDiskSessions(cwd)
+	sessions, err := listDiskSessions(agentDir, cwd)
+	if err != nil {
+		return diskSession{}, false, err
+	}
 	for _, session := range sessions {
 		if id != "" && id != session.ID {
 			continue
@@ -358,9 +383,9 @@ func findDiskSession(cwd, id, path string) (diskSession, bool) {
 		if path != "" && path != session.Path && path != session.ID {
 			continue
 		}
-		return session, true
+		return session, true, nil
 	}
-	return diskSession{}, false
+	return diskSession{}, false, nil
 }
 
 func (s *Server) writeAdoptionError(w http.ResponseWriter, err error) {

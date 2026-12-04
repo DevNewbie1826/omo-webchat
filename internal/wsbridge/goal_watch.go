@@ -60,10 +60,24 @@ func (s *goalWatchState) refresh(read func() (*session.GoalState, os.FileInfo, e
 // then reads again whenever the goal document's existence or identity changes,
 // until the socket unbinds or shuts down.
 func (c *connection) startGoalWatch(chat cursorstore.Chat) {
-	agentDir := session.CodingAgentDir()
+	if c.bridge == nil {
+		return
+	}
+	if c.bridge.cfg.AgentDirFor == nil {
+		if c.bridge.cfg.MultiUser {
+			c.logger().Error("resolving chat owner agent directory failed", "chat_id", chat.ID, "err", errors.New("agent directory resolver is unavailable"))
+		}
+		return
+	}
+	agentDir, err := c.bridge.cfg.AgentDirFor(chat)
+	if err != nil {
+		c.logger().Error("resolving chat owner agent directory failed", "chat_id", chat.ID, "err", err)
+		return
+	}
 	if _, ok := session.GoalStatePath(agentDir, chat.CWD, chat.DurableSessionID); !ok {
 		return
 	}
+	scope := session.AgentDirScope{AgentDir: agentDir, CWD: chat.CWD, DurableSessionID: chat.DurableSessionID}
 	ctx, cancel := context.WithCancel(c.ctx)
 	c.stateMu.Lock()
 	if c.closed.Load() || c.chatID != chat.ID || c.goalCancel != nil {
@@ -73,7 +87,7 @@ func (c *connection) startGoalWatch(chat cursorstore.Chat) {
 	}
 	c.goalCancel = cancel
 	c.stateMu.Unlock()
-	go c.runGoalWatch(ctx, chat.ID, agentDir, chat.CWD, chat.DurableSessionID)
+	go c.runGoalWatch(ctx, chat.ID, scope)
 }
 
 func (c *connection) stopGoalWatch() {
@@ -86,13 +100,13 @@ func (c *connection) stopGoalWatch() {
 	}
 }
 
-func (c *connection) runGoalWatch(ctx context.Context, chatID, agentDir, cwd, durableSessionID string) {
+func (c *connection) runGoalWatch(ctx context.Context, chatID string, scope session.AgentDirScope) {
 	ticker := time.NewTicker(goalWatchInterval)
 	defer ticker.Stop()
 	var state goalWatchState
 	readAndPush := func() {
 		goal, push := state.refresh(func() (*session.GoalState, os.FileInfo, error) {
-			return session.ReadGoalStateSnapshot(ctx, agentDir, cwd, durableSessionID)
+			return session.ReadGoalStateSnapshot(ctx, scope)
 		})
 		if !push {
 			return // transient reads are retried without clearing or acknowledging
@@ -112,7 +126,7 @@ func (c *connection) runGoalWatch(ctx context.Context, chatID, agentDir, cwd, du
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			stamp, present, err := goalStamp(ctx, agentDir, cwd, durableSessionID)
+			stamp, present, err := goalStamp(ctx, scope)
 			if err == nil && state.needsRead(stamp, present) {
 				readAndPush()
 			}
@@ -122,11 +136,11 @@ func (c *connection) runGoalWatch(ctx context.Context, chatID, agentDir, cwd, du
 
 // goalStamp reports the goal document's current identity/size/mtime signature.
 // Absence is distinct from a transient stat or file-type error.
-func goalStamp(ctx context.Context, agentDir, cwd, durableSessionID string) (goalFileStamp, bool, error) {
+func goalStamp(ctx context.Context, scope session.AgentDirScope) (goalFileStamp, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return goalFileStamp{}, false, err
 	}
-	path, ok := session.GoalStatePath(agentDir, cwd, durableSessionID)
+	path, ok := session.GoalStatePath(scope.AgentDir, scope.CWD, scope.DurableSessionID)
 	if !ok {
 		return goalFileStamp{}, false, nil
 	}

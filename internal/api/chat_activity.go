@@ -96,12 +96,21 @@ func (s *Server) handleGetChatActivity(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, cursorstore.ErrNotFound)
 		return
 	}
-	activity, err := session.ReadHistoricalActivity(r.Context(), cwd, chat.DurableSessionID)
+	agentDir, err := s.agentDirForChat(chat)
+	if err != nil {
+		s.logger.Error("resolving chat owner agent directory failed", "chat_id", chat.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	activity, err := session.ReadHistoricalActivity(r.Context(), session.AgentDirScope{
+		AgentDir: agentDir, CWD: cwd, DurableSessionID: chat.DurableSessionID,
+	})
 	if err != nil {
 		if errors.Is(err, r.Context().Err()) {
 			return
 		}
 		if errors.Is(err, session.ErrActivityStoreInaccessible) {
+			s.logger.Error("reading chat activity history failed", "chat_id", chat.ID, "err", err)
 			s.writeStoreError(w, cursorstore.ErrNotFound)
 			return
 		}

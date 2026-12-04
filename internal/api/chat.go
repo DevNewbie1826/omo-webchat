@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -235,6 +236,26 @@ type providerStatus struct {
 	Available bool   `json:"available"`
 }
 
-func (s *Server) handleListProviders(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, []providerStatus{{ID: "omo", Label: "Omo", Binary: "omo", Available: true}})
+func (s *Server) handleListProviders(w http.ResponseWriter, r *http.Request) {
+	available := true
+	if s.cfg.MultiUser {
+		principal, ok := auth.PrincipalFrom(r.Context())
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		agentDir, err := s.agentDirForUser(principal.UserID)
+		if err == nil {
+			var info os.FileInfo
+			info, err = os.Stat(agentDir)
+			if err == nil && !info.IsDir() {
+				err = errors.New("engine agent path is not a directory")
+			}
+		}
+		if err != nil {
+			s.logger.Error("reading caller engine provider state failed", "user_id", principal.UserID, "err", err)
+			available = false
+		}
+	}
+	writeJSON(w, http.StatusOK, []providerStatus{{ID: "omo", Label: "Omo", Binary: "omo", Available: available}})
 }

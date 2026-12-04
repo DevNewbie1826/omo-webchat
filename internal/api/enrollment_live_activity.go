@@ -38,7 +38,15 @@ func (s *Server) applyEnrollmentLiveOwned(ctx context.Context, snapshot []rpcwat
 		next := session.DaemonSession{DurableSessionID: live.DurableSessionID, Status: live.Status}
 		if !bound[chat.ID] && !bound[live.DurableSessionID] {
 			readCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			activity, err := session.ReadHistoricalActivity(readCtx, chat.CWD, live.DurableSessionID)
+			agentDir, err := s.agentDirForChat(chat)
+			if err != nil {
+				s.logger.Debug("resolving daemon activity owner directory", "chat_id", chat.ID, "err", err)
+				cancel()
+				continue
+			}
+			activity, err := session.ReadHistoricalActivity(readCtx, session.AgentDirScope{
+				AgentDir: agentDir, CWD: chat.CWD, DurableSessionID: live.DurableSessionID,
+			})
 			cancel()
 			if err == nil {
 				next.Activity = &activity

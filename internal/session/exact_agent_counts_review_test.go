@@ -139,7 +139,7 @@ func TestHistoricalExactCountsBeforeScanLimits(t *testing.T) {
 			map[string]any{"id": "dag-only", "state": "running"},
 		},
 	})
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestHistoricalExactCountsBeforeScanLimits(t *testing.T) {
 			"created_at": fmt.Sprintf("2026-09-03T12:00:%02dZ", i), "task_summary": strings.Repeat("x", 7<<19),
 		})
 	}
-	byteActivity, err := ReadHistoricalActivity(t.Context(), byteCWD, "parent")
+	byteActivity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", byteCWD, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}

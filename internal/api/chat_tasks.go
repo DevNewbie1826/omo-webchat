@@ -51,27 +51,34 @@ func (r ctxReader) Read(p []byte) (int, error) {
 	return r.r.Read(p)
 }
 
-func (s *Server) taskChatScope(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+func (s *Server) taskChatScope(w http.ResponseWriter, r *http.Request) (session.AgentDirScope, bool) {
 	workspace, chat := projectFrom(r.Context()).workspace, chatFrom(r.Context())
 	cwd, err := validatedChatCWD(workspace.Path, chat.CWD)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not found")
-		return "", "", false
+		return session.AgentDirScope{}, false
 	}
-	return cwd, chat.DurableSessionID, true
+	agentDir, err := s.agentDirForChat(chat)
+	if err != nil {
+		s.logger.Error("resolving chat owner agent directory failed", "chat_id", chat.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return session.AgentDirScope{}, false
+	}
+	return session.AgentDirScope{AgentDir: agentDir, CWD: cwd, DurableSessionID: chat.DurableSessionID}, true
 }
 
 func (s *Server) handleGetChatTasks(w http.ResponseWriter, r *http.Request) {
-	cwd, parent, ok := s.taskChatScope(w, r)
+	scope, ok := s.taskChatScope(w, r)
 	if !ok {
 		return
 	}
-	rows, err := readChatTaskRows(r.Context(), cwd, parent)
+	rows, err := readChatTaskRows(r.Context(), scope)
 	if err != nil {
 		if errors.Is(err, r.Context().Err()) {
 			return
 		}
 		if errors.Is(err, errTaskStoreInaccessible) {
+			s.logger.Error("reading chat tasks failed", "chat_id", r.PathValue("chatId"), "err", err)
 			writeError(w, http.StatusNotFound, "not found")
 			return
 		}
@@ -80,11 +87,11 @@ func (s *Server) handleGetChatTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, chatTasksResponse{ParentSessionID: parent, Tasks: rows})
+	writeJSON(w, http.StatusOK, chatTasksResponse{ParentSessionID: scope.DurableSessionID, Tasks: rows})
 }
 
-func openTaskStore(cwd string) (*os.Root, error) {
-	root, err := session.OpenActivityDirectory(cwd, "tasks")
+func openTaskStore(scope session.AgentDirScope) (*os.Root, error) {
+	root, err := session.OpenActivityDirectory(scope, "tasks")
 	if errors.Is(err, session.ErrActivityStoreAbsent) {
 		return nil, errTaskStoreAbsent
 	}
@@ -122,12 +129,12 @@ func readTaskFile(ctx context.Context, root *os.Root, name string) ([]byte, erro
 	return data, nil
 }
 
-func readChatTaskRows(ctx context.Context, cwd, parent string) ([]chatTaskRow, error) {
+func readChatTaskRows(ctx context.Context, scope session.AgentDirScope) ([]chatTaskRow, error) {
 	rows := make([]chatTaskRow, 0)
-	if parent == "" {
+	if scope.DurableSessionID == "" {
 		return rows, nil
 	}
-	root, err := openTaskStore(cwd)
+	root, err := openTaskStore(scope)
 	if errors.Is(err, errTaskStoreAbsent) {
 		return rows, nil
 	}
@@ -154,7 +161,7 @@ func readChatTaskRows(ctx context.Context, cwd, parent string) ([]chatTaskRow, e
 				return nil, err
 			}
 			row, owner, ok := projectLiveTaskRow(data)
-			if !ok || owner != parent {
+			if !ok || owner != scope.DurableSessionID {
 				continue
 			}
 			rows = append(rows, row)

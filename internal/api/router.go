@@ -20,6 +20,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/engines"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 	"github.com/DevNewbie1826/omo-webchat/internal/rpcwatch"
@@ -47,6 +48,7 @@ type Server struct {
 	resourceRestarter  ResourceRestarter
 	projectLifecycle   projectLifecycle
 	manager            *session.Manager
+	enginePool         *engines.Pool
 	rpcWatcher         *rpcwatch.Watcher
 	engineWatchMu      sync.Mutex
 	engineWatchers     map[string]*engineWatcher
@@ -106,6 +108,12 @@ func WithUserAccounts(accounts UserAccounts) Option {
 		if accounts != nil {
 			server.userAccounts = accounts
 		}
+	}
+}
+
+func WithEnginePool(pool *engines.Pool) Option {
+	return func(server *Server) {
+		server.enginePool = pool
 	}
 }
 

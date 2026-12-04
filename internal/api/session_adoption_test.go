@@ -984,7 +984,10 @@ func TestAdoptExistingChatReturnsProvenanceDestinationAfterTurnAppend(t *testing
 	agentDir := t.TempDir()
 	t.Setenv("OMO_CODING_AGENT_DIR", agentDir)
 	sourcePath := writeAdoptableDiskSession(t, agentDir, ws.Path, "durable-existing-drift", "")
-	source, ok := findDiskSession(ws.Path, "durable-existing-drift", sourcePath)
+	source, ok, err := findDiskSession(agentDir, ws.Path, "durable-existing-drift", sourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok {
 		t.Fatal("source missing from disk catalog")
 	}

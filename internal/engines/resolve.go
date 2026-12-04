@@ -4,12 +4,38 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/accounts"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 )
+
+var ErrAgentDirectoryUnavailable = errors.New("engines: chat owner's agent directory is unavailable")
+
+type AgentDirResolver struct {
+	MultiUser    bool
+	Fallback     string
+	UserAgentDir func(string) (string, error)
+}
+
+func (r AgentDirResolver) AgentDirFor(chat cursorstore.Chat) (string, error) {
+	if !r.MultiUser {
+		return r.Fallback, nil
+	}
+	if r.UserAgentDir == nil {
+		return "", ErrAgentDirectoryUnavailable
+	}
+	agentDir, err := r.UserAgentDir(ChatOwner(chat))
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrAgentDirectoryUnavailable, err)
+	}
+	if agentDir == "" {
+		return "", ErrAgentDirectoryUnavailable
+	}
+	return filepath.Clean(agentDir), nil
+}
 
 // ChatOwner names the user whose engine runs chat: the takeover owner, else
 // the creator. Rows that predate attribution belong to the local admin.

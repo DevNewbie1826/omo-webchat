@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/accounts"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
@@ -48,6 +49,13 @@ func startUserEngines(ctx context.Context, cfg *config.Config, deps userEngineDe
 func (deps userEngineDeps) startPool(ctx context.Context, cfg *config.Config, launcher engines.Launcher) (*engines.Pool, func()) {
 	pool := engines.NewPool(engines.Config{
 		Accounts: deps.accounts, Launcher: launcher, MaxEngines: cfg.MaxEngines, IdleAfter: cfg.EngineIdle, Logger: deps.logger,
+		AgentDirForUser: func(userID string) (string, error) {
+			account, ok := deps.identities.Account(userID)
+			if !ok || !account.Provisioned || account.Locked {
+				return "", engines.ErrAgentDirectoryUnavailable
+			}
+			return filepath.Join(account.Home, ".omo", "agent"), nil
+		},
 		OnChange:        deps.engineChanged,
 		Active:          func(_ string, client *omorpc.Client) bool { return deps.active(client) },
 		SchedulesActive: engines.SupervisorSchedules(deps.supervisor),

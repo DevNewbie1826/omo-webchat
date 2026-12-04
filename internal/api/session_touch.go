@@ -9,7 +9,7 @@ import (
 // handleTouchChat records explicit UI activation only. Binding, recovery and
 // reconnect do not imply user intent, and this route never opens an engine.
 func (s *Server) handleTouchChat(w http.ResponseWriter, r *http.Request) {
-	ws, chat := projectFrom(r.Context()).workspace, chatFrom(r.Context())
+	chat := chatFrom(r.Context())
 	if !cursorstore.IsLaunchableProvider(chat.Provider) {
 		s.writeStoreError(w, cursorstore.ErrNotFound)
 		return
@@ -29,7 +29,18 @@ func (s *Server) handleTouchChat(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	disk, _ := listDiskSessions(ws.Path)
+	agentDir, err := s.agentDirForChat(chat)
+	if err != nil {
+		s.logger.Error("resolving chat owner agent directory failed", "chat_id", chat.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	disk, err := listDiskSessions(agentDir, chat.CWD)
+	if err != nil {
+		s.logger.Error("reading chat session history failed", "chat_id", chat.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
 	recency := chatRecencyMs(chat, disk)
 	writeJSON(w, http.StatusOK, struct {
 		RecencyMs int64 `json:"recencyMs"`

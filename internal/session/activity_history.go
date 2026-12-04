@@ -742,11 +742,11 @@ func boundDagDigest(digest *DagDigest) {
 // a validated chat cwd and returns only records linked to durableSessionID.
 // Malformed or concurrently replaced records are skipped, while cancellation
 // and aggregate scan budgets bound work over hostile or damaged stores.
-func ReadHistoricalActivity(ctx context.Context, cwd, durableSessionID string) (HistoricalActivity, error) {
+func ReadHistoricalActivity(ctx context.Context, scope AgentDirScope) (HistoricalActivity, error) {
 	if err := ctx.Err(); err != nil {
 		return HistoricalActivity{}, err
 	}
-	location, err := resolveActivityStore(cwd)
+	location, err := resolveActivityStore(scope)
 	if err != nil {
 		return HistoricalActivity{}, err
 	}
@@ -764,6 +764,7 @@ func ReadHistoricalActivity(ctx context.Context, cwd, durableSessionID string) (
 		}
 		base = "."
 	}
+	durableSessionID := scope.DurableSessionID
 	_, parentFieldTruncated := truncateActivityField(durableSessionID)
 	countOwnedRuns := make(map[string]bool)
 	var countTasks taskSnapshotCache

@@ -21,9 +21,17 @@ type activityStoreLocation struct {
 	legacy     bool
 }
 
+// AgentDirScope binds engine-file reads to one chat's owner and durable state.
+type AgentDirScope struct {
+	AgentDir         string
+	CWD              string
+	DurableSessionID string
+}
+
 // resolveActivityStore mirrors OmO's legacy-first project-state naming. The
-// external anchor comes only from server environment, never from client input.
-func resolveActivityStore(cwd string) (activityStoreLocation, error) {
+// external anchor is resolved from the chat owner, never from client input.
+func resolveActivityStore(scope AgentDirScope) (activityStoreLocation, error) {
+	agentDir, cwd := scope.AgentDir, scope.CWD
 	absolute, err := filepath.Abs(cwd)
 	if err != nil {
 		return activityStoreLocation{}, ErrActivityStoreInaccessible
@@ -55,7 +63,6 @@ func resolveActivityStore(cwd string) (activityStoreLocation, error) {
 	}
 	sum := sha256.Sum256([]byte(canonical))
 	project := name + "-" + hex.EncodeToString(sum[:])[:12]
-	agentDir := CodingAgentDir()
 	if agentDir == "" {
 		return activityStoreLocation{}, ErrActivityStoreInaccessible
 	}
@@ -66,8 +73,8 @@ func resolveActivityStore(cwd string) (activityStoreLocation, error) {
 // children. No descendant may be a symlink; os.Root confines the lstat/open
 // race, and identity checks reject replacement. The configured agent directory
 // itself is the trusted anchor, just as cwd is for the legacy store.
-func OpenActivityDirectory(cwd string, children ...string) (*os.Root, error) {
-	location, err := resolveActivityStore(cwd)
+func OpenActivityDirectory(scope AgentDirScope, children ...string) (*os.Root, error) {
+	location, err := resolveActivityStore(scope)
 	if err != nil {
 		return nil, err
 	}

@@ -383,7 +383,7 @@ func TestTaskStateOrdering(t *testing.T) {
 			row["raw_status"] = "running"
 			writeActivityStoreJSON(t, filepath.Join(cwd, ".omo", "senpi-task", "tasks", fmt.Sprintf("%03d.json", i)), row)
 		}
-		result, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+		result, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -453,7 +453,7 @@ func TestTaskStateOrderingEvidence(t *testing.T) {
 		row := taskOrderingRow(id, "running", clock)
 		row["parent_session_id"] = "parent"
 		writeActivityStoreJSON(t, filepath.Join(cwd, ".omo", "senpi-task", "tasks", "t.json"), row)
-		result, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+		result, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -522,7 +522,7 @@ func TestTaskStateOrderingBoundary(t *testing.T) {
 	t.Run("history_malformed_record_discloses_partial", func(t *testing.T) {
 		cwd := t.TempDir()
 		writeActivityStoreJSON(t, filepath.Join(cwd, ".omo", "senpi-task", "tasks", "bad.json"), map[string]any{"parent_session_id": "parent", "task_id": "t"})
-		result, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+		result, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -540,7 +540,7 @@ func TestTaskStateOrderingBoundary(t *testing.T) {
 		row := taskOrderingRow("t-512", "completed", dagCurrent)
 		row["created_at"], row["parent_session_id"] = "2026-09-06T10:00:00Z", "parent"
 		writeActivityStoreJSON(t, filepath.Join(cwd, ".omo", "senpi-task", "tasks", "new-revision.json"), row)
-		result, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+		result, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 		if err != nil {
 			t.Fatal(err)
 		}

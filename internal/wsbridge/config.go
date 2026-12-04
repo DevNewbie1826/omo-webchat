@@ -19,6 +19,8 @@ type Config struct {
 	Manager       *session.Manager
 	Store         *cursorstore.Store
 	SendQueue     *sendqueue.Store
+	MultiUser     bool
+	AgentDirFor   func(cursorstore.Chat) (string, error)
 	ServerVersion string
 	// ServerVersionFunc supplies the live engine version for each hello frame.
 	// When nil, ServerVersion is sent as a constant.

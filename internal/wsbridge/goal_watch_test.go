@@ -63,7 +63,7 @@ func TestGoalWatchPushesOnChange(t *testing.T) {
 	}
 	handler := sessions.Middleware(func(userID string) (auth.Principal, bool) {
 		return auth.Principal{UserID: userID, Admin: userID == "local"}, userID == "local"
-	}, New(Config{Manager: mgr, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, Principal: LocalAdminForTests, Authorize: AllowAllForTests}))
+	}, New(Config{Manager: mgr, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, AgentDirFor: func(cursorstore.Chat) (string, error) { return agentDir, nil }, Principal: LocalAdminForTests, Authorize: AllowAllForTests}))
 	ts := httptest.NewServer(handler)
 	t.Cleanup(ts.Close)
 

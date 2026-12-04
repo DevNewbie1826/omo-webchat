@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -73,27 +74,32 @@ type sessionHistoryCursor struct {
 // disk-session lister and the goal-state reader agree on one layout.
 func sessionDirNameForCwd(cwd string) string { return session.SessionDirNameForCwd(cwd) }
 
-func listDiskSessions(cwd string) ([]diskSession, bool) {
-	agentDir := session.CodingAgentDir()
+func listDiskSessions(agentDir, cwd string) ([]diskSession, error) {
 	canonicalCWD, ok := canonicalSessionCWD(cwd)
 	if agentDir == "" || !ok {
-		return nil, false
+		return nil, errors.New("invalid agent directory or workspace path")
 	}
 	dir := filepath.Join(agentDir, "sessions", sessionDirNameForCwd(cwd))
 	// Windows ReadDir can report ErrNotExist for an existing regular file.
 	// Only an absent directory is a successful empty scan.
 	f, err := os.Open(dir)
 	if err != nil {
-		return nil, errors.Is(err, os.ErrNotExist)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("open session directory %s: %w", dir, err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil || !info.IsDir() {
-		return nil, false
+	if err != nil {
+		return nil, fmt.Errorf("stat session directory %s: %w", dir, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("session path %s is not a directory", dir)
 	}
 	entries, err := f.ReadDir(-1)
 	if err != nil {
-		return nil, false
+		return nil, fmt.Errorf("read session directory %s: %w", dir, err)
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	out := make([]diskSession, 0, len(entries))
@@ -111,7 +117,7 @@ func listDiskSessions(cwd string) ([]diskSession, bool) {
 		}
 		out = append(out, sess)
 	}
-	return out, true
+	return out, nil
 }
 
 func canonicalSessionCWD(path string) (string, bool) {
@@ -406,8 +412,24 @@ func (s *Server) handleListWorkspaceSessions(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	chats := s.cursors.ListChats(ws.ID)
-	// Disk metadata only contributes recency to stored chats; it never adds rows.
-	disk, _ := listDiskSessions(ws.Path)
+	// Disk metadata only contributes recency to stored chats; only editors'
+	// engine directories are inspected in multi-user mode.
+	agentDirs, err := s.workspaceHistoryAgentDirs(ws.ID)
+	if err != nil {
+		s.logger.Error("resolving workspace history agent directories failed", "workspace_id", ws.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	disk := make([]diskSession, 0)
+	for _, agentDir := range agentDirs {
+		rows, err := listDiskSessions(agentDir, ws.Path)
+		if err != nil {
+			s.logger.Error("reading workspace session history failed", "workspace_id", ws.ID, "err", err)
+			writeError(w, http.StatusInternalServerError, "internal server error")
+			return
+		}
+		disk = append(disk, rows...)
+	}
 	var live map[string]struct{}
 	if s.manager != nil {
 		summaries := s.manager.LiveSummaries()

@@ -22,7 +22,7 @@ func openDagDirectory(store *os.Root, components ...string) (*os.Root, error) {
 		return nil, errDagStoreAbsent
 	}
 	if err != nil {
-		return nil, ErrDagNotFound
+		return nil, err
 	}
 	return root, nil
 }
@@ -103,19 +103,18 @@ type dagSourceOwner struct {
 }
 
 type dagOwnership struct {
-	cwd    string
+	scope  AgentDirScope
 	store  *os.Root
-	parent string
 	tasks  []storedTask
 	loaded bool
 }
 
 func (o *dagOwnership) owns(ctx context.Context, header dagSourceOwner, data []byte) (bool, error) {
-	if o.parent == "" {
+	if o.scope.DurableSessionID == "" {
 		return false, nil
 	}
 	if header.ParentSessionID != "" {
-		return header.ParentSessionID == o.parent, nil
+		return header.ParentSessionID == o.scope.DurableSessionID, nil
 	}
 	if !o.loaded {
 		root, err := openDagDirectory(o.store, "tasks")
@@ -132,7 +131,7 @@ func (o *dagOwnership) owns(ctx context.Context, header dagSourceOwner, data []b
 			if json.Unmarshal(data, &task) != nil {
 				return ErrDagInvalidSource
 			}
-			if task.ParentSessionID == o.parent && task.TaskID != "" && task.Owner.Kind == "dag" && task.Owner.RunID != "" {
+			if task.ParentSessionID == o.scope.DurableSessionID && task.TaskID != "" && task.Owner.Kind == "dag" && task.Owner.RunID != "" {
 				o.tasks = append(o.tasks, task)
 			}
 			return nil
@@ -167,12 +166,12 @@ func (o *dagOwnership) owns(ctx context.Context, header dagSourceOwner, data []b
 // scanCompleteDags discovers embedded identities without treating a filename,
 // replay-cache membership, or a bounded overview as an ownership index.
 func scanCompleteDags(ctx context.Context, owner dagOwnership, selected string, visit func(CompleteDagDocument) error) error {
-	store, err := OpenActivityDirectory(owner.cwd)
+	store, err := OpenActivityDirectory(owner.scope)
 	if errors.Is(err, ErrActivityStoreAbsent) {
 		return errDagStoreAbsent
 	}
 	if err != nil {
-		return ErrDagNotFound
+		return err
 	}
 	defer store.Close()
 	owner.store = store
@@ -209,9 +208,9 @@ func scanCompleteDags(ctx context.Context, owner dagOwnership, selected string, 
 	})
 }
 
-func ReadCompleteDag(ctx context.Context, cwd, parent, runID string) (CompleteDagDocument, error) {
+func ReadCompleteDag(ctx context.Context, scope AgentDirScope, runID string) (CompleteDagDocument, error) {
 	var result CompleteDagDocument
-	err := scanCompleteDags(ctx, dagOwnership{cwd: cwd, parent: parent}, runID, func(doc CompleteDagDocument) error { result = doc; return nil })
+	err := scanCompleteDags(ctx, dagOwnership{scope: scope}, runID, func(doc CompleteDagDocument) error { result = doc; return nil })
 	if errors.Is(err, errDagStoreAbsent) {
 		return CompleteDagDocument{}, ErrDagNotFound
 	}
@@ -277,9 +276,9 @@ func DagCatalogCursorClock(updatedAt string) string {
 // ReadDagCatalog retains only metadata, but validates each full owned graph so
 // invalid checkpoints cannot masquerade as authoritative exact catalog counts.
 // There is no arbitrary candidate, byte, or selected-run scan cap.
-func ReadDagCatalog(ctx context.Context, cwd, parent string) ([]DagCatalogEntry, error) {
+func ReadDagCatalog(ctx context.Context, scope AgentDirScope) ([]DagCatalogEntry, error) {
 	entries := make([]DagCatalogEntry, 0)
-	err := scanCompleteDags(ctx, dagOwnership{cwd: cwd, parent: parent}, "", func(doc CompleteDagDocument) error {
+	err := scanCompleteDags(ctx, dagOwnership{scope: scope}, "", func(doc CompleteDagDocument) error {
 		run := doc.Run
 		entries = append(entries, DagCatalogEntry{RunID: run.RunID, RunKey: run.RunKey, Name: run.Name, Status: run.Status, CreatedAt: run.CreatedAt, UpdatedAt: run.UpdatedAt, Total: run.Counts.Total, ContentToken: doc.ContentToken})
 		return nil

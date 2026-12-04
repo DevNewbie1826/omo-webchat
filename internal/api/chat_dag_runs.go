@@ -41,18 +41,27 @@ type dagCatalogResponse struct {
 	NextCursor *string                   `json:"next_cursor"`
 }
 
-func (s *Server) dagChatScope(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+func (s *Server) dagChatScope(w http.ResponseWriter, r *http.Request) (session.AgentDirScope, bool) {
 	workspace, chat := projectFrom(r.Context()).workspace, chatFrom(r.Context())
 	cwd, err := validatedChatCWD(workspace.Path, chat.CWD)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "DAG run not found")
-		return "", "", false
+		return session.AgentDirScope{}, false
 	}
-	return cwd, chat.DurableSessionID, true
+	agentDir, err := s.agentDirForChat(chat)
+	if err != nil {
+		s.logger.Error("resolving chat owner agent directory failed", "chat_id", chat.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return session.AgentDirScope{}, false
+	}
+	return session.AgentDirScope{AgentDir: agentDir, CWD: cwd, DurableSessionID: chat.DurableSessionID}, true
 }
 
 func (s *Server) writeDagError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, session.ErrActivityStoreInaccessible):
+		s.logger.Error("reading complete DAG failed", "chat_id", r.PathValue("chatId"), "err", err)
+		writeError(w, http.StatusNotFound, "DAG run not found")
 	case errors.Is(err, session.ErrDagNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, session.ErrDagSourceChanged):
@@ -80,7 +89,7 @@ func validDagCursorTimestamp(updatedAt string) bool {
 }
 
 func (s *Server) handleGetChatDagRun(w http.ResponseWriter, r *http.Request) {
-	cwd, parent, ok := s.dagChatScope(w, r)
+	scope, ok := s.dagChatScope(w, r)
 	if !ok {
 		return
 	}
@@ -89,7 +98,7 @@ func (s *Server) handleGetChatDagRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "DAG run not found")
 		return
 	}
-	document, err := session.ReadCompleteDag(r.Context(), cwd, parent, runID)
+	document, err := session.ReadCompleteDag(r.Context(), scope, runID)
 	if err != nil {
 		s.writeDagError(w, r, err)
 		return
@@ -99,7 +108,7 @@ func (s *Server) handleGetChatDagRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListChatDagRuns(w http.ResponseWriter, r *http.Request) {
-	cwd, parent, ok := s.dagChatScope(w, r)
+	scope, ok := s.dagChatScope(w, r)
 	if !ok {
 		return
 	}
@@ -134,7 +143,7 @@ func (s *Server) handleListChatDagRuns(w http.ResponseWriter, r *http.Request) {
 		}
 		afterUpdatedAt, afterRunID = cursor.AfterUpdatedAt, cursor.AfterRunID
 	}
-	entries, err := session.ReadDagCatalog(r.Context(), cwd, parent)
+	entries, err := session.ReadDagCatalog(r.Context(), scope)
 	if err != nil {
 		s.writeDagError(w, r, err)
 		return

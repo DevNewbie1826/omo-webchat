@@ -388,7 +388,13 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 			return omorpc.DialWithConfig(ctx, ensured.Client.SocketPath(), omorpc.Config{NoReconnect: true, EventBuffer: 1024})
 		},
 	})
-	bridge := newRunWebSocketBridge(func() *Server { return apiServer }, identities, wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
+	bridge := newRunWebSocketBridge(func() *Server { return apiServer }, identities, wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, MultiUser: cfg.MultiUser, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
+		AgentDirFor: func(chat cursorstore.Chat) (string, error) {
+			if apiServer == nil {
+				return "", errors.New("API server is not initialized")
+			}
+			return apiServer.agentDirForChat(chat)
+		},
 		PrepareChatVersion: func(c context.Context, wsID, chatID string) (uint64, error) {
 			return apiServer.prepareChatVersion(c, wsID, chatID)
 		},
@@ -409,7 +415,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		return err == nil
 	})
 	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger,
-		WithIdentity(identities, authorizer), WithUserAccounts(userAccounts),
+		WithIdentity(identities, authorizer), WithUserAccounts(userAccounts), WithEnginePool(enginePool),
 		WithResourceController(resourceController, resourceRestarter), WithProjectLifecycle(projectLifecycleHook))
 	stopWatcher := apiServer.configureEngineRuntime(cfg, enginePool, engineRestartRuntime{
 		budget: restartBudget, restart: engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget), watcher: ensured.Client,
