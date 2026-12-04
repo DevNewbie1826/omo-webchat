@@ -18,6 +18,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/engines"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/oidc"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
@@ -329,10 +330,12 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		return fmt.Errorf("opening identity store: %w", err)
 	}
 	var (
-		manager   *session.Manager
-		queue     *sendqueue.Store
-		engineFor func(context.Context, string) (session.Engine, error)
+		manager    *session.Manager
+		queue      *sendqueue.Store
+		engineFor  func(context.Context, string) (session.Engine, error)
+		enginePool *engines.Pool
 	)
+	var apiServer *Server
 	var userAccounts UserAccounts
 	if cfg.MultiUser {
 		supervisor := privhelper.NewClient(cfg.SupervisorSocket)
@@ -352,9 +355,14 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		}
 		userAccounts = accountManagerHook{manager: accountManager, identities: identities}
 		var stopEngines func()
-		engineFor, stopEngines = startUserEngines(ctx, cfg, userEngineDeps{
+		engineFor, enginePool, stopEngines = startUserEngines(ctx, cfg, userEngineDeps{
 			accounts: accountManager, supervisor: supervisor, identities: identities, cursors: cursors, logger: logger,
 			active: func(client *omorpc.Client) bool { return manager.EngineActive(client, queue.HasBacklog) },
+			engineChanged: func(userID string, engine *engines.Engine) {
+				if apiServer != nil {
+					apiServer.engineChanged(userID, engine)
+				}
+			},
 		})
 		defer stopEngines()
 	}
@@ -368,7 +376,6 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 			return omorpc.DialWithConfig(ctx, ensured.Client.SocketPath(), omorpc.Config{NoReconnect: true, EventBuffer: 1024})
 		},
 	})
-	var apiServer *Server
 	bridge := newRunWebSocketBridge(func() *Server { return apiServer }, identities, wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
 		PrepareChatVersion: func(c context.Context, wsID, chatID string) (uint64, error) {
 			return apiServer.prepareChatVersion(c, wsID, chatID)
@@ -387,7 +394,9 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		return err == nil
 	})
 	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger, WithIdentity(identities, authorizer), WithUserAccounts(userAccounts))
-	stopWatcher := apiServer.startRPCWatcher(ensured.Client)
+	stopWatcher := apiServer.configureEngineRuntime(cfg, enginePool, engineRestartRuntime{
+		budget: restartBudget, restart: engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget), watcher: ensured.Client,
+	})
 	defer stopWatcher()
 	apiServer.queue = queue
 	if cfg.OIDCIssuer != "" {
@@ -403,8 +412,6 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	// confirms the retiring group is gone before a successor may spawn on the
 	// same client. Restart refuses with ErrDaemonNotOwned if the successor is
 	// not owned by this server.
-	apiServer.restartEngine = engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget)
-
 	var cleanup sync.Once
 	cleanupAll := func() {
 		cleanup.Do(func() {

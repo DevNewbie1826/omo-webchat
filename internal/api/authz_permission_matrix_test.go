@@ -93,6 +93,7 @@ func TestPermissionMatrix(t *testing.T) {
 		"GET /api/system/stats":                                      admins,
 		"POST /api/system/update":                                    admins,
 		"POST /api/system/engine/restart":                            admins,
+		"GET /api/system/engine/restart/{jobId}":                     admins,
 	}
 
 	f := newAuthzFixture(t)

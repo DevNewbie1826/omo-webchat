@@ -11,6 +11,39 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/privproto"
 )
 
+func TestUserEnginePoolPublishesEngineStartAndStop(t *testing.T) {
+	f := newUserEngineFixture(t, 1)
+	f.addUserChat(t, "alice")
+	launcher := newFakeEngineLauncher(t)
+	type change struct {
+		userID string
+		engine *engines.Engine
+	}
+	changes := make(chan change, 2)
+	deps := f.deps
+	deps.engineChanged = func(userID string, engine *engines.Engine) {
+		changes <- change{userID: userID, engine: engine}
+	}
+	pool, stop := deps.startPool(t.Context(), f.cfg, launcher)
+	t.Cleanup(stop)
+	launcher.openGate()
+
+	if _, err := pool.Get(t.Context(), "alice"); err != nil {
+		t.Fatal(err)
+	}
+	started := receiveWithin(t, changes, "engine start notification")
+	if started.userID != "alice" || started.engine == nil {
+		t.Fatalf("engine start notification = %+v", started)
+	}
+	if err := pool.Stop(t.Context(), "alice"); err != nil {
+		t.Fatal(err)
+	}
+	stopped := receiveWithin(t, changes, "engine stop notification")
+	if stopped.userID != "alice" || stopped.engine != nil {
+		t.Fatalf("engine stop notification = %+v", stopped)
+	}
+}
+
 func TestUserEnginesLockedAccountFailsPromptlyWithoutLosingCapacity(t *testing.T) {
 	f := newUserEngineFixture(t, 1)
 	aliceChat := f.addUserChat(t, "alice")
@@ -28,7 +61,7 @@ func TestUserEnginesLockedAccountFailsPromptlyWithoutLosingCapacity(t *testing.T
 	f.supervisor.Fail(privproto.OpSpawnEngine, spawnRefused)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	engineFor, stop := startUserEngines(ctx, f.cfg, f.deps)
+	engineFor, _, stop := startUserEngines(ctx, f.cfg, f.deps)
 	t.Cleanup(stop)
 
 	if err := resolveWithin(t, engineFor, aliceChat); !errors.Is(err, engines.ErrOwnerDisabled) {

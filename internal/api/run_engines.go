@@ -21,13 +21,14 @@ type userEngineDeps struct {
 	cursors    *cursorstore.Store
 	// active reports server-side work on an engine; it is first called once
 	// an engine exists, after the session manager is built.
-	active func(*omorpc.Client) bool
-	logger *slog.Logger
+	active        func(*omorpc.Client) bool
+	engineChanged func(string, *engines.Engine)
+	logger        *slog.Logger
 }
 
 // startUserEngines runs one engine per user in multi-user mode and returns
 // the resolver that routes each chat to its owner's engine, plus teardown.
-func startUserEngines(ctx context.Context, cfg *config.Config, deps userEngineDeps) (func(context.Context, string) (session.Engine, error), func()) {
+func startUserEngines(ctx context.Context, cfg *config.Config, deps userEngineDeps) (func(context.Context, string) (session.Engine, error), *engines.Pool, func()) {
 	launcher := omorpc.NewEngineLauncher(ctx, omorpc.EngineLauncherConfig{
 		Supervisor: deps.supervisor, Client: omorpc.Config{EventBuffer: 1024},
 	})
@@ -39,7 +40,7 @@ func startUserEngines(ctx context.Context, cfg *config.Config, deps userEngineDe
 			deps.logger.Error("closing engine launcher", "err", err)
 		}
 	}
-	return pool.SessionEngines(deps.cursors.GetChat), stop
+	return pool.SessionEngines(deps.cursors.GetChat), pool, stop
 }
 
 // startPool builds the engine pool over launcher and keeps it in step with
@@ -47,6 +48,7 @@ func startUserEngines(ctx context.Context, cfg *config.Config, deps userEngineDe
 func (deps userEngineDeps) startPool(ctx context.Context, cfg *config.Config, launcher engines.Launcher) (*engines.Pool, func()) {
 	pool := engines.NewPool(engines.Config{
 		Accounts: deps.accounts, Launcher: launcher, MaxEngines: cfg.MaxEngines, IdleAfter: cfg.EngineIdle, Logger: deps.logger,
+		OnChange:        deps.engineChanged,
 		Active:          func(_ string, client *omorpc.Client) bool { return deps.active(client) },
 		SchedulesActive: engines.SupervisorSchedules(deps.supervisor),
 	})

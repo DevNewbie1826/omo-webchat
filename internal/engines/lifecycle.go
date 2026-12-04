@@ -81,14 +81,18 @@ func (p *Pool) stop(ctx context.Context, engine *Engine, op *operation) error {
 		err = nil
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	delete(p.ops, engine.UserID)
 	close(op.done)
 	if err != nil {
+		p.mu.Unlock()
 		return err
 	}
 	delete(p.engines, engine.UserID)
 	close(engine.done)
+	p.mu.Unlock()
+	if p.cfg.OnChange != nil {
+		p.cfg.OnChange(engine.UserID, nil)
+	}
 	return nil
 }
 
@@ -136,18 +140,25 @@ func (p *Pool) Restart(ctx context.Context, userID string) error {
 	if engine == nil {
 		return err
 	}
+	if p.cfg.OnChange != nil {
+		p.cfg.OnChange(userID, nil)
+	}
 	client, err := p.cfg.Launcher.Restart(ctx, engine.account)
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	delete(p.ops, userID)
 	close(op.done)
 	delete(p.engines, userID)
 	close(engine.done)
 	if err != nil {
+		p.mu.Unlock()
 		return err
 	}
 	restarted := &Engine{UserID: userID, Client: client, account: engine.account, launcher: p.cfg.Launcher, done: make(chan struct{}), lastUsed: engine.lastUsed}
 	p.engines[userID] = restarted
+	p.mu.Unlock()
+	if p.cfg.OnChange != nil {
+		p.cfg.OnChange(userID, restarted)
+	}
 	return nil
 }
 
@@ -155,13 +166,21 @@ func (p *Pool) Restart(ctx context.Context, userID string) error {
 // themselves keep running for the launcher to manage.
 func (p *Pool) Close() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.closed {
+		p.mu.Unlock()
 		return
 	}
 	p.closed = true
+	engines := make([]*Engine, 0, len(p.engines))
 	for userID, engine := range p.engines {
 		close(engine.done)
 		delete(p.engines, userID)
+		engines = append(engines, engine)
+	}
+	p.mu.Unlock()
+	if p.cfg.OnChange != nil {
+		for _, engine := range engines {
+			p.cfg.OnChange(engine.UserID, nil)
+		}
 	}
 }

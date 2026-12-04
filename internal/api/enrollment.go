@@ -14,7 +14,7 @@ import (
 func (s *Server) startRPCWatcher(caller rpcwatch.Caller) func() {
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.rpcWatcher = rpcwatch.New(caller, rpcwatch.WithSnapshot(func(sessions []rpcwatch.Session) {
-		if err := s.reconcileEnrollment(sessions); err != nil {
+		if err := s.reconcileEnrollmentFor("", sessions); err != nil {
 			s.logger.Error("enrolling daemon sessions", "err", err)
 		}
 		s.applyEnrollmentLive(ctx, sessions)
@@ -47,6 +47,10 @@ func enrollmentPath(path string) (string, error) {
 }
 
 func (s *Server) reconcileEnrollment(sessions []rpcwatch.Session) error {
+	return s.reconcileEnrollmentFor("", sessions)
+}
+
+func (s *Server) reconcileEnrollmentFor(userID string, sessions []rpcwatch.Session) error {
 	root, err := enrollmentPath(s.cfg.Root)
 	if err != nil {
 		return err
@@ -70,30 +74,42 @@ func (s *Server) reconcileEnrollment(sessions []rpcwatch.Session) error {
 			continue
 		}
 		var ws cursorstore.Workspace
-		for _, candidate := range s.cursors.ListWorkspaces() {
-			path, err := enrollmentPath(candidate.Path)
-			if err == nil && path == cwd {
-				ws = candidate
-				break
-			}
-		}
-		if ws.ID == "" {
-			if s.strictProjectPaths() {
-				overlaps, err := s.projectPathOverlaps(cwd)
-				if err != nil {
-					return err
-				}
-				if overlaps {
-					continue
-				}
-			}
-			id, err := newID("ws-")
+		if s.cfg.MultiUser && userID != "" {
+			var accessible bool
+			ws, accessible, err = s.enrollmentProjectFor(userID, cwd)
 			if err != nil {
 				return err
 			}
-			ws = cursorstore.Workspace{ID: id, Name: filepath.Base(cwd), Path: cwd}
-			if err := s.cursors.SaveWorkspace(ws); err != nil {
-				return err
+			if !accessible {
+				s.logUnassignedEnrollment(userID, live.DurableSessionID)
+				continue
+			}
+		} else {
+			for _, candidate := range s.cursors.ListWorkspaces() {
+				path, err := enrollmentPath(candidate.Path)
+				if err == nil && path == cwd {
+					ws = candidate
+					break
+				}
+			}
+			if ws.ID == "" {
+				if s.strictProjectPaths() {
+					overlaps, err := s.projectPathOverlaps(cwd)
+					if err != nil {
+						return err
+					}
+					if overlaps {
+						continue
+					}
+				}
+				id, err := newID("ws-")
+				if err != nil {
+					return err
+				}
+				ws = cursorstore.Workspace{ID: id, Name: filepath.Base(cwd), Path: cwd}
+				if err := s.cursors.SaveWorkspace(ws); err != nil {
+					return err
+				}
 			}
 		}
 		found := false
@@ -102,7 +118,7 @@ func (s *Server) reconcileEnrollment(sessions []rpcwatch.Session) error {
 				continue
 			}
 			found = true
-			if s.chatDeleting[chat.ID] {
+			if s.chatDeleting[chat.ID] || s.cfg.MultiUser && userID != "" && chat.EngineOwner != userID && chat.CreatedBy != userID {
 				break
 			}
 			name := strings.TrimSpace(live.Name)
@@ -146,6 +162,9 @@ func (s *Server) reconcileEnrollment(sessions []rpcwatch.Session) error {
 		chat := cursorstore.Chat{ID: id, WorkspaceID: ws.ID, CWD: live.Cwd, SessionFile: live.SessionPath, DurableSessionID: live.DurableSessionID,
 			SessionProvenance: cursorstore.SessionProvenanceInPlace, AutoEnrolled: true, Name: name, NameSource: cursorstore.NameSourceAuto,
 			TitleIsPlaceholder: placeholder, CreatedAt: now().UnixMilli()}
+		if s.cfg.MultiUser && userID != "" {
+			chat.CreatedBy, chat.EngineOwner = userID, userID
+		}
 		if err := s.cursors.SaveChat(chat); err != nil {
 			return err
 		}

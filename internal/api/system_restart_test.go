@@ -83,6 +83,23 @@ func TestSystemEngineRestartAuthenticationAndContract(t *testing.T) {
 	}
 }
 
+func TestSystemEngineRestartInSSODevRemainsSynchronous(t *testing.T) {
+	s, _, _ := newChatCreateTestServer(t)
+	s.cfg.OIDCIssuer = "https://idp.example"
+	called := false
+	s.restartEngine = func(context.Context) (string, string, <-chan struct{}, error) {
+		called = true
+		return "before", "after", nil, nil
+	}
+	response := httptest.NewRecorder()
+	s.Handler().ServeHTTP(response, systemRestartRequest(t, s, t.Context(), "{}", true))
+	var result engineRestartResponse
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &result) != nil ||
+		!result.Restarted || result.EngineVersionBefore != "before" || result.EngineVersionAfter != "after" || !called {
+		t.Fatalf("sso-dev restart = %d %s, called=%t", response.Code, response.Body.String(), called)
+	}
+}
+
 func TestSystemEngineRestartRejectsNonEmptyBodies(t *testing.T) {
 	s, _, _ := newChatCreateTestServer(t)
 	s.restartEngine = func(context.Context) (string, string, <-chan struct{}, error) {

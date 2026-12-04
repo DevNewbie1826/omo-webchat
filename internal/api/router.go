@@ -36,21 +36,30 @@ type chatLifecycleGenerationRecord struct {
 
 // Server holds the single v2 stack shared by all HTTP handlers.
 type Server struct {
-	cfg              *config.Config
-	cursors          *cursorstore.Store
-	sessions         *auth.SessionStore
-	oidc             *oidcLogin
-	identities       *identity.Store
-	authorizer       *identity.Authorizer
-	userAccounts     UserAccounts
-	projectLifecycle projectLifecycle
-	manager          *session.Manager
-	rpcWatcher       *rpcwatch.Watcher
-	queue            *sendqueue.Store
-	bridge           http.Handler
-	logger           *slog.Logger
-	ctx              context.Context
-	now              func() time.Time
+	cfg                *config.Config
+	cursors            *cursorstore.Store
+	sessions           *auth.SessionStore
+	oidc               *oidcLogin
+	identities         *identity.Store
+	authorizer         *identity.Authorizer
+	userAccounts       UserAccounts
+	projectLifecycle   projectLifecycle
+	manager            *session.Manager
+	rpcWatcher         *rpcwatch.Watcher
+	engineWatchMu      sync.Mutex
+	engineWatchers     map[string]*engineWatcher
+	engineSnapshots    map[string][]rpcwatch.Session
+	unassignedLogged   map[string]bool
+	restartBudget      time.Duration
+	runningEngineUsers func() []string
+	restartUserEngine  func(context.Context, string) (string, string, error)
+	restartJobMu       sync.Mutex
+	restartJobs        map[string]*restartJob
+	queue              *sendqueue.Store
+	bridge             http.Handler
+	logger             *slog.Logger
+	ctx                context.Context
+	now                func() time.Time
 
 	// Installation updates and engine restarts replace the same binary, so
 	// both endpoints single-flight on one mutex and never overlap.

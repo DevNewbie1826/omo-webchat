@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,7 @@ type Config struct {
 	Accounts   Accounts
 	Launcher   Launcher
 	MaxEngines int
+	OnChange   func(userID string, engine *Engine)
 	// IdleAfter is how long an engine may sit idle before SweepIdle stops it.
 	IdleAfter time.Duration
 	// Active reports server-side work on a user's engine: attached chats,
@@ -176,11 +178,35 @@ func (p *Pool) get(ctx context.Context, userID string, hold bool) (*Engine, erro
 			p.useLocked(engine, hold)
 		}
 		p.mu.Unlock()
+		if err == nil && engine != existing && p.cfg.OnChange != nil {
+			p.cfg.OnChange(userID, engine)
+		}
 		if errors.Is(err, ErrOwnerDisabled) {
 			return nil, err
 		}
 		return engine, err
 	}
+}
+
+// Running returns a stable snapshot of the engines currently published by
+// the pool. Callers must not mutate the returned engines.
+func (p *Pool) Running() []*Engine {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	engines := make([]*Engine, 0, len(p.engines))
+	for _, engine := range p.engines {
+		engines = append(engines, engine)
+	}
+	slices.SortFunc(engines, func(a, b *Engine) int { return strings.Compare(a.UserID, b.UserID) })
+	return engines
+}
+
+// Engine returns the currently published engine for userID.
+func (p *Pool) Engine(userID string) (*Engine, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	engine, ok := p.engines[userID]
+	return engine, ok
 }
 
 func (p *Pool) ensure(ctx context.Context, userID string, existing *Engine) (*Engine, error) {

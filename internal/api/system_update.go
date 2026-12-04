@@ -33,6 +33,10 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if !decodeEmptyObjectRequest(w, r) {
 		return
 	}
+	if s.cfg != nil && s.cfg.MultiUser {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "update_via_image", "code": "update_via_image"})
+		return
+	}
 	if !s.updateMu.TryLock() {
 		writeError(w, http.StatusConflict, "installation update already running")
 		return
