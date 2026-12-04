@@ -13,7 +13,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/privproto"
 )
 
-func TestLazyProvision_createsPrivateGroupUserAndMinimalSettingsInOrder(t *testing.T) {
+func TestLazyProvisionCreatesAccountAndComposesSettingsInOrder(t *testing.T) {
 	identities := openIdentityStore(t)
 	putUser(t, identities, "u-editor")
 	supervisor := privhelper.NewFake()
@@ -35,6 +35,13 @@ func TestLazyProvision_createsPrivateGroupUserAndMinimalSettingsInOrder(t *testi
 		privproto.OpEnsureUser,
 		privproto.OpMkdirAs,
 		privproto.OpMkdirAs,
+		privproto.OpWriteFileAs,
+		privproto.OpListDirAs,
+		privproto.OpMkdirAs,
+		privproto.OpListDirAs,
+		privproto.OpMkdirAs,
+		privproto.OpListDirAs,
+		privproto.OpWriteFileAs,
 		privproto.OpWriteFileAs,
 	}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("provisioning calls = %v, want %v", got, want)
@@ -58,6 +65,24 @@ func TestLazyProvision_createsPrivateGroupUserAndMinimalSettingsInOrder(t *testi
 	if settings.Path != filepath.Join(account.Home, ".omo", "agent", "settings.json") ||
 		string(content) != `{"skills":[]}` || settings.Mode != 0o600 {
 		t.Fatalf("agent settings write = %+v with content %s", settings, content)
+	}
+	decodeCall(t, calls[10], &settings)
+	content, err = base64.StdEncoding.DecodeString(settings.ContentBase64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Path != filepath.Join(account.Home, ".omo", "agent", "settings.json") ||
+		string(content) != `{"extensions":[],"skills":[],"webchatManaged":{"extensions":[],"skills":[]}}` {
+		t.Fatalf("composed settings write = %+v with content %s", settings, content)
+	}
+	var models privproto.WriteFileAsArgs
+	decodeCall(t, calls[11], &models)
+	modelsContent, err := base64.StdEncoding.DecodeString(models.ContentBase64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if models.Path != filepath.Join(account.Home, ".omo", "agent", "models.json") || string(modelsContent) != "{}" {
+		t.Fatalf("preserved model settings write = %+v with content %s", models, modelsContent)
 	}
 }
 

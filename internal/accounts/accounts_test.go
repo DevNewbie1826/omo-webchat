@@ -35,6 +35,8 @@ func TestLazyProvision_doesNotCreateAccountsForFollowers(t *testing.T) {
 		privproto.OpProbeACL,
 		privproto.OpProbeACL,
 		privproto.OpProbeACL,
+		privproto.OpApplyACL,
+		privproto.OpApplyACL,
 	}) {
 		t.Fatalf("startup calls = %v, want only the three ACL probes", got)
 	}
@@ -183,12 +185,17 @@ func TestAccountsRematerialize_relocksDisabledUsers(t *testing.T) {
 	if len(calls) == 0 {
 		t.Fatal("startup made no supervisor calls")
 	}
-	last := calls[len(calls)-1]
-	if last.Op != privproto.OpLockUser {
-		t.Fatalf("last startup operation = %s, want lock-user", last.Op)
+	var lockCall *privhelper.Call
+	for index := range calls {
+		if calls[index].Op == privproto.OpLockUser {
+			lockCall = &calls[index]
+		}
+	}
+	if lockCall == nil {
+		t.Fatalf("startup calls = %v, want lock-user", operationNames(calls))
 	}
 	var lockArgs privproto.UserArgs
-	decodeCall(t, last, &lockArgs)
+	decodeCall(t, *lockCall, &lockArgs)
 	account, ok := reopened.Account("u-disabled")
 	if !ok || !account.Locked || lockArgs.Username != account.Username {
 		t.Fatalf("rematerialized locked account = %+v, %v; lock call = %+v", account, ok, lockArgs)
@@ -226,7 +233,9 @@ func newManager(t *testing.T, store *identity.Store, supervisor *privhelper.Fake
 	if err := supervisor.SetResult(privproto.OpProbeACL, privproto.ProbeACLResult{Supported: true}); err != nil {
 		t.Fatal(err)
 	}
-	manager, err := New(store, supervisor, accountConfig(20_000, 20_010), slog.Default())
+	cfg := accountConfig(20_000, 20_010)
+	cfg.StateDir = t.TempDir()
+	manager, err := New(store, supervisor, cfg, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

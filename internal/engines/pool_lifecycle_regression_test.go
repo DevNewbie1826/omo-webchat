@@ -55,6 +55,33 @@ func TestEngineIdleRetainsEnginesWhenScheduleStateIsUnknown(t *testing.T) {
 	}
 }
 
+func TestResourceRestartPendingAppliesWhenEngineBecomesIdle(t *testing.T) {
+	h := newPoolHarness(t, 1)
+	engine := h.get(t, "alice")
+	h.setActive("alice", true)
+
+	pending, running, err := h.pool.RequestRestart(context.Background(), "alice")
+	if err != nil || !pending || !running {
+		t.Fatalf("RequestRestart = pending %v, running %v, err %v; want pending running engine", pending, running, err)
+	}
+	if retired(engine) {
+		t.Fatal("busy engine was restarted before becoming idle")
+	}
+
+	h.setActive("alice", false)
+	h.pool.SweepIdle(context.Background())
+	if !retired(engine) {
+		t.Fatal("idle engine was not restarted for its pending resource update")
+	}
+	restarted, err := h.pool.Get(context.Background(), "alice")
+	if err != nil {
+		t.Fatalf("Get after pending restart: %v", err)
+	}
+	if restarted == engine {
+		t.Fatal("Get returned the retired engine")
+	}
+}
+
 func TestEnginePoolDisableDuringFirstGetStopsWithoutReturningEngine(t *testing.T) {
 	h := newPoolHarness(t, 2)
 	gate := make(chan struct{})

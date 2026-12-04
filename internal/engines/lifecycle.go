@@ -15,6 +15,7 @@ func (p *Pool) SweepIdle(ctx context.Context) {
 	p.mu.Lock()
 	victims := p.idleOrderLocked()
 	p.mu.Unlock()
+	p.applyPendingResourceRestarts(ctx)
 	for _, victim := range victims {
 		if now.Sub(victim.lastUsed) < p.cfg.IdleAfter || p.engineBusy(ctx, victim.engine) {
 			continue
@@ -82,6 +83,7 @@ func (p *Pool) stop(ctx context.Context, engine *Engine, op *operation) error {
 	}
 	p.mu.Lock()
 	delete(p.ops, engine.UserID)
+	delete(p.pendingRestart, engine.UserID)
 	close(op.done)
 	if err != nil {
 		p.mu.Unlock()
@@ -147,6 +149,9 @@ func (p *Pool) RestartIfIdle(ctx context.Context, userID string) (bool, error) {
 func (p *Pool) restart(ctx context.Context, userID string, onlyIdle bool) (bool, error) {
 	engine, op, err := p.claim(ctx, userID)
 	if engine == nil {
+		p.mu.Lock()
+		delete(p.pendingRestart, userID)
+		p.mu.Unlock()
 		return true, err
 	}
 	if onlyIdle {
@@ -161,6 +166,9 @@ func (p *Pool) restart(ctx context.Context, userID string, onlyIdle bool) (bool,
 			return false, nil
 		}
 	}
+	p.mu.Lock()
+	delete(p.pendingRestart, userID)
+	p.mu.Unlock()
 	if p.cfg.OnChange != nil {
 		p.cfg.OnChange(userID, nil)
 	}
@@ -198,6 +206,7 @@ func (p *Pool) Close() {
 		delete(p.engines, userID)
 		engines = append(engines, engine)
 	}
+	clear(p.pendingRestart)
 	p.mu.Unlock()
 	if p.cfg.OnChange != nil {
 		for _, engine := range engines {

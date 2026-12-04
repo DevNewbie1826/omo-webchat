@@ -338,6 +338,8 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	)
 	var apiServer *Server
 	var userAccounts UserAccounts
+	var resourceController ResourceController
+	var resourceRestarter ResourceRestarter
 	var projectLifecycleHook projectLifecycle
 	if cfg.MultiUser {
 		supervisor := privhelper.NewClient(cfg.SupervisorSocket)
@@ -356,6 +358,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 			return fmt.Errorf("re-materializing multi-user accounts: %w", err)
 		}
 		userAccounts = accountManagerHook{manager: accountManager, identities: identities}
+		resourceController = accountManager
 		var stopEngines func()
 		engineFor, enginePool, stopEngines = startUserEngines(ctx, cfg, userEngineDeps{
 			accounts: accountManager, supervisor: supervisor, identities: identities, cursors: cursors, logger: logger,
@@ -366,6 +369,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 				}
 			},
 		})
+		resourceRestarter = enginePool
 		projectLifecycleHook, err = (projectLifecycleRuntime{
 			context: ctx, accounts: accountManager, enginePool: enginePool, cursors: cursors,
 		}).start()
@@ -406,7 +410,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	})
 	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger,
 		WithIdentity(identities, authorizer), WithUserAccounts(userAccounts),
-		WithProjectLifecycle(projectLifecycleHook))
+		WithResourceController(resourceController, resourceRestarter), WithProjectLifecycle(projectLifecycleHook))
 	stopWatcher := apiServer.configureEngineRuntime(cfg, enginePool, engineRestartRuntime{
 		budget: restartBudget, restart: engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget), watcher: ensured.Client,
 	})

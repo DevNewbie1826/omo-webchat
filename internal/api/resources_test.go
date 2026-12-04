@@ -1,0 +1,156 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/DevNewbie1826/omo-webchat/internal/accounts"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
+)
+
+type resourceRecorder struct {
+	listCalls    int
+	installCalls int
+	composeCalls int
+}
+
+func (r *resourceRecorder) ListResources(_ context.Context, _ string, _ accounts.ResourceRequest) ([]accounts.ResourceInfo, error) {
+	r.listCalls++
+	return []accounts.ResourceInfo{}, nil
+}
+
+func (r *resourceRecorder) InstallResource(_ context.Context, _ string, _ accounts.ResourceRequest) error {
+	r.installCalls++
+	return nil
+}
+
+func (r *resourceRecorder) RemoveResource(_ context.Context, _ string, _ accounts.ResourceRequest) error {
+	return nil
+}
+
+func (r *resourceRecorder) SetResourceEnabled(_ context.Context, _ string, _ accounts.ResourceRequest) error {
+	return nil
+}
+
+func (r *resourceRecorder) ComposeSettings(_ context.Context, _ string) error {
+	r.composeCalls++
+	return nil
+}
+
+func (r *resourceRecorder) RecomposeAll(context.Context) ([]string, error) { return nil, nil }
+
+type pendingResourceRestarter struct{}
+
+func (pendingResourceRestarter) RequestRestart(context.Context, string) (bool, bool, error) {
+	return true, true, nil
+}
+
+func TestResourceRoutesEnforceScopePermissions(t *testing.T) {
+	fixture := newAuthzFixture(t)
+	fixture.server.cfg.MultiUser = true
+	team := identity.Team{
+		ID: "t-resource", Name: "Resources", OwnerID: "owner",
+		Members: map[string]identity.TeamRole{"editor": identity.TeamMember},
+	}
+	if err := fixture.identities.PutTeam(team); err != nil {
+		t.Fatal(err)
+	}
+	resources := &resourceRecorder{}
+	fixture.server.resources = resources
+	handler := fixture.server.Handler()
+
+	for _, testCase := range []struct {
+		name     string
+		userID   string
+		path     string
+		wantCode int
+	}{
+		{name: "personal self", userID: "outsider", path: "/api/resources/user/skills", wantCode: http.StatusOK},
+		{name: "team owner", userID: "owner", path: "/api/resources/team:t-resource/skills", wantCode: http.StatusOK},
+		{name: "team member denied", userID: "editor", path: "/api/resources/team:t-resource/skills", wantCode: http.StatusForbidden},
+		{name: "global non-admin denied", userID: "owner", path: "/api/resources/global/skills", wantCode: http.StatusForbidden},
+		{name: "global admin", userID: "admin", path: "/api/resources/global/skills", wantCode: http.StatusOK},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			rec := serveAs(handler, fixture.tokens[testCase.userID], httptest.NewRequest(http.MethodGet, testCase.path, nil))
+			if rec.Code != testCase.wantCode {
+				t.Fatalf("GET %s as %s = %d %s, want %d", testCase.path, testCase.userID, rec.Code, rec.Body.String(), testCase.wantCode)
+			}
+		})
+	}
+	if resources.listCalls != 3 {
+		t.Fatalf("authorized list calls = %d, want three", resources.listCalls)
+	}
+}
+
+func TestResourceInstallRejectsNPMAtTeamAndGlobalScope(t *testing.T) {
+	fixture := newAuthzFixture(t)
+	fixture.server.cfg.MultiUser = true
+	if err := fixture.identities.PutTeam(identity.Team{
+		ID: "t-resource", Name: "Resources", OwnerID: "owner", Members: map[string]identity.TeamRole{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recorder := &resourceRecorder{}
+	fixture.server.resources = recorder
+	handler := fixture.server.Handler()
+
+	for _, testCase := range []struct {
+		path   string
+		userID string
+	}{
+		{path: "/api/resources/global/extensions", userID: "admin"},
+		{path: "/api/resources/team:t-resource/extensions", userID: "owner"},
+	} {
+		body, contentType := resourceForm(t, map[string]string{"source": "npm", "package": "npm:example-package"})
+		req := httptest.NewRequest(http.MethodPost, testCase.path, body)
+		req.Header.Set("Content-Type", contentType)
+		response := serveAs(handler, fixture.tokens[testCase.userID], req)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("POST %s = %d %s, want 400", testCase.path, response.Code, response.Body.String())
+		}
+	}
+	if recorder.installCalls != 0 {
+		t.Fatalf("rejected npm installs reached resource manager %d times", recorder.installCalls)
+	}
+}
+
+func TestRecomposeRestartMarksBusyEnginePending(t *testing.T) {
+	fixture := newAuthzFixture(t)
+	fixture.server.cfg.MultiUser = true
+	recorder := &resourceRecorder{}
+	fixture.server.resources = recorder
+	fixture.server.resourceRestarter = pendingResourceRestarter{}
+	body, contentType := resourceForm(t, map[string]string{
+		"name": "demo", "source": "git", "url": "https://example.test/demo.git",
+	})
+	request := httptest.NewRequest(http.MethodPost, "/api/resources/user/skills", body)
+	request.Header.Set("Content-Type", contentType)
+	response := serveAs(fixture.server.Handler(), fixture.tokens["owner"], request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"engine":"restart_pending"`) {
+		t.Fatalf("resource install response = %d %s, want restart_pending", response.Code, response.Body.String())
+	}
+	if recorder.installCalls != 1 || recorder.composeCalls != 1 {
+		t.Fatalf("install/recompose calls = %d/%d, want one each", recorder.installCalls, recorder.composeCalls)
+	}
+}
+
+func resourceForm(t *testing.T, values map[string]string) (*bytes.Buffer, string) {
+	t.Helper()
+	body := new(bytes.Buffer)
+	writer := multipart.NewWriter(body)
+	for name, value := range values {
+		if err := writer.WriteField(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return body, writer.FormDataContentType()
+}

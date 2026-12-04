@@ -87,11 +87,12 @@ type operation struct {
 type Pool struct {
 	cfg Config
 
-	mu       sync.Mutex
-	engines  map[string]*Engine
-	ops      map[string]*operation
-	disabled map[string]bool
-	closed   bool
+	mu             sync.Mutex
+	engines        map[string]*Engine
+	ops            map[string]*operation
+	disabled       map[string]bool
+	pendingRestart map[string]bool
+	closed         bool
 
 	// onWait observes a caller joining another caller's operation (tests).
 	onWait func(userID string)
@@ -106,7 +107,7 @@ func NewPool(cfg Config) *Pool {
 	}
 	return &Pool{
 		cfg: cfg, engines: make(map[string]*Engine), ops: make(map[string]*operation),
-		disabled: make(map[string]bool),
+		disabled: make(map[string]bool), pendingRestart: make(map[string]bool),
 	}
 }
 
@@ -171,6 +172,7 @@ func (p *Pool) get(ctx context.Context, userID string, hold bool) (*Engine, erro
 		op.err = err
 		close(op.done)
 		if err == nil {
+			delete(p.pendingRestart, userID)
 			if engine != existing && existing != nil {
 				close(existing.done)
 			}

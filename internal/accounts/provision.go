@@ -46,6 +46,12 @@ func (m *Manager) Provision(ctx context.Context, userID string) (identity.Accoun
 		return identity.Account{}, ErrDisabled
 	}
 	if account.Provisioned {
+		if err := m.refreshGlobalResourceACL(ctx); err != nil {
+			return identity.Account{}, err
+		}
+		if err := m.ComposeSettings(ctx, userID); err != nil {
+			return identity.Account{}, err
+		}
 		return account, nil
 	}
 	if err := m.materialize(ctx, account, true); err != nil {
@@ -63,6 +69,12 @@ func (m *Manager) Provision(ctx context.Context, userID string) (identity.Accoun
 	}
 	if err != nil {
 		return identity.Account{}, provisioningError("persist provisioned user "+userID, err)
+	}
+	if err := m.refreshGlobalResourceACL(ctx); err != nil {
+		return identity.Account{}, err
+	}
+	if err := m.ComposeSettings(ctx, userID); err != nil {
+		return identity.Account{}, err
 	}
 	return provisioned, nil
 }

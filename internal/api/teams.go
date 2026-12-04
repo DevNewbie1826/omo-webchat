@@ -36,6 +36,10 @@ func (s *Server) handleCreateTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.projectLifecycle.TeamMembersChanged(team.ID)
+	if err := s.recomposeTeamResources(r.Context()); err != nil {
+		writeResourceError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, team)
 }
 
@@ -52,6 +56,10 @@ func (s *Server) handleRenameTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.projectLifecycle.TeamMembersChanged(r.PathValue("teamId"))
+	if err := s.recomposeTeamResources(r.Context()); err != nil {
+		writeResourceError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"id": r.PathValue("teamId"), "name": name})
 }
 
@@ -63,6 +71,10 @@ func (s *Server) handleDeleteTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.projectLifecycle.TeamMembersChanged(teamID)
+	if err := s.recomposeTeamResources(r.Context()); err != nil {
+		writeResourceError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -94,6 +106,10 @@ func (s *Server) handleAddTeamMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.projectLifecycle.TeamMembersChanged(r.PathValue("teamId"))
+	if err := s.recomposeTeamResources(r.Context()); err != nil {
+		writeResourceError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, map[string]string{"userId": r.PathValue("userId"), "role": string(role)})
 }
 
@@ -115,6 +131,10 @@ func (s *Server) handleSetTeamMemberRole(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.projectLifecycle.TeamMembersChanged(r.PathValue("teamId"))
+	if err := s.recomposeTeamResources(r.Context()); err != nil {
+		writeResourceError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"userId": r.PathValue("userId"), "role": string(role)})
 }
 
@@ -126,6 +146,10 @@ func (s *Server) handleRemoveTeamMember(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.projectLifecycle.TeamMembersChanged(r.PathValue("teamId"))
+	if err := s.recomposeTeamResources(r.Context()); err != nil {
+		writeResourceError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -142,6 +166,10 @@ func (s *Server) handleLeaveTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.projectLifecycle.TeamMembersChanged(r.PathValue("teamId"))
+	if err := s.recomposeTeamResources(r.Context()); err != nil {
+		writeResourceError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

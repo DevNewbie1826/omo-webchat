@@ -54,5 +54,5 @@ func (m *Manager) Startup(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
+	return m.ensureResourceRoots(ctx)
 }
