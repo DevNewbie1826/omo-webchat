@@ -42,6 +42,7 @@ type Server struct {
 	oidc             *oidcLogin
 	identities       *identity.Store
 	authorizer       *identity.Authorizer
+	userAccounts     UserAccounts
 	projectLifecycle projectLifecycle
 	manager          *session.Manager
 	rpcWatcher       *rpcwatch.Watcher
@@ -87,6 +88,16 @@ func WithIdentity(store *identity.Store, authorizer *identity.Authorizer) Option
 	}
 }
 
+// WithUserAccounts injects the multi-user OS account manager; password-only
+// mode leaves it nil and user management touches only identity state.
+func WithUserAccounts(accounts UserAccounts) Option {
+	return func(server *Server) {
+		if accounts != nil {
+			server.userAccounts = accounts
+		}
+	}
+}
+
 // WithClock supplies the API server's time source.
 func WithClock(now func() time.Time) Option {
 	return func(server *Server) {
@@ -112,7 +123,7 @@ func (s *Server) Handler() http.Handler {
 
 // routes is the declared REST surface; each feature owns its routes_*.go slice.
 func (s *Server) routes() []route {
-	return slices.Concat(s.authRoutes(), s.workspaceRoutes(), s.memberRoutes(), s.inviteRoutes(), s.teamRoutes(), s.chatRoutes(), s.fsRoutes(), s.clientRoutes(), s.systemRoutes())
+	return slices.Concat(s.authRoutes(), s.workspaceRoutes(), s.memberRoutes(), s.inviteRoutes(), s.teamRoutes(), s.adminRoutes(), s.chatRoutes(), s.fsRoutes(), s.clientRoutes(), s.systemRoutes())
 }
 
 // serve registers public routes directly and every other route behind the

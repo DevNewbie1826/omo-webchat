@@ -333,6 +333,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		queue     *sendqueue.Store
 		engineFor func(context.Context, string) (session.Engine, error)
 	)
+	var userAccounts UserAccounts
 	if cfg.MultiUser {
 		supervisor := privhelper.NewClient(cfg.SupervisorSocket)
 		defer func() {
@@ -349,6 +350,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		if err := accountManager.Startup(ctx); err != nil {
 			return fmt.Errorf("re-materializing multi-user accounts: %w", err)
 		}
+		userAccounts = accountManagerHook{manager: accountManager, identities: identities}
 		var stopEngines func()
 		engineFor, stopEngines = startUserEngines(ctx, cfg, userEngineDeps{
 			accounts: accountManager, supervisor: supervisor, identities: identities, cursors: cursors, logger: logger,
@@ -384,7 +386,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		_, err := cursors.GetWorkspace(projectID)
 		return err == nil
 	})
-	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger, WithIdentity(identities, authorizer))
+	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger, WithIdentity(identities, authorizer), WithUserAccounts(userAccounts))
 	stopWatcher := apiServer.startRPCWatcher(ensured.Client)
 	defer stopWatcher()
 	apiServer.queue = queue
