@@ -638,6 +638,8 @@ implicitly because an ancestor does.
 | DAG graph | graph reel | the graph reel owns horizontal scroll only over one left-to-right flow and never scrolls vertically; at phone width the compact flow shows far more than before, at least three whole mixed-stage nodes on first paint at 390, and a taller graph scrolls vertically in its tabpanel with every card and word reachable, never cut by a non-scrolling clip; the vertical page scroll never moves the graph |
 | Palettes, menus, modals, docks | imposter | overlay surfaces render above the region that summoned them, trap their own internal scroll, and never propagate wheel events into the transcript beneath |
 
+Layout: Project roles and shared-chat access - project navigation beside one focused conversation -> fixed-sidenav-shell (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/viewport-shell/fixed-sidenav-shell.md); scroll owner: `.th-sidebar-body` and each pane's `.th-chat-scrollport` (the existing `.th-chat-main-content` deficit fallback remains); anti-patterns: no document overflow, no duplicate role panel, no hidden scroll owner.
+
 ## Pane focus and session routing
 
 - Exactly one pane is the active destination at a time. Pointer down anywhere
@@ -719,6 +721,16 @@ The column is the fixed Surface shell in Geometry. Its chrome:
   violet running pill shows the spinner plus the count, so the count pill
   and chevron columns line up within 1px on every row, running or not.
 - Below 768px the same column is the dismissible drawer: Overlay fill, a hairline `--th-border-overlay`, the overlay shadow, entering and leaving on transform.
+
+## Project roles and follower access
+
+- **Primary action:** open a chat the current role can access. Project creation uses the existing `ModalDialog` flow; its primary action is Add workspace.
+- **Information priorities:** project name and role; available chat names; read-only or access-removed status beside the chat composer.
+- **Left out on purpose:** rename/delete controls a role cannot perform, the follower file panel when file reads are disabled, and agent-send controls for followers.
+- **Required content:** Owner, Editor, or Follower for every project; owner-only project rename/delete; editor-or-owner chat creation and rename; chat deletion only for owners or the chat creator; the follower notice and disabled composer; the Access removed state; folder selection, new-folder creation, workspace name, path-overlap and actionable server errors.
+- Role is text plus a neutral `--th-active` wash, never color alone. The sidebar name remains the activation target; the role label is non-interactive metadata and may not reduce the 44px coarse-pointer action target.
+- A follower composer stays in its existing slot and height while disabled. A project role change updates that pane in place; revoked access closes its socket and replaces the composer with the Access removed state.
+- The file panel is absent for followers unless the project enables file reading. When enabled, browsing and downloads remain available while upload and editor-save controls are absent.
 
 ## Empty panes and session opening
 

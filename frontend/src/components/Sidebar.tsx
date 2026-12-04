@@ -311,11 +311,17 @@ export function Sidebar({
         />
       )}
       <aside
+        id="th-sidebar-content"
         className={`th-sidebar${collapsed ? " th-sidebar--collapsed" : ""}`}
         aria-hidden={hiddenMobileDrawer || undefined}
         {...(hiddenMobileDrawer ? { inert: "" } : {})}
       >
-        <div className="th-sidebar-inner">
+        <div
+          id="th-sidebar-inner"
+          className="th-sidebar-inner"
+          aria-hidden={collapsed || undefined}
+          {...(collapsed ? { inert: "" } : {})}
+        >
           <div className="th-sidebar-nav">
             <span className="th-sidebar-logo">
               <img className="th-sidebar-logo-icon" src="./icon-192.png" alt="" />
@@ -335,6 +341,8 @@ export function Sidebar({
                   type="button"
                   className="th-btn-icon"
                   title={t("sidebar.collapse")}
+                  aria-expanded={!collapsed}
+                  aria-controls="th-sidebar-inner"
                   onClick={onToggleCollapse}
                 >
                   <IconX size={15} />
@@ -346,6 +354,8 @@ export function Sidebar({
                   ref={toolbarToggle}
                   title={t("sidebar.collapse")}
                   aria-label={t("sidebar.collapse")}
+                  aria-expanded={!collapsed}
+                  aria-controls="th-sidebar-inner"
                   onClick={toggleCollapse}
                 >
                   <IconChevron size={15} />
@@ -354,31 +364,30 @@ export function Sidebar({
             </div>
           </div>
 
-          {liveSummaries.length > 0 && (
-            <div className="th-sidebar-live">
-              <div className="th-sidebar-live-label">
-                {t("sidebar.sessions")}
-                {totalRunningCount > 0 && (
-                  <span className="th-sidebar-live-count th-overview-card-running" aria-label={t("overview.runningAria", { n: totalRunningCount })}>
-                    <span className="th-overview-card-running-dot" aria-hidden="true" />
-                    {totalRunningCount}
-                  </span>
-                )}
-              </div>
-              <LiveSessionList
-                summaries={liveSummaries}
-                workspaces={workspaces}
-                sessionLists={sessionLists}
-                onSelect={onSelectTerminal}
-                onOpen={sessionOpen.open}
-                openAttempts={sessionOpen.attempts}
-                showLastLine={false}
-                listClassName="th-sidebar-live-list"
-              />
-            </div>
-          )}
-
           <div className="th-sidebar-body">
+            {liveSummaries.length > 0 && (
+              <div className="th-sidebar-live">
+                <div className="th-sidebar-live-label">
+                  {t("sidebar.sessions")}
+                  {totalRunningCount > 0 && (
+                    <span className="th-sidebar-live-count th-overview-card-running" aria-label={t("overview.runningAria", { n: totalRunningCount })}>
+                      <span className="th-overview-card-running-dot" aria-hidden="true" />
+                      {totalRunningCount}
+                    </span>
+                  )}
+                </div>
+                <LiveSessionList
+                  summaries={liveSummaries}
+                  workspaces={workspaces}
+                  sessionLists={sessionLists}
+                  onSelect={onSelectTerminal}
+                  onOpen={sessionOpen.open}
+                  openAttempts={sessionOpen.attempts}
+                  showLastLine={false}
+                  listClassName="th-sidebar-live-list"
+                />
+              </div>
+            )}
             <div className="th-sidebar-section-label">{t("sidebar.title")}</div>
             <button type="button" className="th-btn-add" onClick={onAddWorkspace}>
               <IconPlus size={14} />
@@ -444,6 +453,8 @@ export function Sidebar({
               ref={railToggle}
               title={t("sidebar.expand")}
               aria-label={t("sidebar.expand")}
+              aria-expanded={!collapsed}
+              aria-controls="th-sidebar-inner"
               onClick={toggleCollapse}
             >
               <IconChevron size={13} />

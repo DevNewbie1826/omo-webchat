@@ -30,6 +30,7 @@
 .th-user-menu-avatar {
   display: grid;
   place-items: center;
+  grid-template-columns: minmax(0, 1fr);
   width: var(--th-space-8);
   height: var(--th-space-8);
   flex: none;
@@ -40,6 +41,9 @@
   font-weight: var(--th-weight-announce);
   line-height: var(--th-type-label-line);
   letter-spacing: var(--th-type-label-tracking);
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .th-user-menu-name {

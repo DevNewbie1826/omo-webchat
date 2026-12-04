@@ -8,7 +8,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 )
 
 type createWorkspaceRequest struct {
@@ -28,13 +30,16 @@ type chatResponse struct {
 	Provider    string `json:"provider"`
 	CreatedAt   int64  `json:"createdAt"`
 	LastUsedAt  int64  `json:"lastUsedAt,omitempty"`
+	CanDelete   bool   `json:"canDelete,omitempty"`
+	createdBy   string `json:"-"`
 }
 type workspaceResponse struct {
-	ID    string         `json:"id"`
-	Name  string         `json:"name"`
-	Path  string         `json:"path"`
-	Role  string         `json:"role,omitempty"`
-	Chats []chatResponse `json:"chats"`
+	ID                    string         `json:"id"`
+	Name                  string         `json:"name"`
+	Path                  string         `json:"path"`
+	Role                  string         `json:"role,omitempty"`
+	FollowersCanReadFiles bool           `json:"followersCanReadFiles,omitempty"`
+	Chats                 []chatResponse `json:"chats"`
 }
 
 func projectChat(c cursorstore.Chat) chatResponse {
@@ -44,7 +49,11 @@ func projectChat(c cursorstore.Chat) chatResponse {
 	}
 	createdAt := cursorstore.RecencyMillis(cursorstore.Chat{CreatedAt: c.CreatedAt})
 	lastUsedAt := cursorstore.RecencyMillis(cursorstore.Chat{LastUsedAt: c.LastUsedAt})
-	return chatResponse{ID: c.ID, Name: c.Name, NameSource: c.NameSource, WsID: c.WorkspaceID, CWD: c.CWD, PiSessionID: identity, Provider: "omo", CreatedAt: createdAt, LastUsedAt: lastUsedAt}
+	return chatResponse{
+		ID: c.ID, Name: c.Name, NameSource: c.NameSource, WsID: c.WorkspaceID, CWD: c.CWD,
+		PiSessionID: identity, Provider: "omo", CreatedAt: createdAt, LastUsedAt: lastUsedAt,
+		createdBy: c.CreatedBy,
+	}
 }
 func (s *Server) projectWorkspace(ws cursorstore.Workspace) workspaceResponse {
 	rows := s.cursors.ListChats(ws.ID)
@@ -61,20 +70,35 @@ func (s *Server) projectWorkspace(ws cursorstore.Workspace) workspaceResponse {
 	}
 	return workspaceResponse{ID: ws.ID, Name: ws.Name, Path: ws.Path, Chats: chats}
 }
+
+func (s *Server) projectWorkspaceFor(ws cursorstore.Workspace, userID string, role identity.Role) workspaceResponse {
+	response := s.projectWorkspace(ws)
+	response.Role = role.String()
+	if s.identities != nil {
+		if settings, ok := s.identities.ProjectSettings(ws.ID); ok {
+			response.FollowersCanReadFiles = settings.FollowersCanReadFiles
+		}
+	}
+	for i := range response.Chats {
+		chat := &response.Chats[i]
+		chat.CanDelete = role == identity.RoleOwner || role == identity.RoleEditor && chat.createdBy == userID
+	}
+	return response
+}
+
 func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
 	s.adoptionMu.Lock()
 	defer s.adoptionMu.Unlock()
 	rows := s.cursors.ListWorkspaces()
 	visible := s.visibleProjects(r)
+	principal, _ := auth.PrincipalFrom(r.Context())
 	out := make([]workspaceResponse, 0, len(rows))
 	for _, ws := range rows {
 		role, ok := visible[ws.ID]
 		if !ok {
 			continue
 		}
-		project := s.projectWorkspace(ws)
-		project.Role = role.String()
-		out = append(out, project)
+		out = append(out, s.projectWorkspaceFor(ws, principal.UserID, role))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -202,7 +226,7 @@ func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	response := s.projectWorkspace(ws)
-	response.Role = projectFrom(r.Context()).role.String()
+	principal, _ := auth.PrincipalFrom(r.Context())
+	response := s.projectWorkspaceFor(ws, principal.UserID, projectFrom(r.Context()).role)
 	writeJSON(w, http.StatusOK, response)
 }

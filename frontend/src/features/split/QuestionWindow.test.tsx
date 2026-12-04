@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { I18nValue } from "../../i18n";
 import { I18nContext } from "../../i18n";
+import { completeModalExits } from "../../components/modalExitTestSupport";
 import type { ApprovalRequest, ApprovalResponse } from "./QuestionWindow";
 import { QuestionWindow } from "./QuestionWindow";
 import { QuestionNoticeBand } from "./QuestionNoticeBand";
@@ -515,6 +516,7 @@ describe("QuestionWindow separate modal window", () => {
 				</I18nContext.Provider>,
 			);
 		});
+		completeModalExits();
 		expect(panel()).toBeNull();
 		act(() => {
 			root.render(

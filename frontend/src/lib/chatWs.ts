@@ -3,6 +3,7 @@ import type { WsHandlers } from "./ws";
 import { notifyUnauthorized } from "./api";
 import { sessionExpired } from "../features/auth/auth";
 import { parseChatServerFrame as parseFrame } from "./chatWsParse";
+import { parseAccessChangedFrame } from "./chatWsParseAccess";
 import { sanitizeJson } from "./chatWsParseFields";
 import type { FallbackApprovalFrame } from "./chatWsParseFallback";
 import { frameTypeOf, parseServerFrame } from "./contract/types_gen";
@@ -242,6 +243,7 @@ export interface ChatClient {
 
 export interface ChatHandlers {
   readonly getHistoryResume?: () => ct.HistoryResumeCursor | undefined;
+  readonly onAccessChanged?: (frame: ct.AccessChangedFrame, connection?: number) => void;
   /** Monotonic socket number, allocated when the socket starts CONNECTING. */
   readonly onAttempt?: (connection: number) => void;
   readonly onOpen?: (connection?: number) => void;
@@ -343,6 +345,11 @@ export const connectChat: ChatConnector = (handlers) => {
         // delivered below.
       } else if (frameTypeOf(msg) === "hello") {
         return; // late or replayed hello: not a session frame
+      }
+      if (frameTypeOf(msg) === "access.changed") {
+        const frame = parseAccessChangedFrame(msg);
+        if (frame) handlers.onAccessChanged?.(frame, connection);
+        return;
       }
       const frame = parseChatServerFrame(msg);
       if (frame) handlers.onFrame(frame, connection); // null drops unknown/malformed silently (R1)

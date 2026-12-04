@@ -8,6 +8,7 @@ import { useT } from "../../i18n";
 import type { ChatConnector } from "../../lib/chatWs";
 import { FileBrowser } from "../terminal/FileBrowser";
 import type { ChatSessionRef } from "../workspace/workspace";
+import { PROJECT_PERMISSIONS } from "../workspace/projectPermissions";
 import { QuestionNoticeBand } from "./QuestionNoticeBand";
 import { QuestionWindow } from "./QuestionWindow";
 import type { ApprovalRequest, ApprovalResponse } from "./QuestionWindow";
@@ -28,6 +29,7 @@ import type { SplitDir } from "./paneTree";
 import { mergeTranscriptItems } from "./useChatFrameState";
 import { sendErrorDetail } from "./useChatFrameHandler";
 import { useChatSession } from "./useChatSession";
+import { useProjectAccess } from "./useProjectAccess";
 import { useUpdateDialog } from "./useUpdateDialog";
 
 /** Every thinking level; an authoritative unknown value is still listed. */
@@ -114,6 +116,7 @@ export interface ChatPaneProps {
   readonly onSplit: (dir: SplitDir) => void;
   readonly onClose: () => void;
   readonly onOpenSidebar: () => void;
+  readonly sidebarExpanded?: boolean;
   readonly onNewChat?: () => void;
   readonly connect: ChatConnector;
   readonly notify: (msg: string, kind?: ToastKind) => void;
@@ -135,7 +138,8 @@ function ChatPaneFallback({ error, retry, props }: {
       <header className="th-termhead">
         {props.resizeControl}
         <button type="button" className="th-btn-icon th-mobile-menu" title={t("sidebar.expand")}
-          aria-label={t("sidebar.expand")} onClick={props.onOpenSidebar}>
+          aria-label={t("sidebar.expand")} aria-expanded={props.sidebarExpanded ?? false}
+          aria-controls="th-sidebar-content" onClick={props.onOpenSidebar}>
           <IconMenu size={16} />
         </button>
         <span className="th-termhead-name" title={props.chatSession.cwd}>{props.chatSession.name}</span>
@@ -173,6 +177,7 @@ function ChatPaneContent({
   onSplit,
   onClose,
   onOpenSidebar,
+  sidebarExpanded = false,
   onNewChat,
   connect,
   notify,
@@ -195,8 +200,12 @@ function ChatPaneContent({
   const disconnectTitleId = useId();
   const originalTitleId = useId();
   const [inspectedOriginal, setInspectedOriginal] = useState<{ text: string; trigger: HTMLButtonElement } | null>(null);
-  const chat = useChatSession(chatSession, connect, onChatName);
+  const access = useProjectAccess(chatSession, connect);
+  const chat = useChatSession(chatSession, access.connect, onChatName);
   const update = useUpdateDialog(chat.commands, chat.submit);
+  useEffect(() => {
+    if (showFiles && !access.canReadFiles) setShowFiles(false);
+  }, [access.canReadFiles, showFiles]);
   // Question/approval surfaces: a one-line notice band in the column (where
   // the inline dock lived) plus a separate modal window per pending request.
   // A newly arrived request opens its window — the blocking surfaces' focus
@@ -424,6 +433,8 @@ function ChatPaneContent({
           className="th-btn-icon th-mobile-menu"
           title={t("sidebar.expand")}
           aria-label={t("sidebar.expand")}
+          aria-expanded={sidebarExpanded}
+          aria-controls="th-sidebar-content"
           onClick={onOpenSidebar}
         >
           <IconMenu size={16} />
@@ -431,23 +442,25 @@ function ChatPaneContent({
         <span className="th-termhead-name" title={chatSession.cwd}>{chatSession.name}</span>
         <span className="th-provider-badge" data-provider={chatSession.provider}>{chatSession.provider}</span>
         <div className="th-termhead-group">
-          <button
-            type="button"
-            className={`th-btn-icon th-files-toggle${showFiles ? " th-files-toggle--on" : ""}`}
-            title={t("chat.header.files")}
-            aria-label={t("chat.header.files")}
-            aria-pressed={showFiles}
-            onClick={() => setShowFiles((visible) => !visible)}
-          >
-            {showFiles ? <IconFolderOpen size={16} /> : <IconFolder size={16} />}
-          </button>
+          {access.canReadFiles ? (
+            <button
+              type="button"
+              className={`th-btn-icon th-files-toggle${showFiles ? " th-files-toggle--on" : ""}`}
+              title={t("chat.header.files")}
+              aria-label={t("chat.header.files")}
+              aria-pressed={showFiles}
+              onClick={() => setShowFiles((visible) => !visible)}
+            >
+              {showFiles ? <IconFolderOpen size={16} /> : <IconFolder size={16} />}
+            </button>
+          ) : null}
           <button
             type="button"
             className="th-btn th-btn--ghost th-btn-icon th-chat-resync-btn"
             title={resyncLabel}
             aria-label={resyncLabel}
             aria-busy={chat.resyncBusy}
-            disabled={chat.resyncDisabled || chat.running || chat.isCompacting}
+            disabled={access.removed || chat.resyncDisabled || chat.running || chat.isCompacting}
             onClick={() => chat.resync()}
           >
             <svg
@@ -474,6 +487,7 @@ function ChatPaneContent({
             className="th-btn-icon th-btn-icon--danger th-disconnect-btn"
             title={t("chat.header.disconnect")}
             aria-label={t("chat.header.disconnect")}
+            disabled={access.removed}
             onClick={() => setShowDisconnect(true)}
           >
             <IconPower size={14} />
@@ -665,6 +679,23 @@ function ChatPaneContent({
             {t(closedNoticeText)}
           </div>
         )}
+        {access.role === "follower" && !access.removed ? (
+          <div className="th-project-access-notice" role="status">{t("chat.followingProject")}</div>
+        ) : null}
+        {access.removed ? (
+          <div className="th-project-access-notice th-project-access-notice--removed" role="alert">
+            <span className="th-project-access-message">{t("chat.accessRemoved")}</span>
+            <button
+              type="button"
+              className="th-btn-icon th-project-access-close"
+              title={t("chat.header.closePane")}
+              aria-label={t("chat.header.closePane")}
+              onClick={onClose}
+            >
+              <IconX size={14} />
+            </button>
+          </div>
+        ) : null}
         <ChatComposer
           session={chatSession}
           commands={chat.commands}
@@ -673,28 +704,29 @@ function ChatPaneContent({
           questionTarget={composerQuestionTarget}
           questionTargets={composerQuestionTargets}
           isCompacting={chat.isCompacting}
-          disabled={chat.externalWriteDetected}
+          disabled={chat.externalWriteDetected || !access.canSendMessages}
           retryDraft={chat.retryDraft}
           onSubmit={update.submit}
           onSteer={chat.steer}
           onStop={chat.stop}
-          {...(onNewChat ? { onNewChat } : {})}
+          {...(onNewChat && access.canCreateChat ? { onNewChat } : {})}
           provider={chatSession.provider}
           cwd={chatSession.cwd}
           imageSupported={imageSupported}
         />
       </div>
-      {showFiles && (
+      {showFiles && access.canReadFiles ? (
         <FileBrowser
           path={chatSession.cwd}
           wsId={chatSession.wsId}
           tmId={chatSession.id}
+          readOnly={!PROJECT_PERMISSIONS[access.role].writeFiles}
           onClose={() => setShowFiles(false)}
           notify={notify}
           width={filePanelWidth}
           onWidthChange={setFilePanelWidth}
         />
-      )}
+      ) : null}
       {update.dialog}
       {inspectedOriginal && (
         <ModalDialog open labelledBy={originalTitleId} closeLabel={t("common.close")}
@@ -725,6 +757,7 @@ function ChatPaneContent({
               <button
                 type="button"
                 className="th-btn th-btn--danger"
+                disabled={access.removed}
                 onClick={() => {
                   setShowDisconnect(false);
                   if (chat.disconnect()) {

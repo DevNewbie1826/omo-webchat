@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { I18nValue } from "../../i18n";
 import { I18nContext } from "../../i18n";
+import { completeModalExits } from "../../components/modalExitTestSupport";
 import type { ApprovalRequest, ApprovalResponse } from "./QuestionWindow";
 import { QuestionWindow } from "./QuestionWindow";
 
@@ -182,6 +183,7 @@ describe("QuestionWindow stacked-dialog focus ownership (R2)", () => {
 				new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
 			);
 		});
+		completeModalExits();
 
 		// The exact reviewer repro: one dialog remains, yet typing must NOT
 		// reach the background composer. The surviving dialog owns focus — the
@@ -276,6 +278,7 @@ describe("QuestionWindow stacked-dialog focus ownership (R2)", () => {
 		renderStack();
 		// ChatPane folds the top window first: a dialog remains, no handoff.
 		renderWithUpperClosed();
+		completeModalExits();
 		expect(focusComposer).not.toHaveBeenCalled();
 
 		// Then the last window folds too (both surfaces stay mounted, as in
@@ -302,6 +305,7 @@ describe("QuestionWindow stacked-dialog focus ownership (R2)", () => {
 				</I18nContext.Provider>,
 			);
 		});
+		completeModalExits();
 		expect(focusComposer).toHaveBeenCalledTimes(1);
 		expect(document.activeElement).toBe(composer);
 	});

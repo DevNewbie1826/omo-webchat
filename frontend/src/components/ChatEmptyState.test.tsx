@@ -165,4 +165,23 @@ describe("ChatEmptyState", () => {
     expect(onNewWorkspace).not.toHaveBeenCalled();
     expect(onOpenSidebar).not.toHaveBeenCalled();
   });
+
+  it("offers a workspace action instead of New chat when all projects are followers", () => {
+    const onNewWorkspace = vi.fn();
+    const onNewChat = vi.fn();
+    renderState({
+      mobile: true,
+      workspaces: [{ ...workspace("ws-shared"), role: "follower" }],
+      onNewWorkspace,
+      onNewChat,
+    });
+
+    const primary = container.querySelector<HTMLButtonElement>(".th-empty-cta");
+    expect(primary?.textContent).toContain("empty.newWorkspace");
+    expect(primary?.textContent).not.toContain("empty.newChat");
+
+    act(() => primary?.click());
+    expect(onNewWorkspace).toHaveBeenCalledOnce();
+    expect(onNewChat).not.toHaveBeenCalled();
+  });
 });

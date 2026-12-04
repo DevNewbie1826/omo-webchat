@@ -27,6 +27,7 @@ import "./styles/login.css";
 import "./styles/confirm-dialog.css";
 import "./styles/new-chat-dialog.css";
 import "./styles/chat-pane.css";
+import "./styles/project-access.css";
 import "./styles/chat-transcript.css";
 import "./styles/chat-composer.css";
 import "./styles/tool-card.css";

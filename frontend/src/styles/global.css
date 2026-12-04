@@ -136,24 +136,36 @@ ol {
   *,
   *::before,
   *::after {
-    /* Global reduced-motion policy: animations and transitions collapse to
-       zero duration and a single iteration; the login card keeps an
-       opacity-only cross-fade below. Components must convey state by
-       text/glyph alone under this preference. */
-    animation: none !important;
-    transition: none !important;
+    /* Keep state feedback and opacity fades. Positional transitions are
+       excluded globally; moving surfaces below use opacity-only motion. */
+    transition-property: opacity, color, background-color, border-color, box-shadow, fill, stroke !important;
+    transition-duration: var(--th-dur-fast) !important;
+    transition-delay: 0s !important;
+    transition-timing-function: var(--th-ease-out) !important;
   }
 
   .th-login-card {
     animation: th-login-fade-in var(--th-dur-fast) var(--th-ease-out) !important;
   }
 
-  /* The universal rule above does not match view-transition pseudos. Duration
-     0 keeps the UA fade keyframes and jumps to their end state; animation: none
-     would leave the old and new snapshots stacked for a frame. */
+  .th-modal-overlay,
+  .th-backdrop {
+    animation: th-fade-in var(--th-dur-fast) var(--th-ease-out) !important;
+  }
+
+  .th-modal {
+    animation: th-modal-fade-in var(--th-dur-fast) var(--th-ease-out) !important;
+  }
+
+  .th-modal-overlay[data-state="closing"] {
+    animation: th-modal-fade-out var(--th-dur-fast) var(--th-ease-out) forwards !important;
+  }
+
+  /* The universal rule above does not match view-transition pseudos. Keep the
+     browser's opacity crossfade while avoiding all spatial movement. */
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: 0s !important;
+    animation-duration: var(--th-dur-fast) !important;
     animation-delay: 0s !important;
   }
 }

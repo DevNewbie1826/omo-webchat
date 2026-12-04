@@ -103,7 +103,6 @@
 
 @keyframes th-empty-rise {
   from {
-    opacity: 0;
     transform: translateY(var(--th-space-2));
   }
 }

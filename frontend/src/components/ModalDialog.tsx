@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IconX } from "./icons";
@@ -9,16 +9,20 @@ export interface ModalDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly labelledBy?: string;
+  readonly id?: string;
   readonly closeLabel?: string;
   readonly initialFocusSelector?: string;
-  /** Layout variant: "media" widens the panel for photo viewing. */
-  readonly variant?: "default" | "media";
+  /** Layout variants widen a media panel or pin a compact sheet to the viewport bottom. */
+  readonly variant?: "default" | "media" | "sheet";
   readonly children: ReactNode;
 }
 
-export function ModalDialog({ open, onClose, labelledBy, closeLabel = "Close", initialFocusSelector, variant = "default", children }: ModalDialogProps) {
+export function ModalDialog({ open, onClose, labelledBy, id, closeLabel = "Close", initialFocusSelector, variant = "default", children }: ModalDialogProps) {
+  const [mounted, setMounted] = useState(open);
   const panelRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const selectorRef = useRef(initialFocusSelector);
@@ -29,14 +33,31 @@ export function ModalDialog({ open, onClose, labelledBy, closeLabel = "Close", i
   // Reactive top-state: only the top dialog advertises aria-modal. Lower
   // dialogs are made inert + aria-hidden imperatively by the stack.
   const isTop = useSyncExternalStore(modalStack.subscribe, () => modalStack.isTop(token));
+  const close = useCallback(() => {
+    if (openRef.current) onCloseRef.current();
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (open) setMounted(true);
+  }, [open]);
+
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    if (!mounted || !overlay) return;
+    const finishExit = (event: AnimationEvent): void => {
+      if (event.target === overlay && !openRef.current) setMounted(false);
+    };
+    overlay.addEventListener("animationend", finishExit);
+    return () => overlay.removeEventListener("animationend", finishExit);
+  }, [mounted]);
+
+  useEffect(() => {
+    if (!open || !mounted) return;
     const entry: ModalStackEntry = {
       token,
       getPanel: () => panelRef.current,
       getOverlay: () => overlayRef.current,
-      getOnClose: () => onCloseRef.current,
+      getOnClose: () => close,
       focusInitial: () => {
         const panel = panelRef.current;
         if (!panel) return;
@@ -48,30 +69,37 @@ export function ModalDialog({ open, onClose, labelledBy, closeLabel = "Close", i
     };
     modalStack.push(entry);
     return () => modalStack.remove(token);
-  }, [open, token]);
+  }, [close, mounted, open, token]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return createPortal(
-    <div ref={overlayRef} className="th-modal-overlay">
+    <div
+      ref={overlayRef}
+      className={`th-modal-overlay${variant === "sheet" ? " th-modal-overlay--sheet" : ""}`}
+      data-state={open ? "open" : "closing"}
+      aria-hidden={!open || undefined}
+      {...(!open ? { inert: "" } : {})}
+    >
       <button
         type="button"
         className="th-modal-backdrop"
         tabIndex={-1}
         aria-label={closeLabel}
         onClick={() => {
-          if (modalStack.isTop(token)) onClose();
+          if (modalStack.isTop(token)) close();
         }}
       />
       <div
         ref={panelRef}
-        className={variant === "media" ? "th-modal th-modal--media" : "th-modal"}
-        role="dialog"
+        id={id}
+        className={`th-modal${variant === "media" ? " th-modal--media" : ""}${variant === "sheet" ? " th-modal--sheet" : ""}`}
+        role={open ? "dialog" : undefined}
         aria-modal={isTop ? "true" : undefined}
         aria-labelledby={labelledBy}
         tabIndex={-1}
       >
-        <button type="button" className="th-modal-close" onClick={onClose} aria-label={closeLabel} title={closeLabel}>
+        <button type="button" className="th-modal-close" onClick={close} aria-label={closeLabel} title={closeLabel}>
           <IconX size={15} />
         </button>
         {children}

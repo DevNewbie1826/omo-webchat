@@ -96,6 +96,36 @@ describe("SessionPicker chooser pane", () => {
     expect(container.querySelector(".th-picker-pane-create button")).not.toBeNull();
   });
 
+  it.each([
+    { role: "owner" as const, canCreate: true },
+    { role: "editor" as const, canCreate: true },
+    { role: "follower" as const, canCreate: false },
+  ])("shows chat creation for the $role role only when allowed", ({ role, canCreate }) => {
+    renderPicker(makeProps({ workspaces: [{ ...workspace("ws-1"), role }] }));
+
+    expect(container.querySelector(".th-picker-pane-create button") !== null).toBe(canCreate);
+  });
+
+  it("does not offer Force open to a follower after a session-active result", async () => {
+    const workspaceFollower = { ...workspace("ws-1"), role: "follower" as const };
+    const session = { id: "chat-1", name: "Shared chat", source: "stored" as const, recencyMs: 1 };
+    const onOpenSession = vi.fn(async () => "session-active" as const);
+    renderPicker(makeProps({
+      workspaces: [workspaceFollower],
+      sessionLists: new Map([[workspaceFollower.id, [session]]]),
+      onOpenSession,
+    }));
+    const row = container.querySelector<HTMLButtonElement>(".th-picker-pane-item");
+    if (!row) throw new Error("expected follower-readable chat row");
+    act(() => row.click());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain("sidebar.tm.sessionActive");
+    expect(container.textContent).not.toContain("sidebar.tm.forceOpen");
+  });
+
   it("tiers the hero on the pane's block size and keeps the chooser reachable in short panes", () => {
     const splitCss = readFileSync("src/styles/split-view.css", "utf8");
 

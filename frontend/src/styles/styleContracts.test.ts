@@ -26,9 +26,6 @@ const stats = readStyle("system-stats");
 const login = readStyle("login");
 const approvalDock = readStyle("approval-dock");
 const questionWindow = readStyle("question-window");
-const allStyles = ["app-empty", "chat-transcript", "home-live", "login", "sidebar", "sidebar-live"]
-  .map(readStyle)
-  .join("\n");
 // Vite's glob supplies only the complete stylesheet inventory. Contract
 // assertions read each path through node:fs so every run observes current disk
 // bytes rather than a transformed or cached CSS module payload.
@@ -385,13 +382,6 @@ describe("visual accessibility contracts", () => {
     for (const name of ["--th-ease", "--th-ease-out", "--th-ease-in-out", "--th-ease-spring", "--th-ease-linear"]) {
       expect(tokenValue(name), `${name} must exist`).not.toBe("");
     }
-  });
-
-  it("globally disables motion when reduced motion is requested", () => {
-    const reducedMotion = global.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]+)\}\s*$/)?.[1];
-    expect(reducedMotion).toContain("animation: none !important");
-    expect(reducedMotion).toContain("transition: none !important");
-    expect(allStyles).not.toContain("th-pulse");
   });
 
   it("keeps provider identity visible outside the compact chat header", () => {
@@ -1045,14 +1035,14 @@ describe("main-screen running-sessions contracts", () => {
     expect(declarationValue(block, "overflow-x")).toBe("hidden");
   });
 
-  it("styles the header as a sentence-case micro label with the count at the far edge", () => {
+  it("styles the header as a sentence-case secondary label with the count at the far edge", () => {
     const label = ruleBody(homeLive, ".th-home-live-label");
     expect(declarationValue(label, "display")).toBe("flex");
     expect(declarationValue(label, "align-items")).toBe("center");
-    expect(declarationValue(label, "font-size")).toBe("var(--th-type-micro-size)");
+    expect(declarationValue(label, "font-size")).toBe("var(--th-type-secondary-size)");
     expect(declarationValue(label, "font-weight")).toBe("var(--th-weight-emphasize)");
-    expect(declarationValue(label, "line-height")).toBe("var(--th-type-micro-line)");
-    expect(declarationValue(label, "letter-spacing")).toBe("var(--th-type-micro-tracking)");
+    expect(declarationValue(label, "line-height")).toBe("var(--th-type-secondary-line)");
+    expect(declarationValue(label, "letter-spacing")).toBe("var(--th-type-secondary-tracking)");
     expect(declarationValue(label, "text-transform")).not.toBe("uppercase");
     expect(declarationValue(label, "color")).toBe("var(--th-muted)");
     const count = ruleBody(homeLive, ".th-home-live-count");
@@ -1328,20 +1318,20 @@ describe("pinned live-session section contracts", () => {
         .replace(/calc|px/g, "")});`,
     )() as number;
 
-  it("pins the section with flex none and a bounded internal scrollport", () => {
+  it("leaves the sidebar body as the only scrollport", () => {
     const section = ruleBody(sidebarLive, ".th-sidebar-live");
     expect(declarationValue(section, "flex")).toBe("none");
-    expect(declarationValue(section, "max-height")).toBe("min(30vh, 216px)");
-    expect(declarationValue(section, "overflow-y")).toBe("auto");
+    expect(declarationValue(section, "max-height")).toBe("");
+    expect(declarationValue(section, "overflow-y")).toBe("");
   });
 
-  it("clamps every compact live row's name to one ellipsized line at the label tier", () => {
+  it("wraps compact live row names at the label tier", () => {
     const name = ruleBody(sidebarLive, ".th-sidebar-live-list .th-overview-card-name");
     expect(declarationValue(name, "font-size")).toBe("var(--th-type-label-size)");
     expect(declarationValue(name, "min-width")).toBe("0");
-    expect(declarationValue(name, "overflow")).toBe("hidden");
-    expect(declarationValue(name, "text-overflow")).toBe("ellipsis");
-    expect(declarationValue(name, "white-space")).toBe("nowrap");
+    expect(declarationValue(name, "overflow-wrap")).toBe("anywhere");
+    expect(declarationValue(name, "text-overflow")).toBe("");
+    expect(declarationValue(name, "white-space")).toBe("normal");
     // The done/DAG meta row no longer renders anywhere, so no meta styling
     // may linger in either sheet or in the shared overview card styles.
     expect(sidebarLive.includes("th-overview-card-meta")).toBe(false);
@@ -1457,7 +1447,7 @@ describe("scroll-to-bottom narrow placement contracts", () => {
   it("fades the scroll body over the button band instead of reserving a strip", () => {
     expect(narrowBlock, "narrow container block").not.toBe("");
     expect(narrowBlock, "no opaque reserved strip").not.toMatch(/padding-bottom/);
-    const fade = ruleBody(narrowBlock, ".th-chat-scrollport:has(> .th-chat-scroll-bottom) > .th-chat-body");
+    const fade = ruleBody(narrowBlock, ".th-chat-scrollport:has(> .th-chat-scroll-bottom) > .th-chat-transcript-content");
     expect(fade, "bottom fade rule").not.toBe("");
     const mask = declarationValue(fade, "mask-image");
     expect(mask).toMatch(/^linear-gradient\(to bottom,/);
@@ -1654,15 +1644,15 @@ describe("coarse-pointer shell hit-area contracts (G40)", () => {
     expect(declarationValue(ruleBody(split, ".th-picker-pane > select"), "width")).toBe("100%");
   });
 
-  it("collapses the workspace row actions into one overflow trigger whose menu keeps every action at 44px", () => {
+  it("keeps overflow actions above 44px through the menu entrance scale", () => {
     // Three 44px workspace actions cannot fit beside the disclosure and the
     // workspace identity inside the 264px shell, so touch rows open an
     // overflow popover behind one 44px trigger (SessionTree.tsx); the menu
-    // items keep the full 44px target so no action drops below the G40
-    // minimum, and the trigger label exists in both locales.
+    // items use the 48px token so the entrance scale keeps the target above
+    // G40's 44px minimum, and the trigger label exists in both locales.
     const item = ruleBody(sessionTree, ".th-tree-overflow-item");
     expect(item, "overflow item rule").not.toBe("");
-    expect(declarationValue(item, "min-height")).toBe("var(--th-space-11)");
+    expect(declarationValue(item, "min-height")).toBe("var(--th-space-12)");
     const en = JSON.parse(readFileSync("src/i18n/locales/en.json", "utf8")) as Record<string, string>;
     const ko = JSON.parse(readFileSync("src/i18n/locales/ko.json", "utf8")) as Record<string, string>;
     expect(en["sidebar.ws.moreActions"], "en sidebar.ws.moreActions").toBeDefined();

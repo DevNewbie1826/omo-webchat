@@ -32,6 +32,10 @@
   animation: th-fade-in var(--th-dur) var(--th-ease);
 }
 
+.th-modal-overlay[data-state="closing"] {
+  animation: th-modal-fade-out var(--th-dur) var(--th-ease-in-out) forwards;
+}
+
 .th-modal-backdrop {
   position: absolute;
   inset: 0;
@@ -81,6 +85,24 @@
   }
 }
 
+@keyframes th-modal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes th-modal-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .th-modal-close {
   position: absolute;
   top: 6px;
@@ -115,6 +137,30 @@
 .th-modal--media {
   width: auto;
   max-width: min(96vw, 1400px);
+}
+
+@media (max-width: 768px) {
+  .th-modal-overlay--sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .th-modal--sheet {
+    width: 100%;
+    max-width: none;
+    max-height: calc(var(--th-vh-unit, 1dvh) * 100);
+    padding-bottom: var(--th-space-4);
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: var(--th-radius-xl) var(--th-radius-xl) 0 0;
+  }
+
+  .th-modal--sheet::after {
+    content: "";
+    flex: none;
+    height: env(safe-area-inset-bottom);
+  }
 }
 
 .th-modal--media .th-modal-media-image {

@@ -732,6 +732,7 @@ describe("token contrast contracts (WCAG 2.1)", () => {
       ["session-tree.css", ".th-tree-more:disabled", "--th-disabled-fg", "--th-disabled-bg"],
       ["new-chat-dialog.css", ".th-provider-card:has(input:disabled)", "--th-disabled-fg", "--th-disabled-bg"],
       ["settings-menu.css", ".th-settings-size-btn:disabled", "--th-disabled-fg", "--th-disabled-bg"],
+      ["split-view.css", ".th-picker-pane-item:disabled", "--th-disabled-fg", "--th-disabled-bg"],
     ] as const;
     const failures: string[] = [];
     for (const [file, selector, expectedFg, expectedBg] of componentPairs) {

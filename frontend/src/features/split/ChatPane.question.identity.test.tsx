@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { completeModalExits } from "../../components/modalExitTestSupport";
 import { renderChatPane, requireElement } from "./chatPaneTestHarness";
 
 const approval = { type: "approval", sessionId: "chat-1", id: "permission", method: "confirm" } as const;
@@ -136,6 +137,7 @@ describe("question request ownership", () => {
     act(() => deliver({ ...question, nonBlocking: false })); click("Go"); input(".th-approval-question-comment", "keep me");
     // When the window collapses (Escape) and reopens from the band.
     act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    completeModalExits();
     expect(document.querySelector(".th-modal")).toBeNull();
     expect(container.querySelector(".th-question-band")).not.toBeNull();
     click("approval.band.open");

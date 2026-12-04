@@ -1413,10 +1413,10 @@ export function ChatTranscript({
   });
 
   return (
-    <div className="th-chat-scrollport">
-      <div className="th-chat-body" ref={scrollRef} tabIndex={0} onScroll={onTranscriptScroll}
-        onClickCapture={onDisclosureClickCapture} onClick={onDisclosureClick}
-        onTransitionEndCapture={onDisclosureTransitionEnd}>
+    <div className="th-chat-scrollport th-chat-body" ref={scrollRef} tabIndex={0} onScroll={onTranscriptScroll}
+      onClickCapture={onDisclosureClickCapture} onClick={onDisclosureClick}
+      onTransitionEndCapture={onDisclosureTransitionEnd}>
+      <div className="th-chat-transcript-content">
         <div className="th-chat-content" ref={contentRef}>
           {historyFailedEmpty && (
             <div className="th-chat-history-failed" role="status">

@@ -26,14 +26,16 @@ let paths: string[];
 let liveWorkspaces: Workspace[];
 let mounted: boolean;
 const notify = vi.fn();
+let translate: (key: string) => string;
 function Probe() {
-  current = useWorkspaces({ layout, notify, t: key => key, confirm: async () => true });
+  current = useWorkspaces({ layout, notify, t: translate, confirm: async () => true });
   return null;
 }
 beforeEach(async () => {
   vi.useFakeTimers(); vi.setSystemTime(1000);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.clear(); paths = []; pages = []; touches = []; touchStatuses = new Map(); notify.mockClear();
+  translate = key => key;
   liveWorkspaces = [workspace]; mounted = true;
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://localhost");
@@ -91,6 +93,36 @@ it("persists explicit use without blocking local activation and rejects older us
   expect(rows()?.[0]).toEqual(["web", 1800]);
 });
 
+it.each([403, 404, null] as const)("does not report an error when touch is denied or a follower no-ops (%s)", async status => {
+  if (status === null) act(() => current.setWorkspaces([{ ...workspace, role: "follower" }]));
+  else touchStatuses.set(0, status);
+  act(() => current.markSessionUsed("ws", "web"));
+
+  if (status !== null) await act(async () => touches[0]?.resolve({ recencyMs: 0 }));
+
+  expect(rows()).toEqual([["disk", 100], ["web", 80]]);
+  expect(paths.filter(path => path.endsWith("/touch"))).toEqual(
+    status === null ? [] : ["POST /api/workspaces/ws/chats/web/touch"],
+  );
+  expect(notify).not.toHaveBeenCalled();
+});
+
+it("uses the active locale when session-use persistence fails", async () => {
+  // Given: the request starts while the interface is Korean.
+  touchStatuses.set(0, 500);
+  translate = key => key === "toast.sessionUseError" ? "최근 활동을 업데이트하지 못했습니다" : key;
+  await act(async () => root.render(<Probe />));
+  act(() => current.markSessionUsed("ws", "web"));
+
+  // When: the user changes the interface to English before the request fails.
+  translate = key => key === "toast.sessionUseError" ? "Could not update this session's recent activity" : key;
+  await act(async () => root.render(<Probe />));
+  await act(async () => touches[0]?.resolve({ recencyMs: 0 }));
+
+  // Then: the operation-specific error uses the currently selected language.
+  expect(notify).toHaveBeenCalledExactlyOnceWith("Could not update this session's recent activity", "error");
+});
+
 it.each([true, false])("retains an older successful use when the newer use fails (successFirst=%s)", async successFirst => {
   // Given: A and B overlap, but only A will persist successfully.
   touchStatuses.set(1, 500);
@@ -109,7 +141,7 @@ it.each([true, false])("retains an older successful use when the newer use fails
   await act(async () => touches[last]?.resolve({ recencyMs: last === 0 ? 900 : 0 }));
   // Then: A's confirmed use survives B's rollback.
   expect(rows()).toEqual([["web", 900], ["disk", 100]]);
-  expect(notify).toHaveBeenCalledExactlyOnceWith("toast.error", "error");
+  expect(notify).toHaveBeenCalledExactlyOnceWith("toast.sessionUseError", "error");
 });
 
 it.each([true, false])("ignores old use responses after the same ID is recreated (successFirst=%s)", async successFirst => {
@@ -207,7 +239,7 @@ it("rolls back optimistic use and reports failure when the endpoint returns malf
   await act(async () => touches[0]?.resolve({ recencyMs: Number.NaN }));
   // Then
   expect(rows()).toEqual([["disk", 100], ["web", 80]]);
-  expect(notify).toHaveBeenCalledWith("toast.error", "error");
+  expect(notify).toHaveBeenCalledWith("toast.sessionUseError", "error");
 });
 
 it("retains newer title metadata when an earlier use response completes", async () => {
@@ -316,4 +348,31 @@ it("disarms the recency cadence on unmount", async () => {
   await act(async () => vi.advanceTimersByTime(RECENCY_REFRESH_INTERVAL_MS * 3));
   // Then: only the harness's first page was ever requested.
   expect(paths.filter(path => path === "GET /api/workspaces/ws/sessions")).toHaveLength(1);
+});
+
+it("marks a workspace access removed when its chat reports revoked access", () => {
+  // Given: the loaded chat session exposes its project access transition.
+  const session = current.sessions.get("web");
+  if (!session) throw new Error("expected the loaded workspace chat session");
+  const onAccessRemoved = session.onAccessRemoved;
+  if (!onAccessRemoved) throw new Error("expected the session access-removal callback");
+
+  // When: the chat session reports access_revoked through that public callback.
+  act(() => onAccessRemoved());
+
+  // Then: the sidebar's workspace record carries the revoked state.
+  expect(current.workspaces).toEqual([{ ...workspace, accessRemoved: true }]);
+});
+
+it("clears stale access-removed state when a live role update restores membership", () => {
+  // Given: the workspace is revoked and a new live chat reports role changes.
+  act(() => current.setWorkspaces([{ ...workspace, role: "follower", accessRemoved: true }]));
+  const session = current.sessions.get("web");
+  if (!session?.onRoleChange) throw new Error("expected the live role-change callback");
+
+  // When: the live chat reports the user's restored editor role.
+  act(() => session.onRoleChange?.("editor"));
+
+  // Then: the sidebar no longer labels an accessible project as removed.
+  expect(current.workspaces).toEqual([{ ...workspace, role: "editor", accessRemoved: false }]);
 });

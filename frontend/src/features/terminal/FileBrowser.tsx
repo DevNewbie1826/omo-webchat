@@ -14,13 +14,14 @@ export interface FileBrowserProps {
   readonly path: string;
   readonly wsId: string;
   readonly tmId: string;
+  readonly readOnly?: boolean;
   readonly onClose: () => void;
   readonly notify: (msg: string, kind?: ToastKind) => void;
   readonly width: number;
   readonly onWidthChange: (px: number) => void;
 }
 
-export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthChange }: FileBrowserProps) {
+export function FileBrowser({ path, wsId, tmId, readOnly = false, onClose, notify, width, onWidthChange }: FileBrowserProps) {
   const { t, lang } = useT();
   const FILES_PANEL_MIN = 240;
   const FILES_PANEL_MAX = 720;
@@ -71,7 +72,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
 
   const upload = useCallback(
     async (files: readonly File[]): Promise<void> => {
-      if (files.length === 0 || uploadingRef.current) return;
+      if (readOnly || files.length === 0 || uploadingRef.current) return;
       uploadingRef.current = true;
       setUploading(true);
       try {
@@ -86,7 +87,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
         setDragOver(false);
       }
     },
-    [wsId, tmId, notify, t],
+    [wsId, tmId, notify, readOnly, t],
   );
 
   const onChooseFiles = (ev: ChangeEvent<HTMLInputElement>): void => {
@@ -98,6 +99,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
 
   const onDrop = (ev: DragEvent<HTMLDivElement>): void => {
     ev.preventDefault();
+    if (readOnly) return;
     void upload(Array.from(ev.dataTransfer.files));
   };
 
@@ -154,6 +156,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
       style={{ "--th-files-width": `${width}px` } as React.CSSProperties}
       onDragOver={(ev) => {
         ev.preventDefault();
+        if (readOnly) return;
         setDragOver(true);
       }}
       onDragLeave={(ev) => {
@@ -201,6 +204,7 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
           path={editing.path}
           name={editing.name}
           wsId={wsId}
+          readOnly={readOnly}
           {...(closeRequest ? { requestClose: closeRequest } : {})}
           onClose={(target) => {
             if (target === "browser") onClose();
@@ -210,30 +214,32 @@ export function FileBrowser({ path, wsId, tmId, onClose, notify, width, onWidthC
         />
       ) : (
         <>
-          <div
-            className={`th-files-drop${uploading ? " th-files-drop--busy" : ""}`}
-            aria-busy={uploading}
-          >
-            <IconUpload size={15} />
-            <span>{uploading ? t("files.uploading") : t("files.uploadHint")}</span>
-            <button
-              type="button"
-              className="th-btn th-btn--ghost th-files-choose"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
+          {readOnly ? null : (
+            <div
+              className={`th-files-drop${uploading ? " th-files-drop--busy" : ""}`}
+              aria-busy={uploading}
             >
-              {t("files.choose")}
-            </button>
-            <input
-              ref={fileInputRef}
-              className="th-files-input"
-              type="file"
-              multiple
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={onChooseFiles}
-            />
-          </div>
+              <IconUpload size={15} />
+              <span>{uploading ? t("files.uploading") : t("files.uploadHint")}</span>
+              <button
+                type="button"
+                className="th-btn th-btn--ghost th-files-choose"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+              >
+                {t("files.choose")}
+              </button>
+              <input
+                ref={fileInputRef}
+                className="th-files-input"
+                type="file"
+                multiple
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={onChooseFiles}
+              />
+            </div>
+          )}
 
           {error.length > 0 ? (
             <div className="th-files-status">

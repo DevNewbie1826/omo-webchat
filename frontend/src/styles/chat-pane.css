@@ -485,6 +485,8 @@
   font-size: var(--th-type-body-size);
   line-height: var(--th-type-body-line);
   letter-spacing: var(--th-type-body-tracking);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
 .th-model-picker {

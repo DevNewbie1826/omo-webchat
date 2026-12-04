@@ -3,6 +3,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nContext } from "../../i18n";
+import { completeModalExits } from "../../components/modalExitTestSupport";
 import type { ChatClientFrame, ChatServerFrame } from "../../lib/chatWs";
 import { ChatPane } from "./ChatPane";
 import {
@@ -577,6 +578,7 @@ describe("ChatPane composer reply mode (omo question parity)", () => {
 					.querySelector<HTMLButtonElement>(".th-modal .th-modal-close, .th-modal [aria-label='common.close']")
 					?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 			});
+			completeModalExits();
 			expect(document.querySelector(".th-modal")).toBeNull();
 			// Forced reply mode: the label shows without typing.
 			expect(container.querySelector(".th-chat-reply-label")?.textContent).toContain(
@@ -607,6 +609,7 @@ describe("ChatPane composer reply mode (omo question parity)", () => {
 					.querySelector<HTMLButtonElement>(".th-modal .th-modal-close, .th-modal [aria-label='common.close']")
 					?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 			});
+			completeModalExits();
 			expect(document.querySelector(".th-modal")).toBeNull();
 			expect(container.querySelector(".th-chat-reply-label")).not.toBeNull();
 			act(() => requireElement(

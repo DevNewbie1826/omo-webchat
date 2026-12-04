@@ -1,12 +1,16 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { completeModalExits } from "./modalExitTestSupport";
 import { SessionTree } from "./SessionTree";
 import type { Workspace } from "../features/workspace/workspace";
 import { NewChatDialog } from "./NewChatDialog";
 import { useConfirm } from "./ConfirmDialog";
 import { useT } from "../i18n";
+
+const sessionTreeStyles = readFileSync("src/styles/session-tree.css", "utf8");
 
 const workspaceOne: Workspace = {
   id: "ws-1",
@@ -45,9 +49,13 @@ describe("SessionTree workspace overflow disclosure", () => {
   let onAddTerminal: ReturnType<typeof vi.fn<(ws: Workspace) => void>>;
   let onDeleteWorkspace: ReturnType<typeof vi.fn<(ws: Workspace) => void>>;
   let onRenameWorkspace: ReturnType<typeof vi.fn<(ws: Workspace, name: string) => Promise<void>>>;
+  let style: HTMLStyleElement;
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    style = document.createElement("style");
+    style.textContent = sessionTreeStyles;
+    document.head.appendChild(style);
     onAddTerminal = vi.fn();
     onDeleteWorkspace = vi.fn();
     onRenameWorkspace = vi.fn(async () => undefined);
@@ -117,6 +125,7 @@ describe("SessionTree workspace overflow disclosure", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    style.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -183,6 +192,21 @@ describe("SessionTree workspace overflow disclosure", () => {
     for (const button of buttons) {
       act(() => button.focus());
       expect(document.activeElement).toBe(button);
+    }
+  });
+
+  it("wraps unbroken action labels without changing their accessible names", () => {
+    act(() => triggerOf("ws-1").click());
+    const buttons = actionButtons(popupOf("ws-1")!);
+    const actionLabels = buttons.map((button) => button.textContent ?? "");
+    const stressText = "Unbrokencontentstresstoken".repeat(80);
+
+    for (const [index, button] of buttons.entries()) {
+      button.append(document.createTextNode(stressText));
+
+      expect(button.textContent).toBe(`${actionLabels[index] ?? ""}${stressText}`);
+      expect(getComputedStyle(button).whiteSpace).toBe("normal");
+      expect(getComputedStyle(button).overflowWrap).toBe("anywhere");
     }
   });
 
@@ -334,6 +358,7 @@ describe("SessionTree workspace overflow disclosure", () => {
     expect(onAddTerminal).toHaveBeenCalledWith(workspaceTwo);
     expect(document.activeElement?.closest(".th-modal[role='dialog']")).not.toBeNull();
     act(() => pressKey(document.activeElement!, "Escape"));
+    completeModalExits();
     expect(document.querySelector(".th-new-chat")).toBeNull();
     expect(document.activeElement).toBe(trigger);
     expect(document.activeElement).not.toBe(document.body);
@@ -350,6 +375,7 @@ describe("SessionTree workspace overflow disclosure", () => {
     expect(onDeleteWorkspace).toHaveBeenCalledWith(workspaceOne);
     expect(document.activeElement?.closest(".th-modal[role='dialog']")).not.toBeNull();
     act(() => document.querySelector<HTMLButtonElement>(".th-confirm-actions button")?.click());
+    completeModalExits();
     expect(document.querySelector(".th-confirm")).toBeNull();
     expect(document.activeElement).toBe(trigger);
     expect(document.activeElement).not.toBe(document.body);
@@ -364,6 +390,7 @@ describe("SessionTree workspace overflow disclosure", () => {
     sidebar.setAttribute("inert", "");
     sidebar.style.display = "none";
     act(() => document.querySelector<HTMLButtonElement>(".th-new-chat-actions button")?.click());
+    completeModalExits();
     expect(document.querySelector(".th-new-chat")).toBeNull();
     expect(document.activeElement).toBe(composer);
     expect(document.activeElement).not.toBe(document.body);

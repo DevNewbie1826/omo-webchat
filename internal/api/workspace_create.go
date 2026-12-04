@@ -91,7 +91,6 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	response := s.projectWorkspace(ws)
-	response.Role = s.projectRole(principal, ws.ID).String()
+	response := s.projectWorkspaceFor(ws, principal.UserID, identity.RoleOwner)
 	writeJSON(w, http.StatusCreated, response)
 }

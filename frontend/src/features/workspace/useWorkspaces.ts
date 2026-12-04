@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { ToastKind } from "../../components/SessionTree";
 import type { Translate } from "../../i18n";
+import { ApiError } from "../../lib/api";
 import type { LayoutApi } from "../split/useLayout";
 import { deleteTerminal, renameTerminal } from "../terminal/terminal";
 import { deleteWorkspace, listWorkspaceSessions, listWorkspaces, mergeWorkspaceSessions, renameWorkspace, touchWorkspaceSession } from "./workspace";
-import type { ChatSessionRef, Terminal, Workspace, WorkspaceSession } from "./workspace";
+import type { ChatSessionRef, Terminal, Workspace, WorkspaceRole, WorkspaceSession } from "./workspace";
 import type { ConfirmOptions } from "../../components/ConfirmDialog";
 
 type Notify = (msg: string, kind?: ToastKind) => void;
@@ -190,6 +191,14 @@ function persistExpandedWorkspaces(expanded: ReadonlySet<string>): void {
 
 export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = false }: UseWorkspacesOptions): UseWorkspacesResult {
   const [workspaces, setWorkspaces] = useState<readonly Workspace[]>([]);
+  const translateRef = useRef(t);
+  translateRef.current = t;
+  const updateWorkspaceRole = useCallback((wsId: string, role: WorkspaceRole): void => {
+    setWorkspaces((current) => current.map((workspace) => workspace.id === wsId ? { ...workspace, role, accessRemoved: false } : workspace));
+  }, []);
+  const markWorkspaceAccessRemoved = useCallback((wsId: string): void => {
+    setWorkspaces((current) => current.map((workspace) => workspace.id === wsId ? { ...workspace, accessRemoved: true } : workspace));
+  }, []);
   // Ref mirror for the discovery cycle's merge: interval callbacks must read
   // the latest committed list without waiting for a render.
   const workspacesRef = useRef<readonly Workspace[]>([]);
@@ -818,7 +827,8 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
     const entry = listed.find(item => item.id === id)
       ?? pendingCreatedSessionsRef.current.get(wsId)?.find(item => item.id === id)
       ?? (chat ? { id, name: chat.name, source: "stored" as const, recencyMs: 0 } : undefined);
-    if (!entry || deletedSessionsRef.current.get(wsId)?.has(id)) return;
+    if (!entry || deletedSessionsRef.current.get(wsId)?.has(id)
+      || workspaces.find(workspace => workspace.id === wsId)?.role === "follower") return;
     const recencies = recenciesRef.current.get(wsId) ?? new Map<string, SessionRecency>();
     const recency: SessionRecency = recencies.get(id) ?? {
       confirmedMs: entry.recencyMs, pendingUse: undefined, creationFallbackMs: 0,
@@ -848,9 +858,10 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
       if (!(error instanceof Error)) throw error;
       if (recenciesRef.current.get(wsId)?.get(id) !== recency || recency.pendingUse !== stamp) return;
       settle(0);
-      notify(t("toast.error"), "error");
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return;
+      notify(translateRef.current("toast.sessionUseError"), "error");
     });
-  }, [notify, replaceSessionLists, t, workspaces]);
+  }, [notify, replaceSessionLists, workspaces]);
 
   const sessions = useMemo(() => {
     const map = new Map<string, ChatSessionRef>();
@@ -862,6 +873,10 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
           wsId: ws.id,
           cwd: ws.path,
           provider: tm.provider,
+          ...(ws.role !== undefined ? { role: ws.role } : {}),
+          ...(ws.followersCanReadFiles !== undefined ? { followersCanReadFiles: ws.followersCanReadFiles } : {}),
+          ...(ws.role !== undefined ? { onRoleChange: (role: WorkspaceRole) => updateWorkspaceRole(ws.id, role) } : {}),
+          onAccessRemoved: () => markWorkspaceAccessRemoved(ws.id),
         });
       }
       // v2 union rows: chats the sessions REST lists but the legacy chat list
@@ -874,11 +889,15 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
           wsId: ws.id,
           cwd: ws.path,
           provider: "omo",
+          ...(ws.role !== undefined ? { role: ws.role } : {}),
+          ...(ws.followersCanReadFiles !== undefined ? { followersCanReadFiles: ws.followersCanReadFiles } : {}),
+          ...(ws.role !== undefined ? { onRoleChange: (role: WorkspaceRole) => updateWorkspaceRole(ws.id, role) } : {}),
+          onAccessRemoved: () => markWorkspaceAccessRemoved(ws.id),
         });
       }
     }
     return map;
-  }, [workspaces, sessionLists]);
+  }, [workspaces, sessionLists, updateWorkspaceRole, markWorkspaceAccessRemoved]);
 
   const toggleExpanded = (wsId: string): void => {
     setExpanded((prev) => {

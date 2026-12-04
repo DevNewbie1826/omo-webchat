@@ -29,7 +29,7 @@ export { sanitizeJson } from "./chatWsParseFields";
  */
 
 const SESSION_FRAME_TYPES: ReadonlySet<string> = new Set(
-  SERVER_FRAME_TYPES.filter((type) => type !== "hello"),
+  SERVER_FRAME_TYPES.filter((type) => type !== "hello" && type !== "access.changed"),
 );
 
 export function parseChatServerFrame(msg: unknown): ChatServerFrame | null {

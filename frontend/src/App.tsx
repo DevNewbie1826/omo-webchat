@@ -25,6 +25,7 @@ import type {
 } from "./features/workspace/workspace";
 import { useLiveSessions } from "./features/workspace/useLiveSessions";
 import { useWorkspaces } from "./features/workspace/useWorkspaces";
+import { PROJECT_PERMISSIONS } from "./features/workspace/projectPermissions";
 import { sessionOpenAttemptKey, useSessionOpenAttempts } from "./features/workspace/useSessionOpenAttempts";
 import { useProviderDiscovery } from "./features/workspace/useProviderDiscovery";
 import { useConfirm } from "./components/ConfirmDialog";
@@ -188,7 +189,9 @@ export function App() {
   const focusedSessionId =
     focusedLeaf && focusedLeaf.kind === "leaf" ? focusedLeaf.sessionId : null;
   const activeSession = focusedSessionId !== null ? sessions.get(focusedSessionId) : undefined;
-  const defaultWorkspace = workspaces[0] ?? null;
+  const defaultWorkspace = workspaces.find((workspace) =>
+    PROJECT_PERMISSIONS[workspace.role ?? "owner"].createChat,
+  ) ?? null;
 
   const captureTarget = (paneId = layout.focusedPaneId) => {
     const generation = ++intentGeneration.current;
@@ -473,6 +476,7 @@ export function App() {
                 onSplit={() => undefined}
                 onClose={() => activeSession && layout.unplaceSession(activeSession.id)}
                 onOpenSidebar={() => setSidebarCollapsed(false)}
+                sidebarExpanded={!sidebarCollapsed}
                 onNewChat={() => requestNewChat({ paneId: layout.focusedPaneId, wsId: activeSession.wsId })}
                 connect={connectChat}
                 notify={notify}
@@ -481,6 +485,7 @@ export function App() {
             ) : (
               <ChatEmptyState
                 mobile={window.matchMedia(MOBILE_QUERY).matches}
+                sidebarExpanded={!sidebarCollapsed}
                 workspaces={workspaces}
                 onOpenSidebar={() => setSidebarCollapsed(false)}
                 onNewWorkspace={() => setWizardOpen(true)}

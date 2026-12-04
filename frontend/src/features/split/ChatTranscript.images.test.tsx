@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nContext, translate, type I18nValue } from "../../i18n";
 import type { ContentBlock } from "../../lib/chatWs";
 import { clearChatMediaCache, type ChatMediaSource } from "../../lib/chatMedia";
+import { completeModalExits } from "../../components/modalExitTestSupport";
 import { ChatTranscript } from "./ChatTranscript";
 import type { ToolEntry } from "./chatSessionTypes";
 
@@ -573,6 +574,7 @@ describe("ChatTranscript image zoom modal", () => {
 		await act(async () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		});
+		completeModalExits();
 		expect(dialog()).toBeNull();
 		expect(document.activeElement).toBe(trigger);
 
@@ -583,6 +585,7 @@ describe("ChatTranscript image zoom modal", () => {
 		await act(async () => {
 			backdrop!.click();
 		});
+		completeModalExits();
 		expect(dialog()).toBeNull();
 		expect(document.activeElement).toBe(trigger);
 
@@ -593,6 +596,7 @@ describe("ChatTranscript image zoom modal", () => {
 		await act(async () => {
 			close!.click();
 		});
+		completeModalExits();
 		expect(dialog()).toBeNull();
 		expect(document.activeElement).toBe(trigger);
 	});
@@ -630,6 +634,7 @@ describe("ChatTranscript image zoom modal", () => {
 		await act(async () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		});
+		completeModalExits();
 		expect(dialog()).toBeNull();
 		expect(document.activeElement).toBe(second);
 	});
@@ -654,6 +659,7 @@ describe("ChatTranscript image zoom modal", () => {
 		await act(async () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		});
+		completeModalExits();
 		expect(dialog()).toBeNull();
 
 		await clickTrigger();
