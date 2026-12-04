@@ -84,6 +84,54 @@ func (s *Server) resolvePath(p string) (string, error) {
 	return resolved, nil
 }
 
+func (s *Server) projectPathIsSymlink(path string) (bool, error) {
+	candidate := filepath.Clean(path)
+	if !filepath.IsAbs(candidate) {
+		candidate = filepath.Join(s.cfg.Root, candidate)
+	}
+	info, err := os.Lstat(candidate)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return info.Mode()&os.ModeSymlink != 0, nil
+}
+
+func (s *Server) pathUsesProjectACL(path string) bool {
+	if s.cursors == nil {
+		return false
+	}
+	for _, workspace := range s.cursors.ListWorkspaces() {
+		relative, err := filepath.Rel(workspace.Path, path)
+		if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) resolveProjectFolderPath(path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return s.cfg.Root, nil
+	}
+	candidate := filepath.Clean(path)
+	if !filepath.IsAbs(candidate) {
+		candidate = filepath.Join(s.cfg.Root, candidate)
+	}
+	if _, err := os.Lstat(candidate); err == nil {
+		return s.resolvePath(candidate)
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	parent, err := s.resolvePath(filepath.Dir(candidate))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(parent, filepath.Base(candidate)), nil
+}
+
 var errOutsideRoot = &pathError{msg: "path is outside the allowed root"}
 
 type pathError struct{ msg string }

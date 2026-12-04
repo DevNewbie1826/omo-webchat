@@ -31,6 +31,11 @@ func (c *SocketClient) EnsureGroup(ctx context.Context, args privproto.EnsureGro
 	return err
 }
 
+func (c *SocketClient) DeleteGroup(ctx context.Context, args privproto.DeleteGroupArgs) error {
+	_, err := call(c, ctx, callRequest[privproto.DeleteGroupArgs, struct{}]{op: privproto.OpDeleteGroup, args: args})
+	return err
+}
+
 func (c *SocketClient) EnsureUser(ctx context.Context, args privproto.EnsureUserArgs) error {
 	_, err := call(c, ctx, callRequest[privproto.EnsureUserArgs, struct{}]{op: privproto.OpEnsureUser, args: args})
 	return err

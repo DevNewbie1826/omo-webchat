@@ -42,7 +42,7 @@ func (s *Server) handleProjectWriteFile(w http.ResponseWriter, r *http.Request) 
 	}
 	defer parent.Close()
 	leaf := filepath.Base(target.relative)
-	mode := os.FileMode(0o644)
+	mode := s.newFileMode()
 	if info, err := parent.Stat(leaf); err == nil {
 		mode = info.Mode().Perm()
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -50,7 +50,7 @@ func (s *Server) handleProjectWriteFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := writeFileAtomicAt(atomicFileDestination{
-		root: parent, path: leaf, mode: mode,
+		root: parent, path: leaf, mode: mode, inheritDefaultACL: s.cfg != nil && s.cfg.MultiUser,
 	}, []byte(request.Content)); err != nil {
 		s.writeFsError(w, err)
 		return
@@ -80,7 +80,8 @@ func (s *Server) handleProjectMakeDir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	relative := filepath.Join(parent.relative, leaf)
-	if err := parent.root.Mkdir(relative, 0o755); err != nil {
+	mode := s.newDirectoryMode()
+	if err := parent.root.Mkdir(relative, mode); err != nil {
 		switch {
 		case errors.Is(err, os.ErrExist):
 			writeError(w, http.StatusConflict, "directory already exists")
@@ -94,7 +95,7 @@ func (s *Server) handleProjectMakeDir(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]string{"path": filepath.Join(parent.base, relative)})
 }
 
-func saveUploadScoped(root *os.Root, header *multipart.FileHeader) error {
+func saveUploadScoped(root *os.Root, header *multipart.FileHeader, mode os.FileMode) error {
 	source, err := header.Open()
 	if err != nil {
 		return err
@@ -104,8 +105,14 @@ func saveUploadScoped(root *os.Root, header *multipart.FileHeader) error {
 	if name == "" || name == "." || name == ".." {
 		return errors.New("invalid filename")
 	}
-	target, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	target, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if errors.Is(err, os.ErrExist) {
+		target, err = root.OpenFile(name, os.O_WRONLY|os.O_TRUNC, mode)
+	}
 	if err != nil {
+		if target != nil {
+			return errors.Join(err, target.Close())
+		}
 		return err
 	}
 	return copyAndCloseUpload(target, source)

@@ -22,7 +22,6 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/coldhistory"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
-	"github.com/DevNewbie1826/omo-webchat/internal/engines"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
@@ -58,8 +57,10 @@ var (
 	// metadata generation but before the acquired provider route was published.
 	ErrChatDeleted = errors.New("chat was deleted while opening")
 	// ErrUnsupportedProvider reports metadata that this bridge cannot launch.
-	ErrUnsupportedProvider = errors.New("chat provider is not supported")
-	inPlaceAuthorizations  sync.Map
+	ErrUnsupportedProvider   = errors.New("chat provider is not supported")
+	ErrProjectProvisioning   = errors.New("project provisioning is incomplete")
+	ErrEngineRestartRequired = errors.New("engine restart required before project access")
+	inPlaceAuthorizations    sync.Map
 	// inPlaceAuthMu serializes mutations of an in-place authorization entry
 	// (arming, attempt takeover, release, checker swap, force consumption) so
 	// that a WS create attempt, a REST re-authorization, and the
@@ -1308,6 +1309,9 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 		c.sendError("no_workspace", "workspace not found", "", "")
 		return
 	}
+	if !c.prepareProjectOpen(ctx, f.WsID, f.ChatID) {
+		return
+	}
 	var preparedGeneration uint64
 	guarded := c.bridge.cfg.PrepareChatVersion != nil && c.bridge.cfg.ChatVersion != nil
 	if guarded {
@@ -1315,31 +1319,14 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 		preparedGeneration, err = c.bridge.cfg.PrepareChatVersion(ctx, f.WsID, f.ChatID)
 		if err != nil {
 			c.bridge.cfg.Logger.Warn("preparing v2 chat session", "chat_id", f.ChatID, "error", err)
-			code := "no_chat"
-			message := prepareFailedMessage
-			switch {
-			case errors.Is(err, ErrChatDeleted):
-				code = "no_chat"
-				message = "chat not found"
-			case errors.Is(err, ErrUnsupportedProvider):
-				code = "unsupported_provider"
-				message = ErrUnsupportedProvider.Error()
-			case errors.Is(err, cursorstore.ErrAdoptionRequired):
-				code = "adoption_required"
-				message = "session must be adopted before opening"
-			}
+			code, message := chatPreparationError(err)
 			c.sendError(code, message, "", "")
 			return
 		}
 	} else if c.bridge.cfg.PrepareChat != nil {
 		if err := c.bridge.cfg.PrepareChat(ctx, f.WsID, f.ChatID); err != nil {
 			c.bridge.cfg.Logger.Warn("preparing v2 chat session", "chat_id", f.ChatID, "error", err)
-			code := "no_chat"
-			message := prepareFailedMessage
-			if errors.Is(err, ErrUnsupportedProvider) {
-				code = "unsupported_provider"
-				message = ErrUnsupportedProvider.Error()
-			}
+			code, message := chatPreparationError(err)
 			c.sendError(code, message, "", "")
 			return
 		}
@@ -1517,41 +1504,7 @@ func (c *connection) createWithTransfer(routeCtx context.Context, f *wscontract.
 			c.sendExternalWriteError(drift, "", "")
 			return
 		}
-		code := "start_failed"
-		message := "could not open the session; please retry"
-		switch {
-		case errors.Is(err, session.ErrSubscriberOverflow):
-			code = "subscriber_overflow"
-			message = "could not recover the session stream; please reconnect"
-		case errors.Is(err, ErrChatDeleted):
-			code = "no_chat"
-		case errors.Is(err, errAttachOnly):
-			code = "forbidden"
-			message = errAttachOnly.Error()
-		case errors.Is(err, cursorstore.ErrAdoptionRequired):
-			code = "adoption_required"
-			message = "session must be adopted before opening"
-		case isSessionActiveError(err):
-			code = "session-active"
-			message = "session is active in another process"
-		case errors.Is(err, engines.ErrCapacity):
-			code = "engine_capacity"
-			message = "every engine is busy; please retry shortly"
-		case errors.Is(err, engines.ErrOwnerRequired):
-			code = "engine_owner_required"
-			message = "this chat must be taken over before it can run"
-		case errors.Is(err, engines.ErrOwnerDisabled):
-			code = "engine_owner_disabled"
-			message = "the chat owner is disabled"
-		case errors.Is(err, engines.ErrProvisioning):
-			code = "provisioning_failed"
-			message = "could not prepare the chat owner's account"
-		default:
-			var stable *omorpc.StableError
-			if errors.As(err, &stable) && stable.Code == omorpc.ErrCodeOpenFailed && strings.TrimSpace(stable.Detail) != "" {
-				message = stable.Error()
-			}
-		}
+		code, message := chatOpenError(err)
 		c.sendError(code, message, "", "")
 		if errors.Is(err, session.ErrSubscriberOverflow) {
 			c.shutdown()

@@ -18,6 +18,7 @@ const (
 type Client interface {
 	Ping(context.Context) error
 	EnsureGroup(context.Context, privproto.EnsureGroupArgs) error
+	DeleteGroup(context.Context, privproto.DeleteGroupArgs) error
 	EnsureUser(context.Context, privproto.EnsureUserArgs) error
 	LockUser(context.Context, privproto.UserArgs) error
 	UnlockUser(context.Context, privproto.UserArgs) error

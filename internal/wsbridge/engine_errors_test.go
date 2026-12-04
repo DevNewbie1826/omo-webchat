@@ -13,13 +13,16 @@ import (
 
 func TestEngineCapacityAndOwnerFailuresUseStableErrorCodes(t *testing.T) {
 	for _, test := range []struct {
-		err  error
-		code string
+		err            error
+		projectOpenErr error
+		code           string
 	}{
-		{engines.ErrCapacity, "engine_capacity"},
-		{engines.ErrOwnerRequired, "engine_owner_required"},
-		{fmt.Errorf("%w: locked", engines.ErrOwnerDisabled), "engine_owner_disabled"},
-		{fmt.Errorf("%w: ensure user", engines.ErrProvisioning), "provisioning_failed"},
+		{err: engines.ErrCapacity, code: "engine_capacity"},
+		{err: engines.ErrOwnerRequired, code: "engine_owner_required"},
+		{err: fmt.Errorf("%w: locked", engines.ErrOwnerDisabled), code: "engine_owner_disabled"},
+		{err: fmt.Errorf("%w: ensure user", engines.ErrProvisioning), code: "provisioning_failed"},
+		{projectOpenErr: ErrEngineRestartRequired, code: "engine_restart_required"},
+		{projectOpenErr: ErrProjectProvisioning, code: "start_failed"},
 	} {
 		t.Run(test.code, func(t *testing.T) {
 			chatID := "engine-error-" + test.code
@@ -36,8 +39,13 @@ func TestEngineCapacityAndOwnerFailuresUseStableErrorCodes(t *testing.T) {
 			t.Cleanup(func() { _ = manager.CloseAll(context.Background()) })
 			server := httptest.NewServer(New(Config{
 				Manager: manager, Store: h.store, Principal: LocalAdminForTests, Authorize: AllowAllForTests,
-				PrepareChatVersion: func(context.Context, string, string) (uint64, error) { return 0, nil },
-				ChatVersion:        func(string) uint64 { return 0 },
+				PrepareChatVersion: func(context.Context, string, string) (uint64, error) {
+					return 0, nil
+				},
+				PrepareProjectOpen: func(context.Context, ProjectOpenRequest) error {
+					return test.projectOpenErr
+				},
+				ChatVersion: func(string) uint64 { return 0 },
 			}))
 			t.Cleanup(server.Close)
 

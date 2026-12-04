@@ -26,6 +26,9 @@ type createChatRequest struct {
 
 func (s *Server) handleCreateChat(w http.ResponseWriter, r *http.Request) {
 	ws := projectFrom(r.Context()).workspace
+	if s.blockUntilProjectReady(w, ws.ID) {
+		return
+	}
 	var req createChatRequest
 	if decodeJSON(r, &req) != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")

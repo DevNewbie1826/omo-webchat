@@ -93,7 +93,9 @@ func jsonObjectFields(shape string) map[string]string {
 	case "grant":
 		return map[string]string{"projectId": "", "principal": "", "role": ""}
 	case "project":
-		return map[string]string{"projectId": "", "followersCanReadFiles": ""}
+		return map[string]string{
+			"projectId": "", "followersCanReadFiles": "", "provisioning": "", "provisioningError": "",
+		}
 	case "invite":
 		return inviteJSONFields()
 	case "account":
@@ -102,7 +104,7 @@ func jsonObjectFields(shape string) map[string]string {
 			"locked": "", "provisioned": "", "deleted": "",
 		}
 	case "accountGroup":
-		return map[string]string{"kind": "", "resourceId": "", "name": "", "gid": ""}
+		return map[string]string{"kind": "", "resourceId": "", "name": "", "gid": "", "deleted": ""}
 	case "empty":
 		return map[string]string{}
 	default:

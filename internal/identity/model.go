@@ -80,9 +80,19 @@ type Grant struct {
 }
 
 type ProjectSettings struct {
-	ProjectID             string `json:"projectId"`
-	FollowersCanReadFiles bool   `json:"followersCanReadFiles"`
+	ProjectID             string                   `json:"projectId"`
+	FollowersCanReadFiles bool                     `json:"followersCanReadFiles"`
+	Provisioning          ProjectProvisioningState `json:"provisioning,omitempty"`
+	ProvisioningError     string                   `json:"provisioningError,omitempty"`
 }
+
+type ProjectProvisioningState string
+
+const (
+	ProjectProvisioning       ProjectProvisioningState = "provisioning"
+	ProjectProvisioningReady  ProjectProvisioningState = "ready"
+	ProjectProvisioningFailed ProjectProvisioningState = "failed"
+)
 
 // InviteStatus records whether an invitation can still be claimed.
 type InviteStatus string
@@ -151,6 +161,7 @@ type AccountGroup struct {
 	ResourceID string           `json:"resourceId"`
 	Name       string           `json:"name"`
 	GID        int              `json:"gid"`
+	Deleted    bool             `json:"deleted,omitempty"`
 }
 
 type UIDRange struct {

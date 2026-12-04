@@ -12,8 +12,9 @@ func (s *Server) workspaceRoutes() []route {
 		{method: http.MethodPost, pattern: "/api/workspaces", policy: authenticatedPolicy, handler: s.handleCreateWorkspace},
 		{method: http.MethodDelete, pattern: "/api/workspaces/{wsId}", policy: projectPolicy(identity.RoleOwner), handler: s.handleDeleteWorkspace},
 		{method: http.MethodPatch, pattern: "/api/workspaces/{wsId}", policy: projectPolicy(identity.RoleOwner), handler: s.handleRenameWorkspace},
+		{method: http.MethodPost, pattern: "/api/workspaces/{wsId}/provision", policy: projectPolicy(identity.RoleOwner), handler: s.handleRetryProjectProvisioning},
 		{method: http.MethodGet, pattern: "/api/workspaces/{wsId}/sessions", policy: projectPolicy(identity.RoleFollower), handler: s.handleListWorkspaceSessions},
-		{method: http.MethodPost, pattern: "/api/workspaces/{wsId}/sessions/adopt", policy: projectPolicy(identity.RoleOwner), handler: s.handleAdoptWorkspaceSession},
-		{method: http.MethodPost, pattern: "/api/workspaces/{wsId}/sessions/open", policy: projectPolicy(identity.RoleOwner), handler: s.handleOpenWorkspaceSession},
+		{method: http.MethodPost, pattern: "/api/workspaces/{wsId}/sessions/adopt", policy: projectPolicy(identity.RoleOwner), handler: s.requireReadyProject(s.handleAdoptWorkspaceSession)},
+		{method: http.MethodPost, pattern: "/api/workspaces/{wsId}/sessions/open", policy: projectPolicy(identity.RoleOwner), handler: s.requireReadyProject(s.handleOpenWorkspaceSession)},
 	}
 }

@@ -107,6 +107,14 @@ func WithUserAccounts(accounts UserAccounts) Option {
 	}
 }
 
+func WithProjectLifecycle(lifecycle projectLifecycle) Option {
+	return func(server *Server) {
+		if lifecycle != nil {
+			server.projectLifecycle = lifecycle
+		}
+	}
+}
+
 // WithClock supplies the API server's time source.
 func WithClock(now func() time.Time) Option {
 	return func(server *Server) {

@@ -140,6 +140,10 @@ func (f *Fake) EnsureGroup(ctx context.Context, args privproto.EnsureGroupArgs) 
 	return invokeFake(f, ctx, callRequest[privproto.EnsureGroupArgs, struct{}]{op: privproto.OpEnsureGroup, args: args})
 }
 
+func (f *Fake) DeleteGroup(ctx context.Context, args privproto.DeleteGroupArgs) error {
+	return invokeFake(f, ctx, callRequest[privproto.DeleteGroupArgs, struct{}]{op: privproto.OpDeleteGroup, args: args})
+}
+
 func (f *Fake) EnsureUser(ctx context.Context, args privproto.EnsureUserArgs) error {
 	return invokeFake(f, ctx, callRequest[privproto.EnsureUserArgs, struct{}]{op: privproto.OpEnsureUser, args: args})
 }

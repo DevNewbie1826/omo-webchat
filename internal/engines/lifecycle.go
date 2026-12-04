@@ -136,9 +136,30 @@ func (p *Pool) Stop(ctx context.Context, userID string) error {
 // Restart replaces userID's running engine, so it picks up changed OS groups.
 // A user without a running engine gets the change on its next start.
 func (p *Pool) Restart(ctx context.Context, userID string) error {
+	_, err := p.restart(ctx, userID, false)
+	return err
+}
+
+func (p *Pool) RestartIfIdle(ctx context.Context, userID string) (bool, error) {
+	return p.restart(ctx, userID, true)
+}
+
+func (p *Pool) restart(ctx context.Context, userID string, onlyIdle bool) (bool, error) {
 	engine, op, err := p.claim(ctx, userID)
 	if engine == nil {
-		return err
+		return true, err
+	}
+	if onlyIdle {
+		p.mu.Lock()
+		held := engine.holds != 0
+		p.mu.Unlock()
+		if held || p.engineBusy(ctx, engine) {
+			p.mu.Lock()
+			delete(p.ops, userID)
+			close(op.done)
+			p.mu.Unlock()
+			return false, nil
+		}
 	}
 	if p.cfg.OnChange != nil {
 		p.cfg.OnChange(userID, nil)
@@ -151,7 +172,7 @@ func (p *Pool) Restart(ctx context.Context, userID string) error {
 	close(engine.done)
 	if err != nil {
 		p.mu.Unlock()
-		return err
+		return false, err
 	}
 	restarted := &Engine{UserID: userID, Client: client, account: engine.account, launcher: p.cfg.Launcher, done: make(chan struct{}), lastUsed: engine.lastUsed}
 	p.engines[userID] = restarted
@@ -159,7 +180,7 @@ func (p *Pool) Restart(ctx context.Context, userID string) error {
 	if p.cfg.OnChange != nil {
 		p.cfg.OnChange(userID, restarted)
 	}
-	return nil
+	return true, nil
 }
 
 // Close stops handing out engines and retires the ones it holds; the engines

@@ -30,6 +30,12 @@ func Test_account_ops_build_the_exact_argv_plan(t *testing.T) {
 	}{
 		{"ensure-group", privproto.OpEnsureGroup, func(*fixture) any { return privproto.EnsureGroupArgs{Name: "omo-p-pppppppppp", GID: 21000} },
 			[]string{"/usr/sbin/groupadd", "-g", "21000", "omo-p-pppppppppp"}},
+		{"delete-group", privproto.OpDeleteGroup, func(fx *fixture) any {
+			fx.accounts.mu.Lock()
+			fx.accounts.groups["omo-p-pppppppppp"] = 21000
+			fx.accounts.mu.Unlock()
+			return privproto.DeleteGroupArgs{Name: "omo-p-pppppppppp"}
+		}, []string{"/usr/sbin/groupdel", "omo-p-pppppppppp"}},
 		{"ensure-user", privproto.OpEnsureUser, func(fx *fixture) any {
 			fx.accounts.mu.Lock()
 			fx.accounts.groups[newUser] = 21001
@@ -81,6 +87,14 @@ func Test_account_ops_build_the_exact_argv_plan(t *testing.T) {
 				t.Fatalf("commands = %+v, want %q", commands, tc.want)
 			}
 		})
+	}
+}
+
+func Test_delete_group_succeeds_when_the_managed_group_is_already_absent(t *testing.T) {
+	fx := newFixture(t)
+	fx.ok(t, privproto.OpDeleteGroup, privproto.DeleteGroupArgs{Name: "omo-p-pppppppppp"})
+	if commands := fx.runner.recorded(); len(commands) != 0 {
+		t.Fatalf("commands for an absent group = %+v, want none", commands)
 	}
 }
 

@@ -1,6 +1,10 @@
 package identity
 
-import "strings"
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
 
 // DeleteProject removes all identity records whose target is the project.
 // It is safe to call after the workspace metadata has already been removed:
@@ -29,6 +33,46 @@ func (s *Store) DeleteProject(projectID string) error {
 			}
 		}
 		delete(state.Projects, projectID)
+		return nil
+	})
+}
+
+func (s *Store) ProjectEditorUsers(projectID string) []string {
+	state := s.snapshot()
+	users := make([]string, 0)
+	for userID := range state.Users {
+		if projectRole(state, userID, projectID) >= RoleEditor {
+			users = append(users, userID)
+		}
+	}
+	sort.Strings(users)
+	return users
+}
+
+func (s *Store) TeamProjectIDs(teamID string) []string {
+	state := s.snapshot()
+	projects := make([]string, 0)
+	for _, grant := range state.Grants {
+		if grant.Principal == "team:"+teamID {
+			projects = append(projects, grant.ProjectID)
+		}
+	}
+	sort.Strings(projects)
+	return projects
+}
+
+func (s *Store) SetProjectProvisioning(projectID string, provisioning ProjectProvisioningState, message string) error {
+	if projectID == "" || !validUTF8(projectID, message) ||
+		(provisioning != ProjectProvisioning && provisioning != ProjectProvisioningReady && provisioning != ProjectProvisioningFailed) {
+		return fmt.Errorf("%w: invalid project provisioning state", ErrInvalid)
+	}
+	change := Change{ProjectIDs: []string{projectID}, Kind: "project"}
+	return s.put(&change, func(state *diskState) error {
+		settings := state.Projects[projectID]
+		settings.ProjectID = projectID
+		settings.Provisioning = provisioning
+		settings.ProvisioningError = message
+		state.Projects[projectID] = settings
 		return nil
 	})
 }

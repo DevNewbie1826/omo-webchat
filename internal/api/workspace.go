@@ -38,6 +38,8 @@ type workspaceResponse struct {
 	Name                  string         `json:"name"`
 	Path                  string         `json:"path"`
 	Role                  string         `json:"role,omitempty"`
+	Status                string         `json:"status,omitempty"`
+	ProvisioningError     string         `json:"provisioningError,omitempty"`
 	FollowersCanReadFiles bool           `json:"followersCanReadFiles,omitempty"`
 	Chats                 []chatResponse `json:"chats"`
 }
@@ -77,6 +79,8 @@ func (s *Server) projectWorkspaceFor(ws cursorstore.Workspace, userID string, ro
 	if s.identities != nil {
 		if settings, ok := s.identities.ProjectSettings(ws.ID); ok {
 			response.FollowersCanReadFiles = settings.FollowersCanReadFiles
+			response.Status = string(settings.Provisioning)
+			response.ProvisioningError = settings.ProvisioningError
 		}
 	}
 	for i := range response.Chats {
@@ -84,6 +88,35 @@ func (s *Server) projectWorkspaceFor(ws cursorstore.Workspace, userID string, ro
 		chat.CanDelete = role == identity.RoleOwner || role == identity.RoleEditor && chat.createdBy == userID
 	}
 	return response
+}
+
+func (s *Server) projectReady(wsID string) bool {
+	if s.cfg == nil || !s.cfg.MultiUser || s.identities == nil {
+		return true
+	}
+	settings, ok := s.identities.ProjectSettings(wsID)
+	return ok && settings.Provisioning == identity.ProjectProvisioningReady
+}
+
+func (s *Server) writeProjectProvisioning(w http.ResponseWriter) {
+	writeJSON(w, http.StatusConflict, map[string]string{
+		"error": "project provisioning is incomplete",
+		"code":  "project_provisioning",
+	})
+}
+
+func (s *Server) handleRetryProjectProvisioning(w http.ResponseWriter, r *http.Request) {
+	ws := projectFrom(r.Context()).workspace
+	if s.cfg == nil || !s.cfg.MultiUser {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "requires_multi_user", "code": "requires_multi_user"})
+		return
+	}
+	if err := s.projectLifecycle.Retry(r.Context(), ws); err != nil {
+		s.logger.Error("retrying project provisioning", "workspaceId", ws.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "failed to start project provisioning")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, s.projectWorkspaceFor(ws, "", projectFrom(r.Context()).role))
 }
 
 func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {

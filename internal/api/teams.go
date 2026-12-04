@@ -51,6 +51,7 @@ func (s *Server) handleRenameTeam(w http.ResponseWriter, r *http.Request) {
 		s.writeTeamError(w, err)
 		return
 	}
+	s.projectLifecycle.TeamMembersChanged(r.PathValue("teamId"))
 	writeJSON(w, http.StatusOK, map[string]string{"id": r.PathValue("teamId"), "name": name})
 }
 

@@ -35,6 +35,9 @@ type Config struct {
 	// ChatVersion must be a lock-free read because validation runs inside the
 	// manager's per-chat flight.
 	PrepareChatVersion func(context.Context, string, string) (uint64, error)
+	// PrepareProjectOpen applies project filesystem and engine-access readiness
+	// for the user opening a chat, independently of the chat's engine owner.
+	PrepareProjectOpen func(context.Context, ProjectOpenRequest) error
 	ChatVersion        func(string) uint64
 	// ActivitySource defaults to Manager when it implements ActivitySource.
 	// The explicit field keeps the manager-cache seam independently testable.
@@ -63,4 +66,10 @@ type Config struct {
 	// accepted WebSocket origin besides the request host.
 	PublicURL string
 	todoWatch *todoWatchOptions
+}
+
+type ProjectOpenRequest struct {
+	ProjectID string
+	ChatID    string
+	UserID    string
 }

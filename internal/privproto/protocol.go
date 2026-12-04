@@ -30,6 +30,7 @@ const (
 	OpPing              Op = "ping"
 	OpSubscribe         Op = "subscribe"
 	OpEnsureGroup       Op = "ensure-group"
+	OpDeleteGroup       Op = "delete-group"
 	OpEnsureUser        Op = "ensure-user"
 	OpLockUser          Op = "lock-user"
 	OpUnlockUser        Op = "unlock-user"
@@ -53,7 +54,7 @@ const (
 )
 
 var knownOps = map[Op]struct{}{
-	OpPing: {}, OpSubscribe: {}, OpEnsureGroup: {}, OpEnsureUser: {}, OpLockUser: {},
+	OpPing: {}, OpSubscribe: {}, OpEnsureGroup: {}, OpDeleteGroup: {}, OpEnsureUser: {}, OpLockUser: {},
 	OpUnlockUser: {}, OpDeleteUser: {}, OpSetGroupMembers: {}, OpApplyACL: {}, OpProbeACL: {},
 	OpSpawnEngine: {}, OpStopEngine: {}, OpRestartEngine: {}, OpConnectEngine: {},
 	OpKillUserProcesses: {}, OpCopyFileAs: {}, OpWriteFileAs: {}, OpReadFileAs: {},

@@ -158,9 +158,10 @@ func (s *Store) MutateProject(mutation ProjectMutation) (string, error) {
 				}
 			}
 		case SetProjectSettings:
-			state.Projects[mutation.ProjectID] = ProjectSettings{
-				ProjectID: mutation.ProjectID, FollowersCanReadFiles: mutation.FollowersCanReadFiles,
-			}
+			settings := state.Projects[mutation.ProjectID]
+			settings.ProjectID = mutation.ProjectID
+			settings.FollowersCanReadFiles = mutation.FollowersCanReadFiles
+			state.Projects[mutation.ProjectID] = settings
 		default:
 			return ErrInvalid
 		}

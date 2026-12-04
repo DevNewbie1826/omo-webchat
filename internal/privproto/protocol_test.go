@@ -17,6 +17,13 @@ func Test_ParseRequest_accepts_a_well_formed_frame(t *testing.T) {
 	}
 }
 
+func Test_ParseRequest_accepts_delete_group_operation(t *testing.T) {
+	req, err := ParseRequest([]byte(`{"id":"delete-1","op":"delete-group","args":{"name":"omo-p-abcdefghij"}}`))
+	if err != nil || req.Op != OpDeleteGroup {
+		t.Fatalf("ParseRequest(delete-group) = %+v, %v", req, err)
+	}
+}
+
 func Test_ParseRequest_rejects_malformed_frames(t *testing.T) {
 	cases := map[string]string{
 		"not json":         `{"id":`,
@@ -51,6 +58,10 @@ func Test_DecodeArgs_rejects_unknown_fields_and_invalid_values(t *testing.T) {
 		{"bad group", func() error { _, err := DecodeArgs[EnsureGroupArgs](raw(`{"name":"wheel","gid":20001}`)); return err }},
 		{"zero gid", func() error {
 			_, err := DecodeArgs[EnsureGroupArgs](raw(`{"name":"omo-p-abcdefghij","gid":0}`))
+			return err
+		}},
+		{"bad group deletion", func() error {
+			_, err := DecodeArgs[DeleteGroupArgs](raw(`{"name":"wheel"}`))
 			return err
 		}},
 		{"relative home", func() error {

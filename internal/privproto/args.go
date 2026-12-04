@@ -21,6 +21,12 @@ func (a EnsureGroupArgs) Validate() error {
 	return errors.Join(validateGroupName(a.Name), validateID("gid", a.GID))
 }
 
+type DeleteGroupArgs struct {
+	Name string `json:"name"`
+}
+
+func (a DeleteGroupArgs) Validate() error { return validateGroupName(a.Name) }
+
 // EnsureUserArgs creates a managed account or confirms it exists.
 type EnsureUserArgs struct {
 	Username string `json:"username"`

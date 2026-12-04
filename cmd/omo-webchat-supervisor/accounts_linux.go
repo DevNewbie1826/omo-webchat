@@ -55,6 +55,21 @@ func (s *Server) ensureGroup(ctx context.Context, a privproto.EnsureGroupArgs) (
 	return map[string]bool{"created": true}, nil
 }
 
+func (s *Server) deleteGroup(ctx context.Context, a privproto.DeleteGroupArgs) (any, error) {
+	gid, found, err := s.accounts.GroupByName(a.Name)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return map[string]bool{"deleted": false}, nil
+	}
+	if !s.inRange(gid) {
+		return nil, reject("group %s is not a managed group", a.Name)
+	}
+	_, err = s.run.Run(ctx, command{Path: s.tools.groupdel, Args: []string{a.Name}})
+	return map[string]bool{"deleted": err == nil}, err
+}
+
 func (s *Server) ensureUser(ctx context.Context, a privproto.EnsureUserArgs) (any, error) {
 	if !s.inRange(a.UID) || !s.inRange(a.GID) {
 		return nil, reject("uid/gid outside managed range")

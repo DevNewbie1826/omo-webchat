@@ -33,6 +33,7 @@ var handlers = map[privproto.Op]handler{
 		return map[string]bool{"pong": true}, nil
 	}),
 	privproto.OpEnsureGroup:       op((*Server).ensureGroup),
+	privproto.OpDeleteGroup:       op((*Server).deleteGroup),
 	privproto.OpEnsureUser:        op((*Server).ensureUser),
 	privproto.OpLockUser:          op((*Server).lockUser),
 	privproto.OpUnlockUser:        op((*Server).unlockUser),

@@ -16,12 +16,27 @@ const (
 	maxWriteBytes = maxReadBytes
 )
 
+func (s *Server) newFileMode() os.FileMode {
+	if s.cfg != nil && s.cfg.MultiUser {
+		return 0o664
+	}
+	return 0o644
+}
+
+func (s *Server) newDirectoryMode() os.FileMode {
+	if s.cfg != nil && s.cfg.MultiUser {
+		return 0o775
+	}
+	return 0o755
+}
+
 func (s *Server) handleWriteFile(w http.ResponseWriter, r *http.Request) {
-	target, err := s.resolvePath(r.URL.Query().Get("path"))
+	target, err := openScopedFS(s.cfg.Root, r.URL.Query().Get("path"))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		s.writeScopedPathError(w, err)
 		return
 	}
+	defer target.root.Close()
 	// The client sends content as JSON; escaping can inflate a max-size
 	// payload to 6x (control chars become \u00XX). The body cap must absorb
 	// that or valid editor-readable files fail to save; the post-decode
@@ -43,32 +58,35 @@ func (s *Server) handleWriteFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "content too large to save")
 		return
 	}
-	if err := writeFileAtomic(target, []byte(req.Content)); err != nil {
+	parent, err := target.root.OpenRoot(filepath.Dir(target.relative))
+	if err != nil {
+		s.writeFsError(w, err)
+		return
+	}
+	defer parent.Close()
+	leaf := filepath.Base(target.relative)
+	mode := s.newFileMode()
+	if info, err := parent.Stat(leaf); err == nil {
+		mode = info.Mode().Perm()
+	} else if !errors.Is(err, os.ErrNotExist) {
+		s.writeFsError(w, err)
+		return
+	}
+	if err := writeFileAtomicAt(atomicFileDestination{
+		root: parent, path: leaf, mode: mode,
+		inheritDefaultACL: s.cfg != nil && s.cfg.MultiUser && s.pathUsesProjectACL(filepath.Join(target.base, target.relative)),
+	}, []byte(req.Content)); err != nil {
 		s.writeFsError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func writeFileAtomic(path string, data []byte) error {
-	root, err := os.OpenRoot(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
-	return writeFileAtomicAt(atomicFileDestination{
-		root: root, path: filepath.Base(path), mode: mode,
-	}, data)
-}
-
 type atomicFileDestination struct {
-	root *os.Root
-	path string
-	mode os.FileMode
+	root              *os.Root
+	path              string
+	mode              os.FileMode
+	inheritDefaultACL bool
 }
 
 func writeFileAtomicAt(destination atomicFileDestination, data []byte) error {
@@ -77,7 +95,11 @@ func writeFileAtomicAt(destination atomicFileDestination, data []byte) error {
 		return err
 	}
 	tempName := ".th-edit-" + hex.EncodeToString(nonce[:])
-	tmp, err := destination.root.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	createMode := os.FileMode(0o600)
+	if destination.inheritDefaultACL {
+		createMode = destination.mode
+	}
+	tmp, err := destination.root.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, createMode)
 	if err != nil {
 		return err
 	}
@@ -94,9 +116,11 @@ func writeFileAtomicAt(destination atomicFileDestination, data []byte) error {
 		_ = tmp.Close()
 		return err
 	}
-	if err := tmp.Chmod(destination.mode); err != nil {
-		_ = tmp.Close()
-		return err
+	if !destination.inheritDefaultACL {
+		if err := tmp.Chmod(destination.mode); err != nil {
+			_ = tmp.Close()
+			return err
+		}
 	}
 	if err := tmp.Close(); err != nil {
 		return err
@@ -132,7 +156,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	uploaded := make([]string, 0, len(files))
 	for _, fh := range files {
-		if err := saveUploadScoped(target.root, fh); err != nil {
+		if err := saveUploadScoped(target.root, fh, s.newFileMode()); err != nil {
 			s.logger.Error("saving upload", "file", fh.Filename, "err", err)
 			writeError(w, http.StatusInternalServerError, "failed to save "+fh.Filename)
 			return

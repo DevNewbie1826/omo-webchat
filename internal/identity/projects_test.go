@@ -1,7 +1,9 @@
 package identity
 
 import (
+	"errors"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -48,5 +50,94 @@ func TestDeleteProjectRemovesGrantsInvitesAndSettings(t *testing.T) {
 	}
 	if _, ok := reopened.snapshot().Invites["invite-keep"]; !ok {
 		t.Fatal("invite for a different project was removed from persisted state")
+	}
+}
+
+func TestProjectProvisioning_survivesFileSettingsMutationAndReturnsEffectiveEditors(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "identity-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []User{{ID: "owner"}, {ID: "editor"}, {ID: "team-editor"}, {ID: "follower"}} {
+		if err := store.PutUser(user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.PutGrant(Grant{ProjectID: "project", Principal: "user:owner", Role: RoleOwner}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutGrant(Grant{ProjectID: "project", Principal: "user:editor", Role: RoleEditor}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutGrant(Grant{ProjectID: "project", Principal: "user:follower", Role: RoleFollower}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutTeam(Team{ID: "team", Name: "Team", OwnerID: "owner", Members: map[string]TeamRole{"team-editor": TeamMember}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutGrant(Grant{ProjectID: "project", Principal: "team:team", Role: RoleEditor}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutProjectSettings(ProjectSettings{ProjectID: "project", FollowersCanReadFiles: false}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetProjectProvisioning("project", ProjectProvisioningFailed, "setfacl failed"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.MutateProject(ProjectMutation{
+		Kind: SetProjectSettings, ActorID: "owner", ProjectID: "project", FollowersCanReadFiles: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settings, ok := store.ProjectSettings("project")
+	if !ok || !settings.FollowersCanReadFiles || settings.Provisioning != ProjectProvisioningFailed ||
+		settings.ProvisioningError != "setfacl failed" {
+		t.Fatalf("project settings after file permission mutation = %+v, %v", settings, ok)
+	}
+	if got, want := store.ProjectEditorUsers("project"), []string{"editor", "owner", "team-editor"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("effective project editors = %v, want %v", got, want)
+	}
+}
+
+func TestDeletedAccountGroup_isNotRematerializedOrReallocated(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "identity-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	idRange, err := NewUIDRange(20_000, 20_010)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group, err := store.ReserveAccountGroup(AccountGroupAllocation{
+		Kind: ProjectAccountGroup, ResourceID: "project", Name: "omo-p-abcdefghij",
+	}, idRange)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkAccountGroupDeleted(ProjectAccountGroup, "project"); err != nil {
+		t.Fatal(err)
+	}
+
+	if groups := store.AccountGroups(); len(groups) != 0 {
+		t.Fatalf("active account groups = %+v, want none", groups)
+	}
+	deleted := store.DeletedAccountGroups()
+	if len(deleted) != 1 || deleted[0] != (AccountGroup{
+		Kind: ProjectAccountGroup, ResourceID: "project", Name: group.Name, GID: group.GID, Deleted: true,
+	}) {
+		t.Fatalf("deleted groups = %+v", deleted)
+	}
+	if _, err := store.ReserveAccountGroup(AccountGroupAllocation{
+		Kind: ProjectAccountGroup, ResourceID: "project", Name: group.Name,
+	}, idRange); !errors.Is(err, ErrAccountDeleted) {
+		t.Fatalf("reserve deleted project group = %v, want ErrAccountDeleted", err)
+	}
+	reopened, err := Open(store.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted := reopened.DeletedAccountGroups(); len(deleted) != 1 || deleted[0].GID != group.GID {
+		t.Fatalf("persisted deleted groups = %+v", deleted)
 	}
 }

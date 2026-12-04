@@ -24,6 +24,7 @@ func TestPermissionMatrix(t *testing.T) {
 		"POST /api/workspaces":                                       everyone,
 		"DELETE /api/workspaces/{wsId}":                              owners,
 		"PATCH /api/workspaces/{wsId}":                               owners,
+		"POST /api/workspaces/{wsId}/provision":                      owners,
 		"GET /api/workspaces/{wsId}/sessions":                        followers,
 		"POST /api/workspaces/{wsId}/sessions/adopt":                 owners,
 		"POST /api/workspaces/{wsId}/sessions/open":                  owners,

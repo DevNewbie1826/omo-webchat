@@ -1,3 +1,4 @@
+// allow: SIZE_OK - startup and teardown share one ordered lifecycle scope.
 package api
 
 import (
@@ -337,6 +338,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	)
 	var apiServer *Server
 	var userAccounts UserAccounts
+	var projectLifecycleHook projectLifecycle
 	if cfg.MultiUser {
 		supervisor := privhelper.NewClient(cfg.SupervisorSocket)
 		defer func() {
@@ -364,6 +366,12 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 				}
 			},
 		})
+		projectLifecycleHook, err = (projectLifecycleRuntime{
+			context: ctx, accounts: accountManager, enginePool: enginePool, cursors: cursors,
+		}).start()
+		if err != nil {
+			return err
+		}
 		defer stopEngines()
 	}
 	queue, err = sendqueue.Load(filepath.Join(stateDir, "queue-v1.json"))
@@ -380,6 +388,9 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		PrepareChatVersion: func(c context.Context, wsID, chatID string) (uint64, error) {
 			return apiServer.prepareChatVersion(c, wsID, chatID)
 		},
+		PrepareProjectOpen: func(c context.Context, request wsbridge.ProjectOpenRequest) error {
+			return apiServer.prepareProjectChatOpen(c, request)
+		},
 		ChatVersion: func(id string) uint64 { return apiServer.chatLifecycleVersion(id) },
 		PublicURL:   cfg.PublicURL,
 	})
@@ -393,7 +404,9 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		_, err := cursors.GetWorkspace(projectID)
 		return err == nil
 	})
-	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger, WithIdentity(identities, authorizer), WithUserAccounts(userAccounts))
+	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger,
+		WithIdentity(identities, authorizer), WithUserAccounts(userAccounts),
+		WithProjectLifecycle(projectLifecycleHook))
 	stopWatcher := apiServer.configureEngineRuntime(cfg, enginePool, engineRestartRuntime{
 		budget: restartBudget, restart: engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget), watcher: ensured.Client,
 	})

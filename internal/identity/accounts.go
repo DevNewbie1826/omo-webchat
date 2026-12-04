@@ -63,6 +63,9 @@ func (s *Store) ReserveAccountGroup(allocation AccountGroupAllocation, idRange U
 			if group.Name != allocation.Name {
 				return ErrAccountConflict
 			}
+			if group.Deleted {
+				return ErrAccountDeleted
+			}
 			reserved = group
 			return nil
 		}
@@ -83,6 +86,20 @@ func (s *Store) ReserveAccountGroup(allocation AccountGroupAllocation, idRange U
 		return AccountGroup{}, err
 	}
 	return reserved, nil
+}
+
+func (s *Store) MarkAccountGroupDeleted(kind AccountGroupKind, resourceID string) error {
+	change := Change{Kind: "account_group"}
+	return s.put(&change, func(state *diskState) error {
+		key := accountGroupKey(kind, resourceID)
+		group, ok := state.Groups[key]
+		if !ok {
+			return ErrAccountDeleted
+		}
+		group.Deleted = true
+		state.Groups[key] = group
+		return nil
+	})
 }
 
 func (s *Store) MarkAccountProvisioned(expected Account) (Account, error) {
@@ -166,7 +183,27 @@ func (s *Store) AccountGroups() []AccountGroup {
 	defer s.mu.Unlock()
 	groups := make([]AccountGroup, 0, len(s.data.Groups))
 	for _, group := range s.data.Groups {
-		groups = append(groups, group)
+		if !group.Deleted {
+			groups = append(groups, group)
+		}
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		if groups[i].Kind != groups[j].Kind {
+			return groups[i].Kind < groups[j].Kind
+		}
+		return groups[i].ResourceID < groups[j].ResourceID
+	})
+	return groups
+}
+
+func (s *Store) DeletedAccountGroups() []AccountGroup {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	groups := make([]AccountGroup, 0)
+	for _, group := range s.data.Groups {
+		if group.Deleted {
+			groups = append(groups, group)
+		}
 	}
 	sort.Slice(groups, func(i, j int) bool {
 		if groups[i].Kind != groups[j].Kind {

@@ -9,10 +9,7 @@ import (
 	"strings"
 )
 
-// handleMakeDir creates a single directory inside the root. The parent is
-// resolved through resolvePath (which enforces the root boundary after
-// symlink evaluation) and only a validated leaf name is appended, because
-// EvalSymlinks cannot resolve a path whose final segment does not exist yet.
+// handleMakeDir creates one validated directory beneath the rooted filesystem.
 func (s *Server) handleMakeDir(w http.ResponseWriter, r *http.Request) {
 	if pickerRestricted(r.Context()) {
 		s.handlePickerMakeDir(w, r)
@@ -26,25 +23,21 @@ func (s *Server) handleMakeDir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	parent, err := s.resolvePath(req.Path)
+	parent, err := openScopedFS(s.cfg.Root, req.Path)
 	if err != nil {
-		switch {
-		case errors.Is(err, errOutsideRoot):
-			writeError(w, http.StatusBadRequest, err.Error())
-		case errors.Is(err, fs.ErrNotExist):
-			writeError(w, http.StatusNotFound, "parent directory not found")
-		default:
-			writeError(w, http.StatusBadRequest, err.Error())
-		}
+		s.writeScopedPathError(w, err)
 		return
 	}
+	defer parent.root.Close()
 	leaf, err := newLeafName(req.Name)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	created := filepath.Join(parent, leaf)
-	if err := os.Mkdir(created, 0o755); err != nil {
+	relative := filepath.Join(parent.relative, leaf)
+	created := filepath.Join(parent.base, relative)
+	mode := s.newDirectoryMode()
+	if err := parent.root.Mkdir(relative, mode); err != nil {
 		switch {
 		case errors.Is(err, os.ErrExist):
 			writeError(w, http.StatusConflict, "directory already exists")

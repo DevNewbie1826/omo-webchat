@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
@@ -25,14 +26,57 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name is required")
 		return
 	}
-	path, err := s.resolvePath(req.Path)
+	multiUser := s.cfg != nil && s.cfg.MultiUser
+	if multiUser {
+		symlink, err := s.projectPathIsSymlink(req.Path)
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		if symlink {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": "project path cannot be a symlink",
+				"code":  "path_overlap",
+			})
+			return
+		}
+	}
+	s.adoptionMu.Lock()
+	defer s.adoptionMu.Unlock()
+	if multiUser {
+		candidate := filepath.Clean(req.Path)
+		if strings.TrimSpace(req.Path) == "" {
+			candidate = s.cfg.Root
+		} else if !filepath.IsAbs(candidate) {
+			candidate = filepath.Join(s.cfg.Root, candidate)
+		}
+		overlaps, err := s.projectPathOverlaps(candidate)
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		if overlaps {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": "path overlaps an existing project",
+				"code":  "path_overlap",
+			})
+			return
+		}
+	}
+	var (
+		path string
+		err  error
+	)
+	if multiUser {
+		path, err = s.resolveProjectFolderPath(req.Path)
+	} else {
+		path, err = s.resolvePath(req.Path)
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.adoptionMu.Lock()
-	defer s.adoptionMu.Unlock()
-	if s.strictProjectPaths() {
+	if s.strictProjectPaths() && !multiUser {
 		overlaps, err := s.projectPathOverlaps(path)
 		if err != nil {
 			s.writeStoreError(w, err)
@@ -92,5 +136,8 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	response := s.projectWorkspaceFor(ws, principal.UserID, identity.RoleOwner)
+	if s.cfg != nil && s.cfg.MultiUser {
+		response.Status = string(identity.ProjectProvisioning)
+	}
 	writeJSON(w, http.StatusCreated, response)
 }
