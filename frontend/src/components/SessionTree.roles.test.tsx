@@ -12,6 +12,7 @@ const roleLabels: Readonly<Record<string, string>> = {
   "projects.role.editor": "Editor",
   "projects.role.follower": "Follower",
   "projects.role.removed": "Access removed",
+  "sidebar.ws.share": "Share",
 } as const;
 
 const i18n: I18nValue = {
@@ -60,7 +61,7 @@ describe("SessionTree project roles", () => {
   });
 
   it.each([
-    { role: "owner" as const, projectActions: 3, chatDeletes: 2 },
+    { role: "owner" as const, projectActions: 4, chatDeletes: 2 },
     { role: "editor" as const, projectActions: 1, chatDeletes: 1 },
     { role: "follower" as const, projectActions: 0, chatDeletes: 0 },
   ])("shows the $role badge and only permitted actions", ({ role, projectActions, chatDeletes }) => {
@@ -92,6 +93,7 @@ describe("SessionTree project roles", () => {
 
     const workspaceRow = container.querySelector(".th-tree-workspace");
     expect(workspaceRow?.querySelectorAll(":scope > .th-tree-node > .th-tree-actions > button")).toHaveLength(projectActions);
+    expect(workspaceRow?.querySelector('button[aria-label="Share"]') !== null).toBe(role === "owner");
     expect(container.querySelectorAll(".th-tree-children > .th-tree-node button[title='sidebar.tm.delete']")).toHaveLength(chatDeletes);
     expect(container.querySelectorAll(".th-tree-children > .th-tree-node button[title='sidebar.tm.rename']")).toHaveLength(
       role === "follower" ? 0 : 2,

@@ -71,11 +71,12 @@ describe("SessionTree compact workspace actions", () => {
     expect(dialog?.textContent).toContain("sidebar.ws.rename");
     expect(dialog?.textContent).toContain("sidebar.ws.addTerminal");
     expect(dialog?.textContent).toContain("sidebar.ws.delete");
-    expect(dialog?.querySelectorAll("button.th-tree-overflow-item")).toHaveLength(3);
+    expect(dialog?.querySelectorAll("button.th-tree-overflow-item")).toHaveLength(4);
     expect(document.activeElement?.closest('[role="dialog"]')).toBe(dialog);
 
     const close = dialog?.querySelector<HTMLButtonElement>(".th-modal-close");
-    const lastAction = dialog?.querySelector<HTMLButtonElement>(".th-tree-overflow-item--danger");
+    const lastAction = [...(dialog?.querySelectorAll<HTMLButtonElement>(".th-tree-overflow-item") ?? [])]
+      .find((button) => button.textContent === "sidebar.ws.share");
     lastAction?.focus();
     act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })));
     expect(document.activeElement).toBe(close);

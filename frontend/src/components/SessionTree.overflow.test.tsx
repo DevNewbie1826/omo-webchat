@@ -169,7 +169,7 @@ describe("SessionTree workspace overflow disclosure", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("keeps the three actions in natural Tab order after the trigger", () => {
+  it("keeps the four actions in natural Tab order after the trigger", () => {
     act(() => triggerOf("ws-1").click());
     const popup = popupOf("ws-1")!;
     const buttons = actionButtons(popup);
@@ -177,6 +177,7 @@ describe("SessionTree workspace overflow disclosure", () => {
       "sidebar.ws.rename",
       "sidebar.ws.addTerminal",
       "sidebar.ws.delete",
+      "sidebar.ws.share",
     ]);
 
     // DOM order is Tab order: trigger, then the three actions, then the next

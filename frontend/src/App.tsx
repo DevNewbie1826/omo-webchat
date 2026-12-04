@@ -440,6 +440,7 @@ export function App() {
             onDeleteTerminal={(ws, tm) => void handleDeleteTerminal(ws, tm)}
             onRenameWorkspace={handleRenameWorkspace}
             onRenameTerminal={handleRenameTerminal}
+            onProjectAccessChange={() => void load()}
             authUser={authUser}
             onLogout={() => void handleLogout()}
             notify={notify}

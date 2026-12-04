@@ -6,6 +6,7 @@ import {
   IconFolderOpen,
   IconMore,
   IconPlus,
+  IconShare,
   IconTerminal,
   IconTrash,
 } from "./icons";
@@ -13,6 +14,7 @@ import type { Terminal, Workspace, WorkspaceSession } from "../features/workspac
 import { canDeleteChat, PROJECT_PERMISSIONS } from "../features/workspace/projectPermissions";
 import type { WorkspaceSessionPaging } from "../features/workspace/useWorkspaces";
 import { ModalDialog } from "./ModalDialog";
+import { ProjectShareDialog } from "./ProjectShareDialog";
 
 export type ToastKind = "info" | "success" | "error";
 
@@ -37,6 +39,7 @@ export interface SessionTreeProps {
   readonly onDeleteTerminal: (ws: Workspace, tm: Terminal) => void;
   readonly onRenameWorkspace: (ws: Workspace, name: string) => Promise<void>;
   readonly onRenameTerminal: (ws: Workspace, tm: Terminal, name: string) => Promise<void>;
+  readonly onProjectAccessChange?: () => void;
   readonly notify: (msg: string, kind?: ToastKind) => void;
 }
 
@@ -119,10 +122,13 @@ export function SessionTree({
   onDeleteTerminal,
   onRenameWorkspace,
   onRenameTerminal,
+  onProjectAccessChange,
   notify,
 }: SessionTreeProps) {
   const { t } = useT();
   const [rename, setRename] = useState<RenameTarget | null>(null);
+  const [shareWorkspaceId, setShareWorkspaceId] = useState<string | null>(null);
+  const shareWorkspace = workspaces.find((workspace) => workspace.id === shareWorkspaceId) ?? null;
   // Workspace-row overflow menu (coarse pointers, G40): three row actions
   // collapse behind one trigger so the disclosure, the workspace identity,
   // and every 44px hit area fit the 264px shell. The popup is a disclosure
@@ -298,6 +304,19 @@ export function SessionTree({
                 {t("sidebar.ws.delete")}
               </button>
             ) : null}
+            {permissions.manageProject ? (
+              <button
+                type="button"
+                className="th-tree-overflow-item"
+                onClick={() => {
+                  setOverflowFor(null);
+                  setShareWorkspaceId(ws.id);
+                }}
+              >
+                <IconShare size={13} />
+                {t("sidebar.ws.share")}
+              </button>
+            ) : null}
           </>
         );
         return (
@@ -390,6 +409,17 @@ export function SessionTree({
                 </span>
               ) : (
                 <span className="th-tree-actions">
+                  {permissions.manageProject ? (
+                    <button
+                      type="button"
+                      className="th-btn-icon"
+                      title={t("sidebar.ws.share")}
+                      aria-label={t("sidebar.ws.share")}
+                      onClick={() => setShareWorkspaceId(ws.id)}
+                    >
+                      <IconShare size={13} />
+                    </button>
+                  ) : null}
                   {permissions.manageProject ? (
                     <button
                       type="button"
@@ -555,6 +585,11 @@ export function SessionTree({
           </div>
         );
       })}
+      <ProjectShareDialog
+        workspace={shareWorkspace}
+        onClose={() => setShareWorkspaceId(null)}
+        {...(onProjectAccessChange ? { onAccessChange: onProjectAccessChange } : {})}
+      />
     </div>
   );
 }
