@@ -287,6 +287,10 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 			return fmt.Errorf("resolving state directory: %w", err)
 		}
 	}
+	legacyImportReport, err := prepareLegacyImport(stateDir, cfg)
+	if err != nil {
+		return fmt.Errorf("preparing legacy install import: %w", err)
+	}
 	recoveryDaemons := recoveryDaemonLifecycle{logger: logger}
 	ensureCfg := runEnsureConfig(cfg, stateDir)
 	restartBudget, err := omorpc.RestartBudget(ensureCfg)
@@ -474,7 +478,8 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		return err == nil
 	})
 	options := []Option{
-		WithIdentity(identities, authorizer), WithUserAccounts(userAccounts), WithEnginePool(enginePool), WithSupervisor(supervisor),
+		WithIdentity(identities, authorizer), WithLegacyImportReport(legacyImportReport),
+		WithUserAccounts(userAccounts), WithEnginePool(enginePool), WithSupervisor(supervisor),
 		WithResourceController(resourceController, resourceRestarter), WithProjectLifecycle(projectLifecycleHook),
 	}
 	if sharedRuntime != nil {

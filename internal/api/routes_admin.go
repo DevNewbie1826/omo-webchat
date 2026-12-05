@@ -10,6 +10,12 @@ func (s *Server) adminRoutes() []route {
 			route{method: http.MethodPatch, pattern: "/api/admin/users/{id}", policy: adminPolicy, handler: s.handleAdminPatchUser},
 			route{method: http.MethodDelete, pattern: "/api/admin/users/{id}", policy: adminPolicy, handler: s.handleAdminDeleteUser},
 		)
+		if s.cfg != nil && s.cfg.MultiUser {
+			routes = append(routes, route{
+				method: http.MethodGet, pattern: "/api/admin/legacy-import",
+				policy: adminPolicy, handler: s.handleGetLegacyImportReport,
+			})
+		}
 	}
 	if s.sharedCredentials != nil && s.identities != nil {
 		routes = append(routes,

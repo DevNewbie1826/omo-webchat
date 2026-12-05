@@ -44,6 +44,7 @@ type Server struct {
 	sessions           *auth.SessionStore
 	sharedCredentials  *credentials.Store
 	providerLogins     *ProviderLoginManager
+	legacyImportReport *LegacyImportReport
 	oidc               *oidcLogin
 	identities         *identity.Store
 	authorizer         *identity.Authorizer
@@ -117,6 +118,13 @@ func WithSharedCredentials(store *credentials.Store) Option {
 func WithProviderLoginManager(manager *ProviderLoginManager) Option {
 	return func(server *Server) {
 		server.providerLogins = manager
+	}
+}
+
+// WithLegacyImportReport injects the persisted startup import report.
+func WithLegacyImportReport(report *LegacyImportReport) Option {
+	return func(server *Server) {
+		server.legacyImportReport = report
 	}
 }
 
