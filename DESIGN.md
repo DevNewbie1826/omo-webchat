@@ -640,6 +640,49 @@ implicitly because an ancestor does.
 
 Layout: Project roles and shared-chat access - project navigation beside one focused conversation -> fixed-sidenav-shell (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/viewport-shell/fixed-sidenav-shell.md); scroll owner: `.th-sidebar-body` and each pane's `.th-chat-scrollport` (the existing `.th-chat-main-content` deficit fallback remains); anti-patterns: no document overflow, no duplicate role panel, no hidden scroll owner.
 
+## Admin console
+
+### Screen brief
+
+- **Primary action:** manage user access, shared credentials, and global
+  skills/plugins. Priorities: account status and OS identity; project-specific
+  outcomes before deleting a user; credential configuration without exposing
+  secrets; global resource state and actions; per-engine restart results.
+- **Left out:** personal and team resource management belongs to the
+  Skills & plugins surface. Provider keys are never read back or rendered.
+- **Required content:** users with display name, email/verification state,
+  admin and enabled state, last login, and OS account; admin toggle,
+  enable/disable, and delete; per-project transfer or orphan choice and the
+  shared-chat takeover confirmation; each supported shared credential's
+  configured state, base URL, audience, set/replace and remove controls;
+  global skills with ZIP/Git install and plugins with Git install, enabled
+  state, toggle, and remove. ZIP archives remain skill-only because the
+  resource API validates them as skill bundles containing `SKILL.md`. System
+  stats and restart remain separate admin-only SettingsMenu surfaces; the
+  multi-user restart shows per-user results. Errors, loading, empty states,
+  and success remain beside their subject.
+
+### Layout
+
+Layout: Admin console - manage accounts and shared engine resources
+-> overlay-stack composed with the existing ModalDialog; stable geometry with
+a fixed title and tab row above the active `.th-admin-body` vertical scroll
+owner. Inactive tabpanels stay mounted but hidden so every tab control resolves
+its `aria-controls` target and form drafts survive tab switches. No nested
+same-direction scroller, no document scroll, no visible credential secret,
+and no admin-only action rendered to a non-admin.
+
+The admin dialog uses the existing modal focus trap, close control, and
+restoration. Its horizontal tabs use one roving tab stop: Left/Right move and
+activate with wraparound; Home/End move to the first or last tab; native
+Enter/Space activation remains available. User rows keep identity and account
+state together; destructive outcomes remain next to the affected user's row.
+Global resource operations reuse the resource API and existing tokenized form
+controls. Body-family copy uses the next named type tier so the global
+minimum font preference remains readable; larger user-selected sizes still
+scale with the system tokens. Every label uses `useT()` with English and
+Korean strings.
+
 ## Pane focus and session routing
 
 - Exactly one pane is the active destination at a time. Pointer down anywhere

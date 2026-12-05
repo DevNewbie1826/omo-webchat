@@ -3,6 +3,7 @@ import { useT } from "../i18n";
 import type { AuthUser } from "../features/auth/auth";
 import { EngineRestartDialog } from "../features/system/EngineRestartDialog";
 import { SystemStatsModal } from "../features/system/SystemStatsModal";
+import { AdminConsoleDialog } from "../features/admin/AdminConsoleDialog";
 import { IconLogOut } from "./icons";
 import { SettingsMenu } from "./SettingsMenu";
 import { SidebarUserMenu } from "./SidebarAccess";
@@ -17,13 +18,16 @@ export function SidebarFooter({ user, onLogout, runningChats }: SidebarFooterPro
   const { t } = useT();
   const [statsOpen, setStatsOpen] = useState(false);
   const [engineRestartOpen, setEngineRestartOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
 
   return (
     <>
       <div className="th-sidebar-footer">
         <SettingsMenu
+          user={user}
           onOpenStats={() => setStatsOpen(true)}
           onOpenEngineRestart={() => setEngineRestartOpen(true)}
+          onOpenAdminConsole={() => setAdminOpen(true)}
         />
         {user ? (
           <SidebarUserMenu user={user} onLogout={onLogout} />
@@ -47,7 +51,15 @@ export function SidebarFooter({ user, onLogout, runningChats }: SidebarFooterPro
         open={engineRestartOpen}
         onClose={() => setEngineRestartOpen(false)}
         runningChats={runningChats}
+        mode={user?.mode ?? "password"}
       />
+      {adminOpen && user !== null && user.admin && user.mode !== "password" ? (
+        <AdminConsoleDialog
+          open
+          onClose={() => setAdminOpen(false)}
+          user={user}
+        />
+      ) : null}
     </>
   );
 }

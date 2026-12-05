@@ -64,3 +64,35 @@
   color: var(--th-text);
   text-align: right;
 }
+
+.th-restart-job-results {
+  display: grid;
+  gap: var(--th-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.th-restart-job-result {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--th-space-1) var(--th-space-3);
+  padding: var(--th-space-2);
+  border-top: 1px solid var(--th-border);
+  overflow-wrap: anywhere;
+}
+
+.th-restart-job-result strong {
+  color: var(--th-text);
+  font-weight: var(--th-weight-emphasize);
+}
+
+.th-restart-job-result > span {
+  color: var(--th-text-dim);
+}
+
+.th-restart-job-error {
+  grid-column: 1 / -1;
+  color: var(--th-error);
+}

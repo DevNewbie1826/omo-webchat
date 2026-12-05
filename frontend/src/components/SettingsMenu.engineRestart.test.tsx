@@ -4,7 +4,15 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nContext } from "../i18n";
 import { useAppConfig } from "../app-config";
+import type { AuthUser } from "../features/auth/auth";
 import { SettingsMenu } from "./SettingsMenu";
+
+const admin: AuthUser = {
+  userId: "admin-1",
+  displayName: "Ada Lovelace",
+  admin: true,
+  mode: "multi-user",
+};
 
 describe("SettingsMenu engine restart item", () => {
   let container: HTMLDivElement;
@@ -14,7 +22,12 @@ describe("SettingsMenu engine restart item", () => {
     const value = useAppConfig();
     return (
       <I18nContext.Provider value={value}>
-        <SettingsMenu onOpenStats={props.onOpenStats} onOpenEngineRestart={props.onOpenEngineRestart} />
+        <SettingsMenu
+          user={admin}
+          onOpenAdminConsole={() => undefined}
+          onOpenStats={props.onOpenStats}
+          onOpenEngineRestart={props.onOpenEngineRestart}
+        />
       </I18nContext.Provider>
     );
   }
@@ -61,7 +74,11 @@ describe("SettingsMenu engine restart item", () => {
     await renderMenu(() => undefined, () => undefined);
     openPanel();
     const items = panelItems();
-    expect(items.map((item) => item.textContent)).toEqual(["System status", "Restart omo engine"]);
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Admin console",
+      "System status",
+      "Restart omo engine",
+    ]);
   });
 
   it("invokes only the restart callback and closes the panel", async () => {
@@ -83,6 +100,10 @@ describe("SettingsMenu engine restart item", () => {
     window.localStorage.setItem("th-lang", "ko");
     await renderMenu(() => undefined, () => undefined);
     openPanel();
-    expect(panelItems().map((item) => item.textContent)).toEqual(["시스템 상태", "omo 엔진 다시 시작"]);
+    expect(panelItems().map((item) => item.textContent)).toEqual([
+      "관리자 콘솔",
+      "시스템 상태",
+      "omo 엔진 다시 시작",
+    ]);
   });
 });
