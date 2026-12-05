@@ -83,7 +83,7 @@ func (s *Server) handleInstallResource(w http.ResponseWriter, r *http.Request) {
 		writeResourceError(w, err)
 		return
 	}
-	s.respondAfterRecompose(w, r, userID)
+	s.respondAfterRecompose(w, r, userID, request.Scope)
 }
 
 func (s *Server) handleRemoveResource(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +96,7 @@ func (s *Server) handleRemoveResource(w http.ResponseWriter, r *http.Request) {
 		writeResourceError(w, err)
 		return
 	}
-	s.respondAfterRecompose(w, r, userID)
+	s.respondAfterRecompose(w, r, userID, request.Scope)
 }
 
 func (s *Server) handleToggleResource(w http.ResponseWriter, r *http.Request) {
@@ -117,10 +117,23 @@ func (s *Server) handleToggleResource(w http.ResponseWriter, r *http.Request) {
 		writeResourceError(w, err)
 		return
 	}
-	s.respondAfterRecompose(w, r, userID)
+	s.respondAfterRecompose(w, r, userID, request.Scope)
 }
 
-func (s *Server) respondAfterRecompose(w http.ResponseWriter, r *http.Request, userID string) {
+func (s *Server) respondAfterRecompose(
+	w http.ResponseWriter,
+	r *http.Request,
+	userID string,
+	scope accounts.ResourceScope,
+) {
+	if scope == accounts.ScopeGlobal {
+		if err := s.recomposeAllUserSettings(r.Context()); err != nil {
+			writeResourceError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"engine": "recomposed"})
+		return
+	}
 	if err := s.resources.ComposeSettings(r.Context(), userID); err != nil {
 		writeResourceError(w, err)
 		return
