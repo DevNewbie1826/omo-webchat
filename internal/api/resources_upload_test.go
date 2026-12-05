@@ -67,14 +67,15 @@ func TestResourceUploadInstallsPersonalSkillAndRejectsTraversalBeforeWrites(t *t
 		t.Fatalf("unsafe archive issued %d supervisor filesystem calls, want none", got-beforeUnsafe)
 	}
 
-	teamDenied := serveAs(handler, fixture.tokens["editor"], httptest.NewRequest(
-		http.MethodGet, "/api/resources/team:t-resource/skills", nil,
+	teamMutationDenied := serveAs(handler, fixture.tokens["editor"], httptest.NewRequest(
+		http.MethodPost, "/api/resources/team:t-resource/skills", nil,
 	))
-	globalDenied := serveAs(handler, fixture.tokens["owner"], httptest.NewRequest(
-		http.MethodGet, "/api/resources/global/skills", nil,
+	globalMutationDenied := serveAs(handler, fixture.tokens["owner"], httptest.NewRequest(
+		http.MethodPost, "/api/resources/global/skills", nil,
 	))
-	if teamDenied.Code != http.StatusForbidden || globalDenied.Code != http.StatusForbidden {
-		t.Fatalf("team/global denials = %d / %d, want 403 / 403", teamDenied.Code, globalDenied.Code)
+	if teamMutationDenied.Code != http.StatusForbidden || globalMutationDenied.Code != http.StatusForbidden {
+		t.Fatalf("team/global mutation denials = %d / %d, want 403 / 403",
+			teamMutationDenied.Code, globalMutationDenied.Code)
 	}
 }
 
