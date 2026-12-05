@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"sync"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/accounts"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
@@ -64,16 +63,15 @@ func (p *Pool) SessionEngines(chat func(chatID string) (cursorstore.Chat, error)
 		if owner == "local" {
 			return session.Engine{}, ErrOwnerRequired
 		}
-		engine, err := p.get(ctx, owner, true)
+		engine, release, err := p.Acquire(ctx, owner)
 		if err != nil {
 			return session.Engine{}, err
 		}
-		var release sync.Once
 		return session.Engine{
 			Client:     engine.Client,
 			DialAttach: engine.DialAttach,
 			Done:       engine.done,
-			Release:    func() { release.Do(func() { p.release(engine) }) },
+			Release:    release,
 		}, nil
 	}
 }

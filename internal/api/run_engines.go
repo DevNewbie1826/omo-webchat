@@ -7,6 +7,7 @@ import (
 
 	"github.com/DevNewbie1826/omo-webchat/internal/accounts"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
+	"github.com/DevNewbie1826/omo-webchat/internal/credentials"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/engines"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
@@ -16,10 +17,11 @@ import (
 )
 
 type userEngineDeps struct {
-	accounts   *accounts.Manager
-	supervisor privhelper.Client
-	identities *identity.Store
-	cursors    *cursorstore.Store
+	accounts          *accounts.Manager
+	supervisor        privhelper.Client
+	identities        *identity.Store
+	cursors           *cursorstore.Store
+	sharedCredentials *credentials.Store
 	// active reports server-side work on an engine; it is first called once
 	// an engine exists, after the session manager is built.
 	active        func(*omorpc.Client) bool
@@ -32,6 +34,7 @@ type userEngineDeps struct {
 func startUserEngines(ctx context.Context, cfg *config.Config, deps userEngineDeps) (func(context.Context, string) (session.Engine, error), *engines.Pool, func()) {
 	launcher := omorpc.NewEngineLauncher(ctx, omorpc.EngineLauncherConfig{
 		Supervisor: deps.supervisor, Client: omorpc.Config{EventBuffer: 1024},
+		ProviderKeyPlaceholders: providerKeyPlaceholders(deps.sharedCredentials, deps.logger),
 	})
 	pool, stopPool := deps.startPool(ctx, cfg, launcher)
 	go pool.Run(ctx)

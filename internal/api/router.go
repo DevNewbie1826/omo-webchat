@@ -19,6 +19,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/frontend"
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
+	"github.com/DevNewbie1826/omo-webchat/internal/credentials"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/engines"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
@@ -41,6 +42,8 @@ type Server struct {
 	cfg                *config.Config
 	cursors            *cursorstore.Store
 	sessions           *auth.SessionStore
+	sharedCredentials  *credentials.Store
+	providerLogins     *ProviderLoginManager
 	oidc               *oidcLogin
 	identities         *identity.Store
 	authorizer         *identity.Authorizer
@@ -100,6 +103,20 @@ func WithIdentity(store *identity.Store, authorizer *identity.Authorizer) Option
 		if server.now == nil {
 			server.now = time.Now
 		}
+	}
+}
+
+// WithSharedCredentials injects the shared provider credential store.
+func WithSharedCredentials(store *credentials.Store) Option {
+	return func(server *Server) {
+		server.sharedCredentials = store
+	}
+}
+
+// WithProviderLoginManager injects per-user provider login operations.
+func WithProviderLoginManager(manager *ProviderLoginManager) Option {
+	return func(server *Server) {
+		server.providerLogins = manager
 	}
 }
 
@@ -166,7 +183,7 @@ func (s *Server) Handler() http.Handler {
 
 // routes is the declared REST surface; each feature owns its routes_*.go slice.
 func (s *Server) routes() []route {
-	return slices.Concat(s.authRoutes(), s.workspaceRoutes(), s.memberRoutes(), s.inviteRoutes(), s.teamRoutes(), s.adminRoutes(), s.chatRoutes(), s.fsRoutes(), s.resourceRoutes(), s.clientRoutes(), s.systemRoutes())
+	return slices.Concat(s.authRoutes(), s.workspaceRoutes(), s.memberRoutes(), s.inviteRoutes(), s.teamRoutes(), s.adminRoutes(), s.chatRoutes(), s.fsRoutes(), s.resourceRoutes(), s.providerRoutes(), s.clientRoutes(), s.systemRoutes())
 }
 
 // serve registers public routes directly and every other route behind the

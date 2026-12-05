@@ -358,7 +358,7 @@ func NormalizeQuestionAnswers(answers *map[string]wscontract.QuestionAnswer) *ma
 // sent unchanged — never replaced with a client correlation id. Send it
 // with EncodeNotification.
 type ExtensionUIResponse struct {
-	SessionID string                     `json:"sessionId"`
+	SessionID string                     `json:"sessionId,omitempty"`
 	ID        string                     `json:"id"`
 	Value     json.RawMessage            `json:"value,omitempty"`
 	Answers   *map[string]QuestionAnswer `json:"answers,omitempty"`

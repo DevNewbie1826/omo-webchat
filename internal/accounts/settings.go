@@ -25,6 +25,7 @@ func (m *Manager) ComposeSettings(ctx context.Context, userID string) error {
 	}
 	settingsPath := filepath.Join(agentDir, "settings.json")
 	modelsPath := filepath.Join(agentDir, "models.json")
+	authPath := filepath.Join(agentDir, "auth.json")
 	settings, err := m.readAgentFile(ctx, agentFileRead{username: account.Username, path: settingsPath, entries: listing.Entries})
 	if err != nil {
 		return err
@@ -33,9 +34,21 @@ func (m *Manager) ComposeSettings(ctx context.Context, userID string) error {
 	if err != nil {
 		return err
 	}
+	auth, err := m.readAgentFile(ctx, agentFileRead{username: account.Username, path: authPath, entries: listing.Entries})
+	if err != nil {
+		return err
+	}
 	desired, err := m.managedResources(ctx, account, listing.Entries)
 	if err != nil {
 		return err
+	}
+	sharedProviders := []SharedProvider(nil)
+	if m.sharedProviderResolver != nil {
+		sharedProviders = m.sharedProviderResolver(account.UserID)
+	}
+	models, err = composeSharedProviderModels(models, auth, sharedProviders)
+	if err != nil {
+		return fmt.Errorf("compose shared provider settings: %w", err)
 	}
 	composed, err := composeSettings(settings, desired)
 	if err != nil {

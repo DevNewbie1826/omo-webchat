@@ -24,7 +24,7 @@ func (s *Server) authorizeResourceScope(principal auth.Principal, request accoun
 	return false
 }
 
-func (s *Server) recomposeTeamResources(ctx context.Context) error {
+func (s *Server) recomposeAllUserSettings(ctx context.Context) error {
 	if s.resources == nil {
 		return nil
 	}

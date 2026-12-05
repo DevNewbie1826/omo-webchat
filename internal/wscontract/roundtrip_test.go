@@ -239,13 +239,13 @@ func TestEveryFixtureKindHasFixture(t *testing.T) {
 }
 
 // TestWireNameMappingIsTotal pins the bridge-owned mapping: every v2 session
-// FrameKind (including the IS-10 question snapshot) maps to a server wire type.
+// FrameKind (including provider auth notifications) maps to a server wire type.
 func TestWireNameMappingIsTotal(t *testing.T) {
 	frameKinds := []string{
 		"ready", "message.delta", "message", "tool", "state", "name", "stats",
 		"models", "commands", "entries", "compaction.started", "compaction.done",
 		"control.result", "ack", "approval", "approval.resolved", "questions.snapshot", "notice", "extensionEvent", "error",
-		"run.started", "run.done",
+		"run.started", "run.done", "provider.prompt", "provider.login",
 	}
 	serverTypes := ServerFrameTypes()
 	if len(FrameKindToWireName) != len(frameKinds) {

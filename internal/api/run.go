@@ -27,6 +27,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wscontract"
 )
 
 var (
@@ -330,12 +331,27 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	if err != nil {
 		return fmt.Errorf("opening identity store: %w", err)
 	}
+	var sharedRuntime *sharedCredentialRuntime
+	if cfg.MultiUser {
+		sharedRuntime, err = startSharedCredentialRuntime(stateDir, identities, logger)
+		if err != nil {
+			return fmt.Errorf("starting shared credential proxy: %w", err)
+		}
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), daemonStopTimeout)
+			defer cancel()
+			if err := sharedRuntime.Close(shutdownCtx); err != nil {
+				logger.Error("closing shared credential proxy", "err", err)
+			}
+		}()
+	}
 	var (
-		manager    *session.Manager
-		queue      *sendqueue.Store
-		engineFor  func(context.Context, string) (session.Engine, error)
-		enginePool *engines.Pool
-		supervisor privhelper.Client
+		manager        *session.Manager
+		queue          *sendqueue.Store
+		engineFor      func(context.Context, string) (session.Engine, error)
+		enginePool     *engines.Pool
+		accountManager *accounts.Manager
+		supervisor     privhelper.Client
 	)
 	var apiServer *Server
 	var userAccounts UserAccounts
@@ -351,10 +367,11 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		}()
 		accountConfig := *cfg
 		accountConfig.StateDir = stateDir
-		accountManager, err := accounts.New(identities, supervisor, &accountConfig, logger)
+		accountManager, err = accounts.New(identities, supervisor, &accountConfig, logger)
 		if err != nil {
 			return fmt.Errorf("configuring multi-user accounts: %w", err)
 		}
+		accountManager.SetSharedProviderResolver(sharedProviderResolver(sharedRuntime.proxy, logger))
 		if err := accountManager.Startup(ctx); err != nil {
 			return fmt.Errorf("re-materializing multi-user accounts: %w", err)
 		}
@@ -362,7 +379,8 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		resourceController = accountManager
 		var stopEngines func()
 		engineFor, enginePool, stopEngines = startUserEngines(ctx, cfg, userEngineDeps{
-			accounts: accountManager, supervisor: supervisor, identities: identities, cursors: cursors, logger: logger,
+			accounts: accountManager, supervisor: supervisor, identities: identities, cursors: cursors,
+			sharedCredentials: sharedRuntime.store, logger: logger,
 			active: func(client *omorpc.Client) bool { return manager.EngineActive(client, queue.HasBacklog) },
 			engineChanged: func(userID string, engine *engines.Engine) {
 				if apiServer != nil {
@@ -389,7 +407,47 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 			return omorpc.DialWithConfig(ctx, ensured.Client.SocketPath(), omorpc.Config{NoReconnect: true, EventBuffer: 1024})
 		},
 	})
-	bridge := newRunWebSocketBridge(func() *Server { return apiServer }, identities, wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, MultiUser: cfg.MultiUser, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
+	var bridge *wsbridge.Handler
+	var providerLogins *ProviderLoginManager
+	if cfg.MultiUser {
+		providerLogins = NewProviderLoginManager(ctx, ProviderLoginManagerConfig{
+			Acquire: func(acquireCtx context.Context, userID string) (ProviderLoginEngine, func(), error) {
+				engine, release, err := enginePool.Acquire(acquireCtx, userID)
+				if err != nil {
+					return ProviderLoginEngine{}, nil, err
+				}
+				return ProviderLoginEngine{
+					Client: engine.Client,
+					DialAttach: func(attachCtx context.Context) (ProviderRPCClient, error) {
+						attached, err := engine.DialAttach(attachCtx)
+						if err != nil {
+							return nil, err
+						}
+						return attached, nil
+					},
+					Done: engine.Done(),
+				}, release, nil
+			},
+			Broadcast: func(userID string, frame wscontract.ServerFrame) {
+				if bridge != nil {
+					bridge.BroadcastProviderFrame(userID, frame)
+				}
+			},
+			Recompose: func(changeCtx context.Context, userID string) error {
+				if err := accountManager.ComposeSettings(changeCtx, userID); err != nil {
+					return err
+				}
+				_, _, err := enginePool.RequestRestart(changeCtx, userID)
+				return err
+			},
+		})
+	}
+	var providerAnswer func(context.Context, wsbridge.ProviderPromptAnswer) error
+	if providerLogins != nil {
+		providerAnswer = providerLogins.Answer
+	}
+	bridge = newRunWebSocketBridge(func() *Server { return apiServer }, identities, wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, MultiUser: cfg.MultiUser, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
+		ProviderAnswer: providerAnswer,
 		AgentDirFor: func(chat cursorstore.Chat) (string, error) {
 			if apiServer == nil {
 				return "", errors.New("API server is not initialized")
@@ -415,9 +473,17 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		_, err := cursors.GetWorkspace(projectID)
 		return err == nil
 	})
-	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger,
+	options := []Option{
 		WithIdentity(identities, authorizer), WithUserAccounts(userAccounts), WithEnginePool(enginePool), WithSupervisor(supervisor),
-		WithResourceController(resourceController, resourceRestarter), WithProjectLifecycle(projectLifecycleHook))
+		WithResourceController(resourceController, resourceRestarter), WithProjectLifecycle(projectLifecycleHook),
+	}
+	if sharedRuntime != nil {
+		options = append(options, WithSharedCredentials(sharedRuntime.store))
+	}
+	if providerLogins != nil {
+		options = append(options, WithProviderLoginManager(providerLogins))
+	}
+	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger, options...)
 	stopWatcher := apiServer.configureEngineRuntime(cfg, enginePool, engineRestartRuntime{
 		budget: restartBudget, restart: engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget), watcher: ensured.Client,
 	})
@@ -441,6 +507,13 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		cleanup.Do(func() {
 			cancelRun()
 			stopWatcher()
+			if providerLogins != nil {
+				providerCtx, cancelProvider := context.WithTimeout(context.Background(), daemonStopTimeout)
+				if err := providerLogins.Shutdown(providerCtx); err != nil {
+					logger.Error("closing provider login flows", "err", err)
+				}
+				cancelProvider()
+			}
 			bridge.CloseConnections()
 			managerCtx, cancelManager := context.WithTimeout(context.Background(), 5*time.Second)
 			if e := manager.CloseAll(managerCtx); e != nil {

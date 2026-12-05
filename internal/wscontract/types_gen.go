@@ -464,6 +464,25 @@ type PongFrame struct {
 	ExtraFields map[string]json.RawMessage `json:"-"`
 }
 
+type ProviderLoginFrame struct {
+	Provider string `json:"provider"`
+	Success  bool   `json:"success"`
+	Type     string `json:"type"`
+	// ExtraFields preserves unknown properties for forward-compatible round trips.
+	ExtraFields map[string]json.RawMessage `json:"-"`
+}
+
+type ProviderPromptFrame struct {
+	Kind      string   `json:"kind"`
+	Message   string   `json:"message"`
+	Options   []string `json:"options,omitempty"`
+	Provider  string   `json:"provider"`
+	RequestID string   `json:"requestId"`
+	Type      string   `json:"type"`
+	// ExtraFields preserves unknown properties for forward-compatible round trips.
+	ExtraFields map[string]json.RawMessage `json:"-"`
+}
+
 type QuestionsSnapshotFrame struct {
 	// Pending question keys in arrival order: requestId when available, otherwise dialog id.
 	Ids       []string `json:"ids"`
@@ -841,6 +860,14 @@ type HistoryResumeCursor struct {
 
 type PingFrame struct {
 	Type string `json:"type"`
+	// ExtraFields preserves unknown properties for forward-compatible round trips.
+	ExtraFields map[string]json.RawMessage `json:"-"`
+}
+
+type ProviderAnswerFrame struct {
+	RequestID string `json:"requestId"`
+	Type      string `json:"type"`
+	Value     string `json:"value"`
 	// ExtraFields preserves unknown properties for forward-compatible round trips.
 	ExtraFields map[string]json.RawMessage `json:"-"`
 }
@@ -1665,6 +1692,42 @@ func (v PongFrame) MarshalJSON() ([]byte, error) {
 	return marshalWithExtra(plain(v), v.ExtraFields)
 }
 
+func (v *ProviderLoginFrame) UnmarshalJSON(data []byte) error {
+	type plain ProviderLoginFrame
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	extra, err := captureExtraFields(data, []string{"provider", "success", "type"}, []string{}, []string{})
+	if err != nil {
+		return err
+	}
+	v.ExtraFields = extra
+	return nil
+}
+
+func (v ProviderLoginFrame) MarshalJSON() ([]byte, error) {
+	type plain ProviderLoginFrame
+	return marshalWithExtra(plain(v), v.ExtraFields)
+}
+
+func (v *ProviderPromptFrame) UnmarshalJSON(data []byte) error {
+	type plain ProviderPromptFrame
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	extra, err := captureExtraFields(data, []string{"kind", "message", "options", "provider", "requestId", "type"}, []string{}, []string{"options"})
+	if err != nil {
+		return err
+	}
+	v.ExtraFields = extra
+	return nil
+}
+
+func (v ProviderPromptFrame) MarshalJSON() ([]byte, error) {
+	type plain ProviderPromptFrame
+	return marshalWithExtra(plain(v), v.ExtraFields)
+}
+
 func (v *QuestionsSnapshotFrame) UnmarshalJSON(data []byte) error {
 	type plain QuestionsSnapshotFrame
 	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
@@ -2403,6 +2466,24 @@ func (v PingFrame) MarshalJSON() ([]byte, error) {
 	return marshalWithExtra(plain(v), v.ExtraFields)
 }
 
+func (v *ProviderAnswerFrame) UnmarshalJSON(data []byte) error {
+	type plain ProviderAnswerFrame
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	extra, err := captureExtraFields(data, []string{"requestId", "type", "value"}, []string{}, []string{})
+	if err != nil {
+		return err
+	}
+	v.ExtraFields = extra
+	return nil
+}
+
+func (v ProviderAnswerFrame) MarshalJSON() ([]byte, error) {
+	type plain ProviderAnswerFrame
+	return marshalWithExtra(plain(v), v.ExtraFields)
+}
+
 func (v *SessionsSubscribeFrame) UnmarshalJSON(data []byte) error {
 	type plain SessionsSubscribeFrame
 	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
@@ -2591,6 +2672,8 @@ type ServerFrame interface{ serverFrame() }
 type ClientFrame interface{ clientFrame() }
 
 func (ReadyFrame) serverFrame()             {}
+func (ProviderPromptFrame) serverFrame()    {}
+func (ProviderLoginFrame) serverFrame()     {}
 func (ChatNameFrame) serverFrame()          {}
 func (MessageDeltaFrame) serverFrame()      {}
 func (MessageFrame) serverFrame()           {}
@@ -2623,6 +2706,7 @@ func (AccessChangedFrame) serverFrame()     {}
 func (u UnknownFrame) serverFrame()         {}
 
 func (PingFrame) clientFrame()              {}
+func (ProviderAnswerFrame) clientFrame()    {}
 func (ChatCreateFrame) clientFrame()        {}
 func (ChatSendFrame) clientFrame()          {}
 func (ChatAbortFrame) clientFrame()         {}
@@ -2794,6 +2878,10 @@ func NewServerFrame(wireType string) ServerFrame {
 	switch wireType {
 	case "ready":
 		return new(ReadyFrame)
+	case "provider.prompt":
+		return new(ProviderPromptFrame)
+	case "provider.login":
+		return new(ProviderLoginFrame)
 	case "chat.name":
 		return new(ChatNameFrame)
 	case "messageDelta":
@@ -2873,6 +2961,14 @@ func ParseServerFrame(data []byte) (ServerFrame, error) {
 		switch probe.Type {
 		case "ready":
 			if err := validateFrameJSON(data, validationSchema{Type: "object", Format: "todo-binding-ready", Properties: map[string]validationSchema{"bindingId": validationSchema{Type: "string"}, "piSessionId": validationSchema{AnyOf: []validationSchema{validationSchema{Type: "null"}, validationSchema{Type: "string"}}}, "resumed": validationSchema{Type: "boolean"}, "sessionId": validationSchema{Type: "string"}, "type": validationSchema{Const: "ready"}}, Required: []string{"type", "sessionId", "piSessionId", "resumed"}}); err != nil {
+				return nil, err
+			}
+		case "provider.prompt":
+			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"kind": validationSchema{Type: "string", Enum: []string{"text", "secret", "manual_code", "select"}}, "message": validationSchema{Type: "string"}, "options": validationSchema{Type: "array", Items: &validationSchema{Type: "string"}}, "provider": validationSchema{Type: "string"}, "requestId": validationSchema{Type: "string"}, "type": validationSchema{Const: "provider.prompt"}}, Required: []string{"type", "provider", "requestId", "kind", "message"}}); err != nil {
+				return nil, err
+			}
+		case "provider.login":
+			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"provider": validationSchema{Type: "string"}, "success": validationSchema{Type: "boolean"}, "type": validationSchema{Const: "provider.login"}}, Required: []string{"type", "provider", "success"}}); err != nil {
 				return nil, err
 			}
 		case "chat.name":
@@ -3008,6 +3104,8 @@ func ParseServerFrame(data []byte) (ServerFrame, error) {
 func ServerFrameTypes() []string {
 	return []string{
 		"ready",
+		"provider.prompt",
+		"provider.login",
 		"chat.name",
 		"messageDelta",
 		"message",
@@ -3046,6 +3144,8 @@ func NewClientFrame(wireType string) ClientFrame {
 	switch wireType {
 	case "ping":
 		return new(PingFrame)
+	case "provider.answer":
+		return new(ProviderAnswerFrame)
 	case "chat.create":
 		return new(ChatCreateFrame)
 	case "chat.send":
@@ -3105,6 +3205,10 @@ func ParseClientFrame(data []byte) (ClientFrame, error) {
 		switch probe.Type {
 		case "ping":
 			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"type": validationSchema{Const: "ping"}}, Required: []string{"type"}}); err != nil {
+				return nil, err
+			}
+		case "provider.answer":
+			if err := validateFrameJSON(data, validationSchema{Type: "object", Properties: map[string]validationSchema{"requestId": validationSchema{Type: "string"}, "type": validationSchema{Const: "provider.answer"}, "value": validationSchema{Type: "string"}}, Required: []string{"type", "requestId", "value"}}); err != nil {
 				return nil, err
 			}
 		case "chat.create":
@@ -3200,6 +3304,7 @@ func ParseClientFrame(data []byte) (ClientFrame, error) {
 func ClientFrameTypes() []string {
 	return []string{
 		"ping",
+		"provider.answer",
 		"chat.create",
 		"chat.send",
 		"chat.abort",
@@ -3240,6 +3345,8 @@ var FrameKindToWireName = map[string]string{
 	"models":             "models",
 	"name":               "chat.name",
 	"notice":             "notice",
+	"provider.login":     "provider.login",
+	"provider.prompt":    "provider.prompt",
 	"questions.snapshot": "questions.snapshot",
 	"ready":              "ready",
 	"run.done":           "run.done",
@@ -3270,5 +3377,6 @@ var ClientWireNames = map[string]string{
 	"chat.set":           "chat.set",
 	"chat.stats":         "chat.stats",
 	"ping":               "ping",
+	"provider.answer":    "provider.answer",
 	"sessions.subscribe": "sessions.subscribe",
 }

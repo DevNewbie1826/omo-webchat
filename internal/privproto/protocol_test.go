@@ -154,6 +154,73 @@ func Test_DecodeArgs_accepts_valid_acl_and_engine_requests(t *testing.T) {
 	}
 }
 
+func Test_DecodeArgs_accepts_provider_key_placeholders_and_rejects_invalid_values(t *testing.T) {
+	valid := raw(`{"username":"omo-u-abcdefghij","agentDir":"/homes/omo-u-abcdefghij/.omo/agent","providerKeyPlaceholders":[{"provider":"anthropic","value":"omo-webchat-placeholder-0123456789abcdef0123456789abcdef"},{"provider":"openai","value":"omo-webchat-placeholder-fedcba9876543210fedcba9876543210"},{"provider":"google","value":"omo-webchat-placeholder-abcdef0123456789abcdef0123456789"},{"provider":"openrouter","value":"omo-webchat-placeholder-9876543210fedcba9876543210fedcba"}]}`)
+	spawn, err := DecodeArgs[SpawnEngineArgs](valid)
+	if err != nil || len(spawn.ProviderKeyPlaceholders) != 4 {
+		t.Fatalf("DecodeArgs(SpawnEngineArgs) = %+v, %v", spawn, err)
+	}
+
+	cases := map[string]json.RawMessage{
+		"unknown provider":      raw(`{"username":"omo-u-abcdefghij","agentDir":"/homes/omo-u-abcdefghij/.omo/agent","providerKeyPlaceholders":[{"provider":"unknown","value":"omo-webchat-placeholder-0123456789abcdef0123456789abcdef"}]}`),
+		"malformed placeholder": raw(`{"username":"omo-u-abcdefghij","agentDir":"/homes/omo-u-abcdefghij/.omo/agent","providerKeyPlaceholders":[{"provider":"anthropic","value":"omo-webchat-placeholder-short"}]}`),
+		"real key-like value":   raw(`{"username":"omo-u-abcdefghij","agentDir":"/homes/omo-u-abcdefghij/.omo/agent","providerKeyPlaceholders":[{"provider":"anthropic","value":"sk-ant-api03-0123456789abcdef"}]}`),
+		"duplicate provider":    raw(`{"username":"omo-u-abcdefghij","agentDir":"/homes/omo-u-abcdefghij/.omo/agent","providerKeyPlaceholders":[{"provider":"anthropic","value":"omo-webchat-placeholder-0123456789abcdef0123456789abcdef"},{"provider":"anthropic","value":"omo-webchat-placeholder-fedcba9876543210fedcba9876543210"}]}`),
+		"arbitrary env name":    raw(`{"username":"omo-u-abcdefghij","agentDir":"/homes/omo-u-abcdefghij/.omo/agent","env":{"OPENAI_API_KEY":"omo-webchat-placeholder-0123456789abcdef0123456789abcdef"}}`),
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := DecodeArgs[SpawnEngineArgs](args); !errors.Is(err, ErrRejected) {
+				t.Fatalf("DecodeArgs(SpawnEngineArgs) error = %v, want ErrRejected", err)
+			}
+		})
+	}
+}
+
+func Test_DecodeArgs_validates_restart_provider_key_placeholders(t *testing.T) {
+	valid := raw(`{"engineId":"0123456789abcdef0123456789abcdef","providerKeyPlaceholders":[{"provider":"anthropic","value":"omo-webchat-placeholder-0123456789abcdef0123456789abcdef"}]}`)
+	args, err := DecodeArgs[EngineArgs](valid)
+	if err != nil || len(args.ProviderKeyPlaceholders) != 1 {
+		t.Fatalf("DecodeArgs(EngineArgs) = %+v, %v", args, err)
+	}
+
+	cases := map[string]json.RawMessage{
+		"unknown provider":      raw(`{"engineId":"0123456789abcdef0123456789abcdef","providerKeyPlaceholders":[{"provider":"custom","value":"omo-webchat-placeholder-0123456789abcdef0123456789abcdef"}]}`),
+		"malformed placeholder": raw(`{"engineId":"0123456789abcdef0123456789abcdef","providerKeyPlaceholders":[{"provider":"anthropic","value":"omo-webchat-placeholder-short"}]}`),
+		"real key-like value":   raw(`{"engineId":"0123456789abcdef0123456789abcdef","providerKeyPlaceholders":[{"provider":"anthropic","value":"sk-ant-api03-0123456789abcdef"}]}`),
+		"arbitrary environment": raw(`{"engineId":"0123456789abcdef0123456789abcdef","env":{"LD_PRELOAD":"/tmp/injected.so"}}`),
+	}
+	for name, encoded := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := DecodeArgs[EngineArgs](encoded); !errors.Is(err, ErrRejected) {
+				t.Fatalf("DecodeArgs(EngineArgs) error = %v, want ErrRejected", err)
+			}
+		})
+	}
+}
+
+func Test_ProviderID_KeyEnvironmentName_returns_only_canonical_names(t *testing.T) {
+	cases := []struct {
+		provider ProviderID
+		want     string
+		found    bool
+	}{
+		{ProviderAnthropic, "ANTHROPIC_API_KEY", true},
+		{ProviderOpenAI, "OPENAI_API_KEY", true},
+		{ProviderGoogle, "GEMINI_API_KEY", true},
+		{ProviderOpenRouter, "OPENROUTER_API_KEY", true},
+		{ProviderID("custom"), "", false},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.provider), func(t *testing.T) {
+			got, found := tc.provider.KeyEnvironmentName()
+			if got != tc.want || found != tc.found {
+				t.Fatalf("KeyEnvironmentName() = %q, %v; want %q, %v", got, found, tc.want, tc.found)
+			}
+		})
+	}
+}
+
 func Test_Event_round_trips_engine_exit(t *testing.T) {
 	event, err := NewEvent(EventEngineExited, EngineExited{EngineID: strings.Repeat("a", 32), Username: "omo-u-abcdefghij", Status: ExitStatus{Code: -1, Signal: "killed"}})
 	if err != nil {

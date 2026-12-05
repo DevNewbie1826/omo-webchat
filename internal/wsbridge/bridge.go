@@ -880,6 +880,10 @@ func (c *connection) routeFrame(ctx context.Context, frame wscontract.ClientFram
 		_ = c.write(wscontract.PongFrame{Type: "pong"})
 		return
 	}
+	if f, ok := frame.(*wscontract.ProviderAnswerFrame); ok {
+		c.answerProviderPrompt(ctx, f)
+		return
+	}
 	if f, ok := frame.(*wscontract.ChatCreateFrame); ok {
 		c.create(ctx, f)
 		return

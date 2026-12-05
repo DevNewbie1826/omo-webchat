@@ -11,11 +11,12 @@ import (
 )
 
 var (
-	usernamePattern  = regexp.MustCompile(`^omo-u-[a-z0-9]{10}$`)
-	groupPattern     = regexp.MustCompile(`^omo-[upt]-[a-z0-9]{10}$`)
-	engineIDPattern  = regexp.MustCompile(`^[a-f0-9]{32}$`)
-	engineEnvPattern = regexp.MustCompile(`^(OMO|SENPI)_[A-Z0-9_]+$`)
-	aclPermsPattern  = regexp.MustCompile(`^[r-][w-][x-]$`)
+	usernamePattern       = regexp.MustCompile(`^omo-u-[a-z0-9]{10}$`)
+	groupPattern          = regexp.MustCompile(`^omo-[upt]-[a-z0-9]{10}$`)
+	engineIDPattern       = regexp.MustCompile(`^[a-f0-9]{32}$`)
+	engineEnvPattern      = regexp.MustCompile(`^(OMO|SENPI)_[A-Z0-9_]+$`)
+	aclPermsPattern       = regexp.MustCompile(`^[r-][w-][x-]$`)
+	keyPlaceholderPattern = regexp.MustCompile(`^omo-webchat-placeholder-[a-f0-9]{32}$`)
 )
 
 // ValidUsername reports whether name is a managed account name.
@@ -91,6 +92,16 @@ func ValidateEngineEnvKey(key string) error {
 func validateEnvValue(key, value string) error {
 	if strings.ContainsRune(value, 0) {
 		return fmt.Errorf("environment value of %q contains NUL", key)
+	}
+	return nil
+}
+
+func (p ProviderKeyPlaceholder) Validate() error {
+	if _, ok := p.Provider.KeyEnvironmentName(); !ok {
+		return fmt.Errorf("unsupported provider %q", p.Provider)
+	}
+	if !keyPlaceholderPattern.MatchString(p.Value) {
+		return errors.New("invalid provider key placeholder")
 	}
 	return nil
 }

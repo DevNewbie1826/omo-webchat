@@ -7,6 +7,12 @@
       "$ref": "#/$defs/ReadyFrame"
     },
     {
+      "$ref": "#/$defs/ProviderPromptFrame"
+    },
+    {
+      "$ref": "#/$defs/ProviderLoginFrame"
+    },
+    {
       "$ref": "#/$defs/ChatNameFrame"
     },
     {
@@ -95,6 +101,29 @@
     }
   ],
   "$defs": {
+    "ProviderPromptFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "provider", "requestId", "kind", "message"],
+      "properties": {
+        "type": { "const": "provider.prompt" },
+        "provider": { "type": "string" },
+        "requestId": { "type": "string" },
+        "kind": { "type": "string", "enum": ["text", "secret", "manual_code", "select"] },
+        "message": { "type": "string" },
+        "options": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ProviderLoginFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "provider", "success"],
+      "properties": {
+        "type": { "const": "provider.login" },
+        "provider": { "type": "string" },
+        "success": { "type": "boolean" }
+      }
+    },
     "AccessChangedFrame": {
       "type": "object",
       "additionalProperties": false,

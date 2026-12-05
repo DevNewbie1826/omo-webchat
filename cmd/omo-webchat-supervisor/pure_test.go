@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/privproto"
@@ -23,6 +24,37 @@ func Test_buildEngineEnv_is_exactly_the_allowlist(t *testing.T) {
 		"TMPDIR=/homes/omo-u-aaaaaaaaaa/.tmp", "TZ=UTC", "USER=omo-u-aaaaaaaaaa"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("env = %q\nwant  %q", got, want)
+	}
+}
+
+func Test_buildEngineEnv_maps_provider_placeholders_only_to_canonical_key_names(t *testing.T) {
+	placeholders := []privproto.ProviderKeyPlaceholder{
+		{Provider: privproto.ProviderAnthropic, Value: "omo-webchat-placeholder-0123456789abcdef0123456789abcdef"},
+		{Provider: privproto.ProviderOpenAI, Value: "omo-webchat-placeholder-fedcba9876543210fedcba9876543210"},
+		{Provider: privproto.ProviderGoogle, Value: "omo-webchat-placeholder-abcdef0123456789abcdef0123456789"},
+		{Provider: privproto.ProviderOpenRouter, Value: "omo-webchat-placeholder-9876543210fedcba9876543210fedcba"},
+	}
+	got := buildEngineEnv(engineEnvSpec{
+		Username: "omo-u-aaaaaaaaaa", Home: "/homes/omo-u-aaaaaaaaaa", AgentDir: "/homes/omo-u-aaaaaaaaaa/.omo/agent",
+		ProviderKeyPlaceholders: placeholders,
+		Lookup:                  func(string) (string, bool) { return "", false },
+	})
+	want := []string{
+		"ANTHROPIC_API_KEY=omo-webchat-placeholder-0123456789abcdef0123456789abcdef",
+		"OPENAI_API_KEY=omo-webchat-placeholder-fedcba9876543210fedcba9876543210",
+		"GEMINI_API_KEY=omo-webchat-placeholder-abcdef0123456789abcdef0123456789",
+		"OPENROUTER_API_KEY=omo-webchat-placeholder-9876543210fedcba9876543210fedcba",
+	}
+	var providerKeys []string
+	for _, value := range got {
+		if strings.Contains(value, "_API_KEY=") {
+			providerKeys = append(providerKeys, value)
+		}
+	}
+	slices.Sort(providerKeys)
+	slices.Sort(want)
+	if !slices.Equal(providerKeys, want) {
+		t.Fatalf("provider key environment = %q, want only %q", providerKeys, want)
 	}
 }
 

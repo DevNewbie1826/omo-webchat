@@ -4,17 +4,20 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/DevNewbie1826/omo-webchat/internal/privproto"
 )
 
 // engineEnvSpec is everything an engine environment is built from; provided
 // keys were already validated at the protocol boundary (OMO_*/SENPI_* only).
 type engineEnvSpec struct {
-	Username    string
-	Home        string
-	AgentDir    string
-	Provided    map[string]string
-	Passthrough []string
-	Lookup      func(string) (string, bool)
+	Username                string
+	Home                    string
+	AgentDir                string
+	Provided                map[string]string
+	ProviderKeyPlaceholders []privproto.ProviderKeyPlaceholder
+	Passthrough             []string
+	Lookup                  func(string) (string, bool)
 }
 
 const defaultEnginePath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -40,6 +43,11 @@ func buildEngineEnv(spec engineEnvSpec) []string {
 	}
 	for key, value := range spec.Provided {
 		env[key] = value
+	}
+	for _, placeholder := range spec.ProviderKeyPlaceholders {
+		if name, ok := placeholder.Provider.KeyEnvironmentName(); ok {
+			env[name] = placeholder.Value
+		}
 	}
 	out := make([]string, 0, len(env))
 	for key, value := range env {

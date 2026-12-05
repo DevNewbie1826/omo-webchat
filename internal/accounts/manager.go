@@ -25,13 +25,14 @@ var (
 )
 
 type Manager struct {
-	identities *identity.Store
-	supervisor privhelper.Client
-	homesDir   string
-	stateDir   string
-	rootDir    string
-	uidRange   identity.UIDRange
-	logger     *slog.Logger
+	identities             *identity.Store
+	supervisor             privhelper.Client
+	homesDir               string
+	stateDir               string
+	rootDir                string
+	uidRange               identity.UIDRange
+	logger                 *slog.Logger
+	sharedProviderResolver SharedProviderResolver
 }
 
 func New(identities *identity.Store, supervisor privhelper.Client, cfg *config.Config, logger *slog.Logger) (*Manager, error) {

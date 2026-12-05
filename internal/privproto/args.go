@@ -55,6 +55,41 @@ type DeleteUserArgs struct {
 
 func (a DeleteUserArgs) Validate() error { return validateUsername(a.Username) }
 
+// ProviderID names a supported Omo provider whose key is supplied by
+// user-level credentials.
+type ProviderID string
+
+const (
+	ProviderAnthropic  ProviderID = "anthropic"
+	ProviderOpenAI     ProviderID = "openai"
+	ProviderGoogle     ProviderID = "google"
+	ProviderOpenRouter ProviderID = "openrouter"
+)
+
+// KeyEnvironmentName returns the canonical Omo API-key variable for provider.
+// Unsupported providers do not have a name and cannot choose one.
+func (provider ProviderID) KeyEnvironmentName() (string, bool) {
+	switch provider {
+	case ProviderAnthropic:
+		return "ANTHROPIC_API_KEY", true
+	case ProviderOpenAI:
+		return "OPENAI_API_KEY", true
+	case ProviderGoogle:
+		return "GEMINI_API_KEY", true
+	case ProviderOpenRouter:
+		return "OPENROUTER_API_KEY", true
+	default:
+		return "", false
+	}
+}
+
+// ProviderKeyPlaceholder is a per-user, non-secret value Omo can use to route
+// provider authentication to the webchat credential broker.
+type ProviderKeyPlaceholder struct {
+	Provider ProviderID `json:"provider"`
+	Value    string     `json:"value"`
+}
+
 // SetGroupMembersArgs replaces a managed group's supplementary members.
 type SetGroupMembersArgs struct {
 	Group     string   `json:"group"`
@@ -95,9 +130,10 @@ func (a ProbeACLArgs) Validate() error { return validatePath("path", a.Path) }
 
 // SpawnEngineArgs starts an omo engine as Username.
 type SpawnEngineArgs struct {
-	Username string            `json:"username"`
-	AgentDir string            `json:"agentDir"`
-	Env      map[string]string `json:"env"`
+	Username                string                   `json:"username"`
+	AgentDir                string                   `json:"agentDir"`
+	Env                     map[string]string        `json:"env"`
+	ProviderKeyPlaceholders []ProviderKeyPlaceholder `json:"providerKeyPlaceholders,omitempty"`
 }
 
 func (a SpawnEngineArgs) Validate() error {
@@ -105,15 +141,37 @@ func (a SpawnEngineArgs) Validate() error {
 	for key, value := range a.Env {
 		errs = append(errs, ValidateEngineEnvKey(key), validateEnvValue(key, value))
 	}
+	for i, placeholder := range a.ProviderKeyPlaceholders {
+		errs = append(errs, placeholder.Validate())
+		for _, earlier := range a.ProviderKeyPlaceholders[:i] {
+			if earlier.Provider == placeholder.Provider {
+				errs = append(errs, fmt.Errorf("duplicate provider key placeholder %q", placeholder.Provider))
+				break
+			}
+		}
+	}
 	return errors.Join(errs...)
 }
 
 // EngineArgs names a running engine (connect-engine, restart-engine).
 type EngineArgs struct {
-	EngineID string `json:"engineId"`
+	EngineID                string                   `json:"engineId"`
+	ProviderKeyPlaceholders []ProviderKeyPlaceholder `json:"providerKeyPlaceholders,omitempty"`
 }
 
-func (a EngineArgs) Validate() error { return validateEngineID(a.EngineID) }
+func (a EngineArgs) Validate() error {
+	errs := []error{validateEngineID(a.EngineID)}
+	for i, placeholder := range a.ProviderKeyPlaceholders {
+		errs = append(errs, placeholder.Validate())
+		for _, earlier := range a.ProviderKeyPlaceholders[:i] {
+			if earlier.Provider == placeholder.Provider {
+				errs = append(errs, fmt.Errorf("duplicate provider key placeholder %q", placeholder.Provider))
+				break
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
 
 // StopEngineArgs stops an engine; Graceful sends TERM before the deadline KILL.
 type StopEngineArgs struct {

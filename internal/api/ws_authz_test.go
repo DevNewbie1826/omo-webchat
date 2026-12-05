@@ -218,7 +218,7 @@ func TestWSFramePermissionMatrix(t *testing.T) {
 		"chat.resume":       followers,
 		"chat.close":        followers,
 	}
-	unbound := []string{"hello", "ping", "chat.create", "sessions.subscribe"}
+	unbound := []string{"hello", "ping", "chat.create", "sessions.subscribe", "provider.answer"}
 	for _, typ := range wscontract.ClientFrameTypes() {
 		if _, listed := matrix[typ]; !listed && !slices.Contains(unbound, typ) {
 			t.Errorf("client frame %s has no WS permission matrix row", typ)

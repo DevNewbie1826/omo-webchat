@@ -31,6 +31,9 @@ type Config struct {
 	HistoryTimeout time.Duration
 	// Now supplies the clock used by the subscriber recovery health budget.
 	Now func() time.Time
+	// ProviderAnswer receives a prompt answer with the authenticated socket
+	// principal; the owner validates and delivers it to the pending prompt.
+	ProviderAnswer func(context.Context, ProviderPromptAnswer) error
 	// PrepareChat validates workspace/chat metadata immediately before attach.
 	PrepareChat func(context.Context, string, string) error
 	// PrepareChatVersion captures a deletion generation atomically with prepare;

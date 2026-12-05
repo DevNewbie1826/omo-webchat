@@ -4,6 +4,7 @@
   "title": "Client -> server frames. Decoded only through the parse chokepoint; unknown types answer error{code:\"unknown_type\"}, malformed JSON answers error{code:\"bad_frame\"}.",
   "oneOf": [
     { "$ref": "#/$defs/PingFrame" },
+    { "$ref": "#/$defs/ProviderAnswerFrame" },
     { "$ref": "#/$defs/ChatCreateFrame" },
     { "$ref": "#/$defs/ChatSendFrame" },
     { "$ref": "#/$defs/ChatAbortFrame" },
@@ -41,6 +42,16 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": { "type": { "const": "ping" } }
+    },
+    "ProviderAnswerFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "requestId", "value"],
+      "properties": {
+        "type": { "const": "provider.answer" },
+        "requestId": { "type": "string" },
+        "value": { "type": "string" }
+      }
     },
     "ChatCreateFrame": {
       "type": "object",

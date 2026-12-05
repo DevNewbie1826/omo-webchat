@@ -18,6 +18,9 @@ import (
 type EngineLauncherConfig struct {
 	// Supervisor is the privileged engine lifecycle client.
 	Supervisor privhelper.Client
+	// ProviderKeyPlaceholders returns non-secret, provider-scoped keys for a
+	// user's engine environment. The API parent supplies per-user random values.
+	ProviderKeyPlaceholders func(identity.Account) []privproto.ProviderKeyPlaceholder
 	// Client configures RPC reconnect and frame behavior.
 	Client Config
 	// ReadyTimeout bounds initial and restarted engine socket readiness.
@@ -28,10 +31,11 @@ type EngineLauncherConfig struct {
 
 // EngineLauncher manages per-account RPC engines through the root supervisor.
 type EngineLauncher struct {
-	supervisor privhelper.Client
-	client     Config
-	ready      time.Duration
-	peerUID    func(net.Conn) (int, error)
+	supervisor              privhelper.Client
+	providerKeyPlaceholders func(identity.Account) []privproto.ProviderKeyPlaceholder
+	client                  Config
+	ready                   time.Duration
+	peerUID                 func(net.Conn) (int, error)
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -65,14 +69,15 @@ func NewEngineLauncher(ctx context.Context, cfg EngineLauncherConfig) *EngineLau
 	}
 	lifecycle, cancel := context.WithCancel(ctx)
 	launcher := &EngineLauncher{
-		supervisor: cfg.Supervisor,
-		client:     cfg.Client,
-		ready:      cfg.ReadyTimeout,
-		peerUID:    cfg.PeerUID,
-		ctx:        lifecycle,
-		cancel:     cancel,
-		done:       make(chan struct{}),
-		engines:    make(map[string]*launchedEngine),
+		supervisor:              cfg.Supervisor,
+		providerKeyPlaceholders: cfg.ProviderKeyPlaceholders,
+		client:                  cfg.Client,
+		ready:                   cfg.ReadyTimeout,
+		peerUID:                 cfg.PeerUID,
+		ctx:                     lifecycle,
+		cancel:                  cancel,
+		done:                    make(chan struct{}),
+		engines:                 make(map[string]*launchedEngine),
 	}
 	go launcher.watchExits()
 	return launcher
@@ -89,10 +94,15 @@ func (l *EngineLauncher) Ensure(ctx context.Context, account identity.Account) (
 	l.mu.Unlock()
 
 	agentDir := filepath.Join(account.Home, ".omo", "agent")
+	var placeholders []privproto.ProviderKeyPlaceholder
+	if l.providerKeyPlaceholders != nil {
+		placeholders = l.providerKeyPlaceholders(account)
+	}
 	result, err := l.supervisor.SpawnEngine(ctx, privproto.SpawnEngineArgs{
-		Username: account.Username,
-		AgentDir: agentDir,
-		Env:      map[string]string{},
+		Username:                account.Username,
+		AgentDir:                agentDir,
+		Env:                     map[string]string{},
+		ProviderKeyPlaceholders: placeholders,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("omorpc: spawn engine for %s: %w", account.Username, err)

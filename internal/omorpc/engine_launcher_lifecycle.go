@@ -57,7 +57,14 @@ func (l *EngineLauncher) Restart(ctx context.Context, account identity.Account) 
 			return nil, fmt.Errorf("omorpc: close engine client before restart: %w", err)
 		}
 	}
-	result, err := l.supervisor.RestartEngine(ctx, privproto.EngineArgs{EngineID: engineID})
+	var placeholders []privproto.ProviderKeyPlaceholder
+	if l.providerKeyPlaceholders != nil {
+		placeholders = l.providerKeyPlaceholders(account)
+	}
+	result, err := l.supervisor.RestartEngine(ctx, privproto.EngineArgs{
+		EngineID:                engineID,
+		ProviderKeyPlaceholders: placeholders,
+	})
 	if err != nil {
 		l.abandonRestart(account.Username, engine)
 		return nil, fmt.Errorf("omorpc: restart engine for %s: %w", account.Username, err)

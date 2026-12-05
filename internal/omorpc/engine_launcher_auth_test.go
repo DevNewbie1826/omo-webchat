@@ -174,7 +174,19 @@ func TestEngineLauncherAuthenticatesChallengeWithUserKeyRecord(t *testing.T) {
 	supervisor.SetConnectEngine(func(ctx context.Context, _ privproto.EngineArgs) (*os.File, error) {
 		return engineLauncherSocketFile(ctx, socketPath)
 	})
-	launcher := omorpc.NewEngineLauncher(ctx, omorpc.EngineLauncherConfig{Supervisor: supervisor})
+	placeholder := privproto.ProviderKeyPlaceholder{
+		Provider: privproto.ProviderAnthropic,
+		Value:    "omo-webchat-placeholder-0123456789abcdef0123456789abcdef",
+	}
+	launcher := omorpc.NewEngineLauncher(ctx, omorpc.EngineLauncherConfig{
+		Supervisor: supervisor,
+		ProviderKeyPlaceholders: func(got identity.Account) []privproto.ProviderKeyPlaceholder {
+			if got.Username != account.Username {
+				t.Fatalf("placeholder account = %q, want %q", got.Username, account.Username)
+			}
+			return []privproto.ProviderKeyPlaceholder{placeholder}
+		},
+	})
 	cleanupWithError(t, "engine launcher", launcher.Close)
 	_, err = launcher.Ensure(ctx, account)
 	if err != nil {
@@ -184,6 +196,19 @@ func TestEngineLauncherAuthenticatesChallengeWithUserKeyRecord(t *testing.T) {
 		default:
 		}
 		t.Fatalf("Ensure: %v", err)
+	}
+	var spawnArgs privproto.SpawnEngineArgs
+	for _, call := range supervisor.Calls() {
+		if call.Op != privproto.OpSpawnEngine {
+			continue
+		}
+		if err := json.Unmarshal(call.Args, &spawnArgs); err != nil {
+			t.Fatal(err)
+		}
+		break
+	}
+	if len(spawnArgs.ProviderKeyPlaceholders) != 1 || spawnArgs.ProviderKeyPlaceholders[0] != placeholder {
+		t.Fatalf("spawn placeholders = %+v, want %+v", spawnArgs.ProviderKeyPlaceholders, []privproto.ProviderKeyPlaceholder{placeholder})
 	}
 	select {
 	case err := <-serverResult:
