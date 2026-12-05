@@ -94,3 +94,53 @@ func TestVisibleProjectsContainsOnlyAuthorizedProjects(t *testing.T) {
 		t.Fatalf("admin VisibleProjects = %#v, want %#v", got, want)
 	}
 }
+
+func TestProjectParticipantsReturnsEnabledEffectiveUsersInIDOrder(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "identity-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := []User{
+		{ID: "admin", DisplayName: "Admin", Admin: true},
+		{ID: "alice", DisplayName: "Alice"},
+		{ID: "team-owner", DisplayName: "Team owner"},
+		{ID: "team-member", DisplayName: "Team member"},
+		{ID: "disabled", DisplayName: "Disabled", Disabled: true},
+		{ID: "outsider", DisplayName: "Outsider"},
+	}
+	for _, user := range users {
+		if err := store.PutUser(user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.PutTeam(Team{
+		ID: "t-team", OwnerID: "team-owner",
+		Members: map[string]TeamRole{"team-member": TeamMember, "disabled": TeamManager},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, grant := range []Grant{
+		{ProjectID: "project", Principal: "user:alice", Role: RoleFollower},
+		{ProjectID: "project", Principal: "team:t-team", Role: RoleEditor},
+	} {
+		if err := store.PutGrant(grant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	authorizer := NewAuthorizer(store, func(projectID string) bool { return projectID == "project" })
+
+	got := authorizer.ProjectParticipants("project")
+	names := make([]string, len(got))
+	for index, user := range got {
+		names[index] = user.ID + ":" + user.DisplayName
+	}
+	want := []string{
+		"admin:Admin", "alice:Alice", "team-member:Team member", "team-owner:Team owner",
+	}
+	if !reflect.DeepEqual(names, want) {
+		t.Fatalf("ProjectParticipants = %v, want %v", names, want)
+	}
+	if got := authorizer.ProjectParticipants("missing"); len(got) != 0 {
+		t.Fatalf("missing-project participants = %+v, want empty", got)
+	}
+}

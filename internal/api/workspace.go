@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
-	"sort"
 	"strings"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
@@ -19,75 +18,6 @@ type createWorkspaceRequest struct {
 }
 type renameRequest struct {
 	Name string `json:"name"`
-}
-type chatResponse struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	NameSource  string `json:"nameSource,omitempty"`
-	WsID        string `json:"wsId"`
-	CWD         string `json:"cwd"`
-	PiSessionID string `json:"piSessionId,omitempty"`
-	Provider    string `json:"provider"`
-	CreatedAt   int64  `json:"createdAt"`
-	LastUsedAt  int64  `json:"lastUsedAt,omitempty"`
-	CanDelete   bool   `json:"canDelete,omitempty"`
-	createdBy   string `json:"-"`
-}
-type workspaceResponse struct {
-	ID                    string         `json:"id"`
-	Name                  string         `json:"name"`
-	Path                  string         `json:"path"`
-	Role                  string         `json:"role,omitempty"`
-	Status                string         `json:"status,omitempty"`
-	ProvisioningError     string         `json:"provisioningError,omitempty"`
-	FollowersCanReadFiles bool           `json:"followersCanReadFiles,omitempty"`
-	Chats                 []chatResponse `json:"chats"`
-}
-
-func projectChat(c cursorstore.Chat) chatResponse {
-	identity := c.SessionFile
-	if identity == "" {
-		identity = c.DurableSessionID
-	}
-	createdAt := cursorstore.RecencyMillis(cursorstore.Chat{CreatedAt: c.CreatedAt})
-	lastUsedAt := cursorstore.RecencyMillis(cursorstore.Chat{LastUsedAt: c.LastUsedAt})
-	return chatResponse{
-		ID: c.ID, Name: c.Name, NameSource: c.NameSource, WsID: c.WorkspaceID, CWD: c.CWD,
-		PiSessionID: identity, Provider: "omo", CreatedAt: createdAt, LastUsedAt: lastUsedAt,
-		createdBy: c.CreatedBy,
-	}
-}
-func (s *Server) projectWorkspace(ws cursorstore.Workspace) workspaceResponse {
-	rows := s.cursors.ListChats(ws.ID)
-	sort.SliceStable(rows, func(i, j int) bool {
-		ai, aj := cursorstore.RecencyMillis(rows[i]), cursorstore.RecencyMillis(rows[j])
-		if ai != aj {
-			return ai > aj
-		}
-		return rows[i].ID < rows[j].ID
-	})
-	chats := make([]chatResponse, len(rows))
-	for i, c := range rows {
-		chats[i] = projectChat(c)
-	}
-	return workspaceResponse{ID: ws.ID, Name: ws.Name, Path: ws.Path, Chats: chats}
-}
-
-func (s *Server) projectWorkspaceFor(ws cursorstore.Workspace, userID string, role identity.Role) workspaceResponse {
-	response := s.projectWorkspace(ws)
-	response.Role = role.String()
-	if s.identities != nil {
-		if settings, ok := s.identities.ProjectSettings(ws.ID); ok {
-			response.FollowersCanReadFiles = settings.FollowersCanReadFiles
-			response.Status = string(settings.Provisioning)
-			response.ProvisioningError = settings.ProvisioningError
-		}
-	}
-	for i := range response.Chats {
-		chat := &response.Chats[i]
-		chat.CanDelete = role == identity.RoleOwner || role == identity.RoleEditor && chat.createdBy == userID
-	}
-	return response
 }
 
 func (s *Server) projectReady(wsID string) bool {

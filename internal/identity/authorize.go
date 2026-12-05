@@ -1,6 +1,9 @@
 package identity
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 type Authorizer struct {
 	store         *Store
@@ -36,6 +39,25 @@ func (a *Authorizer) ProjectMemberCount(projectID string) int {
 		return 0
 	}
 	return projectMemberCount(a.store.snapshot(), projectID)
+}
+
+// ProjectParticipants returns enabled users with an effective role in
+// projectID from one identity snapshot.
+func (a *Authorizer) ProjectParticipants(projectID string) []User {
+	if a.store == nil || a.projectExists == nil || !a.projectExists(projectID) {
+		return nil
+	}
+	state := a.store.snapshot()
+	participants := make([]User, 0, len(state.Users))
+	for _, user := range state.Users {
+		if projectRole(state, user.ID, projectID) != RoleNone {
+			participants = append(participants, user)
+		}
+	}
+	sort.Slice(participants, func(i, j int) bool {
+		return participants[i].ID < participants[j].ID
+	})
+	return participants
 }
 
 func projectMemberCount(state diskState, projectID string) int {
