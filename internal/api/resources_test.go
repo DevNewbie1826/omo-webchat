@@ -70,7 +70,10 @@ func TestResourceRoutesEnforceScopePermissions(t *testing.T) {
 	fixture.server.cfg.MultiUser = true
 	team := identity.Team{
 		ID: "t-resource", Name: "Resources", OwnerID: "owner",
-		Members: map[string]identity.TeamRole{"editor": identity.TeamMember},
+		Members: map[string]identity.TeamRole{
+			"editor":   identity.TeamManager,
+			"follower": identity.TeamMember,
+		},
 	}
 	if err := fixture.identities.PutTeam(team); err != nil {
 		t.Fatal(err)
@@ -82,24 +85,60 @@ func TestResourceRoutesEnforceScopePermissions(t *testing.T) {
 	for _, testCase := range []struct {
 		name     string
 		userID   string
+		method   string
 		path     string
 		wantCode int
 	}{
-		{name: "personal self", userID: "outsider", path: "/api/resources/user/skills", wantCode: http.StatusOK},
-		{name: "team owner", userID: "owner", path: "/api/resources/team:t-resource/skills", wantCode: http.StatusOK},
-		{name: "team member denied", userID: "editor", path: "/api/resources/team:t-resource/skills", wantCode: http.StatusForbidden},
-		{name: "global non-admin denied", userID: "owner", path: "/api/resources/global/skills", wantCode: http.StatusForbidden},
-		{name: "global admin", userID: "admin", path: "/api/resources/global/skills", wantCode: http.StatusOK},
+		{name: "personal self can list", userID: "outsider", method: http.MethodGet, path: "/api/resources/user/skills", wantCode: http.StatusOK},
+		{name: "team owner can list", userID: "owner", method: http.MethodGet, path: "/api/resources/team:t-resource/skills", wantCode: http.StatusOK},
+		{name: "team manager can list", userID: "editor", method: http.MethodGet, path: "/api/resources/team:t-resource/skills", wantCode: http.StatusOK},
+		{name: "team member can list read-only", userID: "follower", method: http.MethodGet, path: "/api/resources/team:t-resource/skills", wantCode: http.StatusOK},
+		{name: "nonmember cannot list team resources", userID: "outsider", method: http.MethodGet, path: "/api/resources/team:t-resource/skills", wantCode: http.StatusForbidden},
+		{name: "non-admin can list global resources read-only", userID: "owner", method: http.MethodGet, path: "/api/resources/global/skills", wantCode: http.StatusOK},
+		{name: "admin can list global resources", userID: "admin", method: http.MethodGet, path: "/api/resources/global/skills", wantCode: http.StatusOK},
+		{name: "team member cannot install", userID: "follower", method: http.MethodPost, path: "/api/resources/team:t-resource/skills", wantCode: http.StatusForbidden},
+		{name: "team member cannot toggle", userID: "follower", method: http.MethodPatch, path: "/api/resources/team:t-resource/skills/team-tool", wantCode: http.StatusForbidden},
+		{name: "team member cannot remove", userID: "follower", method: http.MethodDelete, path: "/api/resources/team:t-resource/skills/team-tool", wantCode: http.StatusForbidden},
+		{name: "non-admin cannot install globally", userID: "owner", method: http.MethodPost, path: "/api/resources/global/skills", wantCode: http.StatusForbidden},
+		{name: "non-admin cannot toggle globally", userID: "owner", method: http.MethodPatch, path: "/api/resources/global/skills/global-tool", wantCode: http.StatusForbidden},
+		{name: "non-admin cannot remove globally", userID: "owner", method: http.MethodDelete, path: "/api/resources/global/skills/global-tool", wantCode: http.StatusForbidden},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			rec := serveAs(handler, fixture.tokens[testCase.userID], httptest.NewRequest(http.MethodGet, testCase.path, nil))
+			rec := serveAs(handler, fixture.tokens[testCase.userID], httptest.NewRequest(testCase.method, testCase.path, nil))
 			if rec.Code != testCase.wantCode {
-				t.Fatalf("GET %s as %s = %d %s, want %d", testCase.path, testCase.userID, rec.Code, rec.Body.String(), testCase.wantCode)
+				t.Fatalf("%s %s as %s = %d %s, want %d", testCase.method, testCase.path, testCase.userID, rec.Code, rec.Body.String(), testCase.wantCode)
 			}
 		})
 	}
-	if resources.listCalls != 3 {
-		t.Fatalf("authorized list calls = %d, want three", resources.listCalls)
+	if resources.listCalls != 6 {
+		t.Fatalf("authorized list calls = %d, want six", resources.listCalls)
+	}
+}
+
+func TestResourceManagerCanInstallTeamResource(t *testing.T) {
+	fixture := newAuthzFixture(t)
+	fixture.server.cfg.MultiUser = true
+	if err := fixture.identities.PutTeam(identity.Team{
+		ID: "t-resource", Name: "Resources", OwnerID: "owner",
+		Members: map[string]identity.TeamRole{"editor": identity.TeamManager},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	resources := &resourceRecorder{}
+	fixture.server.resources = resources
+	body, contentType := resourceForm(t, map[string]string{
+		"name": "team-skill", "source": "git", "url": "https://example.test/team-skill.git",
+	})
+	request := httptest.NewRequest(
+		http.MethodPost, "/api/resources/team:t-resource/skills", body,
+	)
+	request.Header.Set("Content-Type", contentType)
+
+	response := serveAs(fixture.server.Handler(), fixture.tokens["editor"], request)
+
+	if response.Code != http.StatusOK || resources.installCalls != 1 {
+		t.Fatalf("team manager install = %d %s, install calls %d; want 200 and one install",
+			response.Code, response.Body.String(), resources.installCalls)
 	}
 }
 

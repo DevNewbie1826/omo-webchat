@@ -210,7 +210,7 @@ func (s *Server) authorizedResourceRequest(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "invalid resource scope")
 		return accounts.ResourceRequest{}, "", false
 	}
-	if !s.authorizeResourceScope(principal, request) {
+	if !s.authorizeResourceScope(principal, request, r.Method == http.MethodGet) {
 		writeError(w, http.StatusForbidden, "insufficient role")
 		return accounts.ResourceRequest{}, "", false
 	}

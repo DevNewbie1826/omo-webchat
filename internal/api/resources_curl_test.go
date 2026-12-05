@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -22,6 +23,7 @@ import (
 )
 
 type curlRequest struct {
+	method string
 	url    string
 	token  string
 	fields []string
@@ -87,18 +89,35 @@ func TestResourcesCurlManualQA(t *testing.T) {
 		t.Fatalf("traversal archive caused %d supervisor filesystem operations", got-beforeUnsafe)
 	}
 
-	for _, denial := range []struct {
+	for _, listing := range []struct {
 		name   string
 		token  string
 		target string
 	}{
-		{name: "team manager boundary", token: fixture.tokens["editor"], target: "/api/resources/team:t-resource/skills"},
-		{name: "global admin boundary", token: fixture.tokens["owner"], target: "/api/resources/global/skills"},
+		{name: "team member read-only listing", token: fixture.tokens["editor"], target: "/api/resources/team:t-resource/skills"},
+		{name: "non-admin global read-only listing", token: fixture.tokens["owner"], target: "/api/resources/global/skills"},
 	} {
-		response := curlAPI(t, curlRequest{url: server.URL + denial.target, token: denial.token})
-		t.Logf("curl -i %s denial:\n%s", denial.name, response)
+		response := curlAPI(t, curlRequest{url: server.URL + listing.target, token: listing.token})
+		t.Logf("curl -i %s:\n%s", listing.name, response)
+		if !strings.HasPrefix(response, "HTTP/1.1 200 ") {
+			t.Fatalf("%s response = %s, want read-only listing", listing.name, response)
+		}
+	}
+
+	for _, mutation := range []struct {
+		name   string
+		token  string
+		target string
+	}{
+		{name: "team member install", token: fixture.tokens["editor"], target: "/api/resources/team:t-resource/skills"},
+		{name: "non-admin global install", token: fixture.tokens["owner"], target: "/api/resources/global/skills"},
+	} {
+		response := curlAPI(t, curlRequest{
+			method: http.MethodPost, url: server.URL + mutation.target, token: mutation.token,
+		})
+		t.Logf("curl -i %s denial:\n%s", mutation.name, response)
 		if !strings.HasPrefix(response, "HTTP/1.1 403 ") {
-			t.Fatalf("%s response = %s", denial.name, response)
+			t.Fatalf("%s response = %s, want role-gated mutation", mutation.name, response)
 		}
 	}
 }
@@ -108,6 +127,9 @@ func curlAPI(t *testing.T, request curlRequest) string {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	args := []string{"-i", "-sS", "-H", "Cookie: " + auth.CookieName + "=" + request.token}
+	if request.method != "" {
+		args = append(args, "-X", request.method)
+	}
 	args = append(args, request.fields...)
 	args = append(args, request.url)
 	output, err := exec.CommandContext(ctx, "curl", args...).CombinedOutput()
