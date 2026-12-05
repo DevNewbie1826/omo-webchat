@@ -28,6 +28,7 @@ func (s *Server) providerRoutes() []route {
 	return []route{
 		{method: http.MethodGet, pattern: "/api/me/providers", policy: authenticatedPolicy, handler: s.handleListUserProviders},
 		{method: http.MethodPost, pattern: "/api/me/providers/{provider}/login", policy: authenticatedPolicy, handler: s.handleStartProviderLogin},
+		{method: http.MethodPost, pattern: "/api/me/provider-login/cancel", policy: authenticatedPolicy, handler: s.handleCancelProviderLogin},
 		{method: http.MethodPost, pattern: "/api/me/providers/{provider}/api-key", policy: authenticatedPolicy, handler: s.handleProviderAPIKeyLogin},
 		{method: http.MethodDelete, pattern: "/api/me/providers/{provider}", policy: authenticatedPolicy, handler: s.handleProviderLogout},
 	}
@@ -145,6 +146,22 @@ func (s *Server) handleStartProviderLogin(w http.ResponseWriter, r *http.Request
 			"url": loginURL, "apiKeyEndpoint": providerAPIKeyEndpoint(provider),
 		})
 	}
+}
+
+func (s *Server) handleCancelProviderLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.providerLoginEnabled(w) {
+		return
+	}
+	manager := s.providerManager(w)
+	if manager == nil {
+		return
+	}
+	principal, _ := auth.PrincipalFrom(r.Context())
+	if err := manager.Cancel(r.Context(), principal); err != nil && !errors.Is(err, ErrProviderPromptRefused) {
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleProviderAPIKeyLogin(w http.ResponseWriter, r *http.Request) {

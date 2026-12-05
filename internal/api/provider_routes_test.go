@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/credentials"
@@ -180,6 +181,7 @@ func TestProviderRoutesEnforceModeAndSession(t *testing.T) {
 		for _, request := range []providerRouteRequest{
 			{http.MethodGet, "/api/me/providers", "admin", ""},
 			{http.MethodPost, "/api/me/providers/openai/login", "admin", ""},
+			{http.MethodPost, "/api/me/provider-login/cancel", "admin", ""},
 			{http.MethodPost, "/api/me/providers/openai/api-key", "admin", `{"key":"secret"}`},
 			{http.MethodDelete, "/api/me/providers/openai", "admin", ""},
 		} {
@@ -195,6 +197,11 @@ func TestProviderRoutesEnforceModeAndSession(t *testing.T) {
 	f := newProviderRouteFixture(t, &config.Config{MultiUser: true})
 	if response := f.request(providerRouteRequest{method: http.MethodGet, path: "/api/me/providers"}); response.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated provider list = %d %s", response.Code, response.Body.String())
+	}
+	if response := f.request(providerRouteRequest{
+		method: http.MethodPost, path: "/api/me/provider-login/cancel",
+	}); response.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated provider login cancel = %d %s", response.Code, response.Body.String())
 	}
 	if len(f.acquired) != 0 {
 		t.Fatal("unauthenticated request accessed provider manager")
@@ -275,6 +282,54 @@ func TestProviderLoginRouteMapsURLUnsupportedCallbackAndConflict(t *testing.T) {
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), `"code":"login_unsupported_remote"`) ||
 		!strings.Contains(response.Body.String(), `"apiKeyEndpoint":"/api/me/providers/anthropic/api-key"`) {
 		t.Fatalf("local callback response = %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestProviderLoginCancelRouteReleasesTheAuthenticatedUserFlow(t *testing.T) {
+	f := newProviderRouteFixture(t, &config.Config{MultiUser: true})
+	startResult := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		startResult <- f.request(providerRouteRequest{
+			method: http.MethodPost, path: "/api/me/providers/openai/login", user: "owner",
+		})
+	}()
+	if command := <-f.commands; command != (omorpc.LoginStart{Provider: "openai"}) {
+		t.Fatalf("OAuth command = %#v", command)
+	}
+	f.events["owner"] <- providerEvent("auth_login_url", `{"provider":"openai","url":"https://auth.example/login"}`)
+	if response := <-startResult; response.Code != http.StatusOK {
+		t.Fatalf("OAuth start = %d %s, want 200", response.Code, response.Body.String())
+	}
+
+	cancelResult := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		cancelResult <- f.request(providerRouteRequest{
+			method: http.MethodPost, path: "/api/me/provider-login/cancel", user: "owner",
+		})
+	}()
+	select {
+	case response := <-cancelResult:
+		t.Fatalf("provider login cancel = %d %s before a cancel command", response.Code, response.Body.String())
+	case command := <-f.commands:
+		if command != (omorpc.LoginCancel{Provider: "openai"}) {
+			t.Fatalf("cancel command = %#v, want the active user's provider", command)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("provider login cancel did not reach the active flow")
+	}
+	f.events["owner"] <- providerEvent("auth_login_end", `{"provider":"openai","success":false}`)
+	select {
+	case response := <-cancelResult:
+		if response.Code != http.StatusNoContent {
+			t.Fatalf("provider login cancel = %d %s, want 204", response.Code, response.Body.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("provider login cancel did not wait for the login flow to close")
+	}
+	if response := f.request(providerRouteRequest{
+		method: http.MethodPost, path: "/api/me/provider-login/cancel", user: "owner",
+	}); response.Code != http.StatusNoContent {
+		t.Fatalf("idle provider login cancel = %d %s, want 204", response.Code, response.Body.String())
 	}
 }
 
