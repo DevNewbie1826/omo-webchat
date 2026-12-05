@@ -326,22 +326,24 @@ describe("App + Sidebar both-surfaces live ordering", () => {
     await act(async () => {
       menuToggle?.click();
     });
-    const logoutButton = container.querySelector<HTMLButtonElement>('.th-sidebar-footer [role="menuitem"]');
-    expect(logoutButton).not.toBeNull();
+    const logoutButton = [...container.querySelectorAll<HTMLButtonElement>('.th-sidebar-footer [role="menuitem"]')]
+      .find((item) => item.textContent?.trim() === "Log out");
+    expect(logoutButton).toBeDefined();
 
     await act(async () => {
-      logoutButton!.click();
+      logoutButton?.click();
     });
     await act(async () => {});
+    expect(container.querySelector(".th-user-menu")).toBeNull();
 
     // Three full cadences after logout: zero further catalog requests and a
     // fully disarmed discovery cycle.
-    const baseline = catalogCalls().length;
+    const baseline = catalogCalls();
     const discoveryBaseline = workspaceListCalls();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(45_000);
     });
-    expect(catalogCalls().length).toBe(baseline);
+    expect(catalogCalls()).toEqual(baseline);
     expect(workspaceListCalls()).toBe(discoveryBaseline);
   });
 });

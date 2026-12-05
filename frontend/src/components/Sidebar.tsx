@@ -1,28 +1,23 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useT } from "../i18n";
 import { SessionTree } from "./SessionTree";
 import type { ToastKind } from "./SessionTree";
-import { IconChevron, IconLogOut, IconPlus, IconX } from "./icons";
-import { SettingsMenu } from "./SettingsMenu";
-import { UserMenu } from "./UserMenu";
+import { IconChevron, IconPlus } from "./icons";
+import { SidebarAccessProvider, SidebarInviteButton } from "./SidebarAccess";
+import { SidebarFooter } from "./SidebarFooter";
+import { SidebarNavigation } from "./SidebarNavigation";
 import type { AuthUser } from "../features/auth/auth";
 import { LiveSessionList } from "../features/workspace/LiveSessionList";
-import { useMergedLiveSummaries } from "../features/workspace/liveBadgeStore";
 import { useSessionOpenAttempts } from "../features/workspace/useSessionOpenAttempts";
 import "../styles/sidebar-live.css";
-
-/** Bounded retry cadence for union-membership crawls whose workspaces failed. */
-export const MEMBERSHIP_MAX_RETRIES = 5;
-export const MEMBERSHIP_RETRY_DELAY_MS = 2000;
-import { useLiveSessionSummaries } from "../features/workspace/useLiveSessionSummaries";
-import { compareLiveSessions, isLiveSessionListed } from "../features/workspace/liveSessionOrder";
-import { resolveLiveSummaryTarget } from "../features/workspace/liveSummaryTarget";
-import { resolveWorkspaceSessionMembership } from "../features/workspace/workspace";
 import type { Terminal, Workspace, WorkspaceSession } from "../features/workspace/workspace";
 import type { WorkspaceSessionPaging } from "../features/workspace/useWorkspaces";
 import { useMediaQuery } from "../lib/useMediaQuery";
-import { SystemStatsModal } from "../features/system/SystemStatsModal";
-import { EngineRestartDialog } from "../features/system/EngineRestartDialog";
+import { useSidebarLiveState } from "../features/workspace/useSidebarLiveState";
+import type { LiveRecencyShare } from "../features/workspace/useSidebarLiveState";
+
+export { MEMBERSHIP_MAX_RETRIES, MEMBERSHIP_RETRY_DELAY_MS } from "../features/workspace/useSidebarLiveState";
+export type { LiveRecencyShare } from "../features/workspace/useSidebarLiveState";
 
 export interface SidebarProps {
   readonly collapsed: boolean;
@@ -53,14 +48,6 @@ export interface SidebarProps {
    * the same source and the catalog scheduler refreshes the owning
    * workspaces. Fires whenever either map's content changes. */
   readonly onLiveRecencyChange?: (share: LiveRecencyShare) => void;
-}
-
-/** What the sidebar's membership crawl learned beyond the loaded pages:
- * last-activity ms per crawled session id, and the workspaces that own at
- * least one currently live session. */
-export interface LiveRecencyShare {
-  readonly recencyMs: ReadonlyMap<string, number>;
-  readonly ownerWsIds: ReadonlySet<string>;
 }
 
 /** Viewport width below which the sidebar becomes a drawer. Keep in sync with the CSS @media queries. */
@@ -107,202 +94,25 @@ export function Sidebar({
     (collapsed ? railToggle : toolbarToggle).current?.focus();
     transferToggleFocus.current = false;
   }, [collapsed]);
-  const [statsOpen, setStatsOpen] = useState(false);
-  const [engineRestartOpen, setEngineRestartOpen] = useState(false);
   const sessionOpen = useSessionOpenAttempts(onOpenSession);
-  // The overview poller is shared with App's live-session poll; the sidebar
-  // derives running-agent counts for the tree badges and the pinned
-  // running-sessions section.
-  // WS frames from the attached chat pane override the poll snapshot when they
-  // are fresher (see liveBadgeStore); background sessions stay poll-fed.
-  const pollSummaries = useLiveSessionSummaries(true);
-  const summaries = useMergedLiveSummaries(pollSummaries);
-  // Main work is independent of the exact child-agent counts.
-  const activeSessions = useMemo(
-    () => new Set(summaries.filter((summary) => summary.active === true).map((summary) => summary.id)),
-    [summaries],
-  );
-  // Server scalars make every child running count exact. Unfiltered on
-  // purpose: tree badges, the restart dialog and the membership crawl key
-  // off every live row, including ones no stored chat or loaded row owns.
-  const runningCounts = useMemo(
-    () => new Map(
-      summaries
-        .filter((s) => s.runningCount > 0)
-        .map((s) => [s.id, s.runningCount]),
-    ),
-    [summaries],
-  );
-  // Last-activity ms per session id: catalog rows from the loaded session
-  // pages, raised by whatever the membership crawl observed.
-  const [crawlRecency, setCrawlRecency] = useState<ReadonlyMap<string, number>>(new Map());
-  const lastActivityMs = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const rows of sessionLists.values()) {
-      for (const row of rows) map.set(row.id, Math.max(map.get(row.id) ?? 0, row.recencyMs));
-    }
-    for (const [id, recencyMs] of crawlRecency) {
-      map.set(id, Math.max(map.get(id) ?? 0, recencyMs));
-    }
-    return map;
-  }, [sessionLists, crawlRecency]);
-  // The pinned section lists every live session with a resolvable open
-  // target, idle included: working sessions first, then most recent activity.
-  // A live row keyed by an engine UUID that no stored chat or loaded session
-  // row owns would render a card that cannot be opened, so it is dropped here.
-  const liveSummaries = useMemo(
-    () => summaries
-      .filter((summary) => isLiveSessionListed(summary)
-        && resolveLiveSummaryTarget(summary, workspaces, sessionLists) !== null)
-      .sort((a, b) => compareLiveSessions(a, b, lastActivityMs)),
-    [summaries, workspaces, sessionLists, lastActivityMs],
-  );
-  // The count next to the label means "how many are working": the exact
-  // running-agent total across the pinned cards, idle rows excluded.
-  const totalRunningCount = useMemo(
-    () => liveSummaries.reduce((total, summary) => total + summary.runningCount, 0),
-    [liveSummaries],
-  );
-  // Workspaces' resolved membership for live rows no stored chat or loaded
-  // catalog row owns, learned by the membership crawl below.
-  const [resolvedRunningMembership, setResolvedRunningMembership] =
-    useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
-  const [membershipGeneration, setMembershipGeneration] = useState(0);
-  const membershipGenerationRef = useRef(0);
-  const [membershipRetry, setMembershipRetry] = useState(0);
-  const membershipRetryTimer = useRef<number | undefined>(undefined);
-  const previousSessionLists = useRef(sessionLists);
-  const activeMembershipCrawl = useRef<{
-    readonly fingerprint: string;
-    readonly controller: AbortController;
-  }>();
-
-  // Session-list replacement is the canonical mutation/refresh signal. Scope
-  // positive crawl results to that generation so deleted cursor-only chats
-  // cannot remain attributed from an older snapshot.
-  useEffect(() => {
-    if (previousSessionLists.current === sessionLists) return;
-    previousSessionLists.current = sessionLists;
-    setResolvedRunningMembership(new Map());
-    setMembershipGeneration((generation) => {
-      const next = generation + 1;
-      membershipGenerationRef.current = next;
-      return next;
-    });
-    setMembershipRetry(0);
-    if (membershipRetryTimer.current !== undefined) {
-      window.clearTimeout(membershipRetryTimer.current);
-      membershipRetryTimer.current = undefined;
-    }
-  }, [sessionLists]);
-
-  const unresolvedRunningIds = useMemo(() => {
-    const ids = new Set([...runningCounts.keys(), ...activeSessions]);
-    for (const workspace of workspaces) {
-      for (const chat of workspace.chats) ids.delete(chat.id);
-      for (const session of sessionLists.get(workspace.id) ?? []) ids.delete(session.id);
-      for (const id of resolvedRunningMembership.get(workspace.id) ?? []) ids.delete(id);
-    }
-    return ids;
-  }, [resolvedRunningMembership, runningCounts, activeSessions, sessionLists, workspaces]);
-  const membershipFingerprint = JSON.stringify([
-    membershipGeneration,
-    membershipRetry,
-    [...workspaces].map((workspace) => workspace.id).sort(),
-    [...unresolvedRunningIds].sort(),
-  ]);  const aggregateSessionIds = useMemo(
-    () => new Map([...resolvedRunningMembership].map(([wsId, ids]) => [
-      wsId,
-      new Set([...ids].filter((id) => runningCounts.has(id) || activeSessions.has(id))),
-    ])),
-    [resolvedRunningMembership, runningCounts, activeSessions],
-  );
-
-  useEffect(() => {
-    if (unresolvedRunningIds.size === 0) {
-      activeMembershipCrawl.current?.controller.abort();
-      activeMembershipCrawl.current = undefined;
-      return;
-    }
-    if (activeMembershipCrawl.current?.fingerprint === membershipFingerprint) return;
-    activeMembershipCrawl.current?.controller.abort();
-    const controller = new AbortController();
-    const crawl = { fingerprint: membershipFingerprint, controller };
-    activeMembershipCrawl.current = crawl;
-    void resolveWorkspaceSessionMembership(workspaces, unresolvedRunningIds, controller.signal)
-      .then(({ memberships: resolved, recency, hadFailures }) => {
-        if (activeMembershipCrawl.current !== crawl || controller.signal.aborted) return;
-        setCrawlRecency((previous) => {
-          const next = new Map(previous);
-          for (const [id, recencyMs] of recency) {
-            next.set(id, Math.max(next.get(id) ?? 0, recencyMs));
-          }
-          return next;
-        });
-        setResolvedRunningMembership((previous) => {
-          const next = new Map(previous);
-          for (const [wsId, ids] of resolved) {
-            next.set(wsId, new Set([...(next.get(wsId) ?? []), ...ids]));
-          }
-          return next;
-        });
-        // A failed workspace leaves its IDs unresolved without changing the
-        // fingerprint, so nothing would retrigger the crawl. Schedule a
-        // bounded retry tick; the tick participates in the fingerprint via
-        // the retry state below.
-        if (hadFailures && membershipRetry < MEMBERSHIP_MAX_RETRIES) {
-          // Exactly one pending retry timer: a newer crawl supersedes the
-          // older timer, and the callback is inert once its generation is
-          // no longer current.
-          if (membershipRetryTimer.current !== undefined) window.clearTimeout(membershipRetryTimer.current);
-          const scheduledGeneration = membershipGenerationRef.current;
-          membershipRetryTimer.current = window.setTimeout(() => {
-            membershipRetryTimer.current = undefined;
-            if (membershipGenerationRef.current !== scheduledGeneration) return;
-            setMembershipRetry((retry) => retry + 1);
-          }, MEMBERSHIP_RETRY_DELAY_MS);
-        }
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
-      })
-      .finally(() => {
-        if (activeMembershipCrawl.current === crawl) activeMembershipCrawl.current = undefined;
-      });
-  }, [membershipFingerprint]);
-
-  useEffect(() => () => {
-    activeMembershipCrawl.current?.controller.abort();
-    activeMembershipCrawl.current = undefined;
-    if (membershipRetryTimer.current !== undefined) window.clearTimeout(membershipRetryTimer.current);
-  }, []);
-
-  // Workspaces that own at least one currently live session. Scoped by the
-  // same membership predicate both live lists use: a legacy poll row that
-  // isLiveSessionListed rejects (no active flag, no running work) is history,
-  // not a live session, and must not register its workspace as an owner.
-  const liveOwnerWsIds = useMemo(() => {
-    const owners = new Set<string>();
-    const liveIds = new Set(summaries.filter(isLiveSessionListed).map((summary) => summary.id));
-    if (liveIds.size === 0) return owners;
-    for (const workspace of workspaces) {
-      const owns = workspace.chats.some((chat) => liveIds.has(chat.id))
-        || (sessionLists.get(workspace.id) ?? []).some((row) => liveIds.has(row.id))
-        || [...(resolvedRunningMembership.get(workspace.id) ?? [])].some((id) => liveIds.has(id));
-      if (owns) owners.add(workspace.id);
-    }
-    return owners;
-  }, [summaries, workspaces, sessionLists, resolvedRunningMembership]);
-  // Share the crawl-learned recency and the live-owner attribution with the
-  // app's other live surface and the catalog scheduler. The sidebar owns no
-  // refresh timer: useWorkspaces' scheduler owns the single recency cadence,
-  // fed by these owner ids through setRecencyTargets.
-  useEffect(() => {
-    onLiveRecencyChange?.({ recencyMs: crawlRecency, ownerWsIds: liveOwnerWsIds });
-  }, [onLiveRecencyChange, crawlRecency, liveOwnerWsIds]);
+  const {
+    activeSessions,
+    runningCounts,
+    liveSummaries,
+    totalRunningCount,
+    aggregateSessionIds,
+  } = useSidebarLiveState({
+    workspaces,
+    sessionLists,
+    ...(onLiveRecencyChange ? { onLiveRecencyChange } : {}),
+  });
 
   const hiddenMobileDrawer = isMobile && collapsed;
   return (
+    <SidebarAccessProvider
+      user={authUser ?? null}
+      {...(onProjectAccessChange ? { onProjectAccessChange } : {})}
+    >
     <>
       {isMobile && !collapsed && (
         <button
@@ -324,47 +134,13 @@ export function Sidebar({
           aria-hidden={collapsed || undefined}
           {...(collapsed ? { inert: "" } : {})}
         >
-          <div className="th-sidebar-nav">
-            <span className="th-sidebar-logo">
-              <img className="th-sidebar-logo-icon" src="./icon-192.png" alt="" />
-              <span className="th-sidebar-brand">{t("sidebar.nav.brand")}</span>
-            </span>
-            <div className="th-sidebar-nav-actions">
-              <button
-                type="button"
-                className="th-btn-icon"
-                title={t("sidebar.addWorkspace")}
-                onClick={onAddWorkspace}
-              >
-                <IconPlus size={15} />
-              </button>
-              {isMobile ? (
-                <button
-                  type="button"
-                  className="th-btn-icon"
-                  title={t("sidebar.collapse")}
-                  aria-expanded={!collapsed}
-                  aria-controls="th-sidebar-inner"
-                  onClick={onToggleCollapse}
-                >
-                  <IconX size={15} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="th-btn-icon th-sidebar-toggle"
-                  ref={toolbarToggle}
-                  title={t("sidebar.collapse")}
-                  aria-label={t("sidebar.collapse")}
-                  aria-expanded={!collapsed}
-                  aria-controls="th-sidebar-inner"
-                  onClick={toggleCollapse}
-                >
-                  <IconChevron size={15} />
-                </button>
-              )}
-            </div>
-          </div>
+          <SidebarNavigation
+            collapsed={collapsed}
+            mobile={isMobile}
+            toggleRef={toolbarToggle}
+            onToggleCollapse={toggleCollapse}
+            onAddWorkspace={onAddWorkspace}
+          />
 
           <div className="th-sidebar-body">
             {liveSummaries.length > 0 && (
@@ -427,29 +203,12 @@ export function Sidebar({
             )}
           </div>
 
-          <div className="th-sidebar-footer">
-            <SettingsMenu onOpenStats={() => setStatsOpen(true)} onOpenEngineRestart={() => setEngineRestartOpen(true)} />
-            {authUser ? (
-              <UserMenu user={authUser} onLogout={onLogout} />
-            ) : (
-              <>
-                <div className="th-sidebar-footer-spacer" />
-              <button
-                type="button"
-                className="th-btn-icon"
-                title={t("sidebar.logout")}
-                aria-label={t("sidebar.logout")}
-                onClick={onLogout}
-              >
-                <IconLogOut size={15} />
-              </button>
-              </>
-            )}
-          </div>
+          <SidebarFooter user={authUser ?? null} onLogout={onLogout} runningChats={runningCounts.size} />
         </div>
 
         {collapsed && (
           <div className="th-sidebar-rail">
+            <SidebarInviteButton />
             <button
               type="button"
               className="th-sidebar-toggle"
@@ -465,12 +224,7 @@ export function Sidebar({
           </div>
         )}
       </aside>
-      <SystemStatsModal open={statsOpen} onClose={() => setStatsOpen(false)} />
-      <EngineRestartDialog
-        open={engineRestartOpen}
-        onClose={() => setEngineRestartOpen(false)}
-        runningChats={runningCounts.size}
-      />
     </>
+    </SidebarAccessProvider>
   );
 }

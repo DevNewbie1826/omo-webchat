@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n";
 import type { AuthUser } from "../features/auth/auth";
-import { IconLogOut } from "./icons";
+import { IconLogOut, IconUsers } from "./icons";
 import { ModalDialog } from "./ModalDialog";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import "../styles/sidebar-user-menu.css";
@@ -9,9 +9,10 @@ import "../styles/sidebar-user-menu.css";
 export interface UserMenuProps {
   readonly user: AuthUser;
   readonly onLogout: () => void;
+  readonly onOpenTeams?: () => void;
 }
 
-export function UserMenu({ user, onLogout }: UserMenuProps) {
+export function UserMenu({ user, onLogout, onOpenTeams }: UserMenuProps) {
   const { t } = useT();
   const compact = useMediaQuery("(max-width: 768px)");
   const [open, setOpen] = useState(false);
@@ -61,6 +62,21 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
         <span className="th-user-menu-name">{user.displayName}</span>
       </div>
       <div className="th-user-menu-divider" role="separator" />
+      {onOpenTeams ? (
+        <button
+          className="th-user-menu-item"
+          type="button"
+          role="menuitem"
+          tabIndex={open ? 0 : -1}
+          onClick={() => {
+            onOpenTeams();
+            closeMenu();
+          }}
+        >
+          <IconUsers size={15} />
+          <span>{t("teams.menu")}</span>
+        </button>
+      ) : null}
       <button
         ref={logoutRef}
         className="th-user-menu-item"

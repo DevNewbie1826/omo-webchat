@@ -1,3 +1,4 @@
+// allow: SIZE_OK — App is the root coordinator for auth, workspace, and pane lifecycles.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nContext } from "./i18n";
 import { useAppConfig } from "./app-config";
@@ -6,6 +7,7 @@ import { checkAuth, logout } from "./features/auth/auth";
 import type { AuthUser } from "./features/auth/auth";
 import { setUnauthorizedHandler } from "./lib/api";
 import { LoginPage } from "./features/auth/LoginPage";
+import { InviteRoute } from "./features/invites/InviteRoute";
 import { MOBILE_QUERY, Sidebar } from "./components/Sidebar";
 import type { LiveRecencyShare } from "./components/Sidebar";
 import type { ToastKind } from "./components/SessionTree";
@@ -411,13 +413,23 @@ export function App() {
     onOpenSidebar: () => setSidebarCollapsed(false),
     notify,
   };
+  const invitePath = /^\/invite\/([^/]+)$/.exec(window.location.pathname);
+  const inviteToken = invitePath === null ? null : decodeURIComponent(invitePath[1] ?? "");
 
   return (
     <I18nContext.Provider value={i18n}>
-      {authed === false && (
+      {inviteToken !== null ? (
+        <InviteRoute
+          token={inviteToken}
+          authReady={authed !== null}
+          user={authed === true ? authUser : null}
+          onLogin={handleLogin}
+        />
+      ) : null}
+      {inviteToken === null && authed === false && (
         <LoginPage onLogin={handleLogin} />
       )}
-      {authed === true && (
+      {inviteToken === null && authed === true && (
         <SessionDraftProvider sessions={sessions}>
         <div className="th-app">
           <Sidebar

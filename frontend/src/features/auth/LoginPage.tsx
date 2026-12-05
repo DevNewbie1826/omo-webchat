@@ -7,6 +7,7 @@ import { IconAlert, IconGlobe } from "../../components/icons";
 
 export interface LoginPageProps {
   readonly onLogin: (user: AuthUser) => void;
+  readonly inviteToken?: string;
 }
 
 const ssoErrorKeys: Readonly<Record<string, string>> = {
@@ -22,7 +23,7 @@ const ssoErrorKeys: Readonly<Record<string, string>> = {
   idp_unavailable: "login.ssoError.idp_unavailable",
 };
 
-export function LoginPage({ onLogin }: LoginPageProps) {
+export function LoginPage({ onLogin, inviteToken }: LoginPageProps) {
   const { t, lang, setLang } = useT();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -73,7 +74,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   const errorKey = ssoErrorKeys[errorCode] ?? "login.ssoError.generic";
   const methodsLoading = methods === null && !methodsFailed;
   const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  const ssoHref = `/api/auth/oidc/login?${new URLSearchParams({ return_to: returnTo })}`;
+  const ssoParams = new URLSearchParams({ return_to: returnTo });
+  if (inviteToken !== undefined) ssoParams.set("invite", inviteToken);
+  const ssoHref = `/api/auth/oidc/login?${ssoParams}`;
 
   return (
     <main className="th-login">
@@ -86,7 +89,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           {t("login.title")}
         </h1>
         <p className="th-login-sub">
-          {methods?.oidc
+          {inviteToken !== undefined
+            ? t("login.invitePrompt")
+            : methods?.oidc
             ? t("login.subtitle")
             : methods?.password
               ? t("login.passwordOnlySubtitle")
@@ -145,7 +150,15 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           )}
 
           {methods?.oidc && (
-            <a className="th-btn th-btn--primary th-login-sso" href={ssoHref}>
+            <a
+              className="th-btn th-btn--primary th-login-sso"
+              href={ssoHref}
+              onClick={() => {
+                if (inviteToken !== undefined) {
+                  window.sessionStorage.setItem(`th-pending-invite:${inviteToken}`, "1");
+                }
+              }}
+            >
               {t("login.sso")}
             </a>
           )}
