@@ -16,7 +16,7 @@ func validateResourceRequest(request ResourceRequest) error {
 		return ErrResourceInvalid
 	}
 	if request.Source == "npm" {
-		if request.Scope != ScopeUser || !validPackageName(request.Package) {
+		if request.Scope != ScopeUser || request.Kind != "extensions" || !validPackageName(request.Package) {
 			return ErrResourceInvalid
 		}
 		return nil
@@ -31,10 +31,6 @@ func validateResourceRequest(request ResourceRequest) error {
 		}
 	case "git":
 		if !validHTTPSGitURL(request.URL) {
-			return ErrResourceInvalid
-		}
-	case "npm":
-		if request.Scope != ScopeUser || !validPackageName(request.Package) {
 			return ErrResourceInvalid
 		}
 	default:

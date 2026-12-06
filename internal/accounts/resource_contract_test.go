@@ -63,7 +63,7 @@ func TestResourceACLsGrantOnlyRequiredScopeAccess(t *testing.T) {
 	}
 }
 
-func TestResourceInstallRejectsNPMAtSharedScopes(t *testing.T) {
+func TestResourceInstallRejectsNPMOutsidePersonalPluginScope(t *testing.T) {
 	identities := openIdentityStore(t)
 	supervisor := privhelper.NewFake()
 	cfg := accountConfig(20_000, 20_020)
@@ -72,12 +72,22 @@ func TestResourceInstallRejectsNPMAtSharedScopes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scope := range []ResourceScope{ScopeTeam, ScopeGlobal} {
+	for _, testCase := range []struct {
+		name  string
+		scope ResourceScope
+		kind  string
+	}{
+		{name: "team", scope: ScopeTeam, kind: "extensions"},
+		{name: "global", scope: ScopeGlobal, kind: "extensions"},
+		{name: "personal skills", scope: ScopeUser, kind: "skills"},
+	} {
 		err := manager.InstallResource(context.Background(), "admin", ResourceRequest{
-			Scope: scope, ScopeID: "t-resource", Kind: "extensions", Source: "npm", Package: "npm:example-package",
+			Scope: testCase.scope, ScopeID: "t-resource", Kind: testCase.kind,
+			Source: "npm", Package: "npm:example-package",
 		})
 		if !errors.Is(err, ErrResourceInvalid) {
-			t.Fatalf("npm install at %s scope = %v, want ErrResourceInvalid", scope, err)
+			t.Fatalf("npm install in %s scope for %s = %v, want ErrResourceInvalid",
+				testCase.name, testCase.scope, err)
 		}
 	}
 	if calls := supervisor.Calls(); len(calls) != 0 {
