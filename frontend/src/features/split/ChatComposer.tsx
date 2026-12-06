@@ -1,3 +1,4 @@
+// allow: SIZE_OK — this composer owns the synchronous submit/draft state machine across question, file, and queue destinations.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CommandEntry } from "../../lib/chatWs";
 import { useT } from "../../i18n";
@@ -54,12 +55,14 @@ interface ChatComposerProps {
   readonly onSteer: (text: string, command: CommandEntry | null) => boolean;
   readonly onStop: () => void;
   readonly onNewChat?: () => void;
+  /** Parent-owned confirmed actions can request the same complete reset as a normal successful submit. */
+  readonly resetVersion?: number;
   readonly provider: string;
   readonly cwd: string;
   readonly imageSupported?: boolean;
 }
 
-export function ChatComposer({ session, commands, running, blockingQuestion = false, questionTarget = null, questionTargets = [], disabled = false, retryDraft, onSubmit, onSteer, onStop, onNewChat, provider, cwd, imageSupported = true }: ChatComposerProps) {
+export function ChatComposer({ session, commands, running, blockingQuestion = false, questionTarget = null, questionTargets = [], disabled = false, retryDraft, onSubmit, onSteer, onStop, onNewChat, resetVersion = 0, provider, cwd, imageSupported = true }: ChatComposerProps) {
   const { t } = useT();
   const { input, setInput, draftCommand, setDraftCommand, pendingImage, setPendingImage, restoreDraft } = useSessionDraft(session);
   const [paletteHidden, setPaletteHidden] = useState(false);
@@ -222,6 +225,14 @@ export function ChatComposer({ session, commands, running, blockingQuestion = fa
     setActiveIndex(-1);
     fileMention.reset();
   };
+  const resetInputRef = useRef(resetInput);
+  resetInputRef.current = resetInput;
+  const resetVersionRef = useRef(resetVersion);
+  useEffect(() => {
+    if (resetVersionRef.current === resetVersion) return;
+    resetVersionRef.current = resetVersion;
+    resetInputRef.current();
+  }, [resetVersion]);
 
   const submit = (forceMessage = false): void => {
     if (disabled || (!input.trim() && !pendingImage)) return;

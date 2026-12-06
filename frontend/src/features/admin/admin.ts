@@ -1,4 +1,4 @@
-import { ApiError, apiJson, apiRaw, apiVoid } from "../../lib/api";
+import { ApiError, apiJson, apiVoid } from "../../lib/api";
 import { isRecord } from "../../lib/chatWsParseFields";
 import type { Translate } from "../../i18n";
 import type { Team } from "../teams/teams";
@@ -40,19 +40,6 @@ export interface SharedCredentialView {
   readonly audience?: SharedAudience;
   readonly usage?: Readonly<Record<string, number>>;
 }
-
-export type ResourceKind = "skills" | "extensions";
-
-export interface GlobalResource {
-  readonly name: string;
-  readonly scope: "global";
-  readonly kind: ResourceKind;
-  readonly enabled: boolean;
-}
-
-export type GlobalResourceInstall =
-  | { readonly kind: "skills"; readonly source: "zip"; readonly name: string; readonly archive: File }
-  | { readonly kind: ResourceKind; readonly source: "git"; readonly name: string; readonly url: string };
 
 export interface AdminUserPatch {
   readonly admin?: boolean;
@@ -142,33 +129,4 @@ export async function putSharedCredential(
 
 export async function deleteSharedCredential(provider: SharedCredentialProvider): Promise<void> {
   await apiVoid(`/api/admin/shared-credentials/${encodeURIComponent(provider)}`, { method: "DELETE" });
-}
-
-export async function listGlobalResources(
-  kind: ResourceKind,
-  signal?: AbortSignal,
-): Promise<readonly GlobalResource[]> {
-  return apiJson<readonly GlobalResource[]>(
-    `/api/resources/global/${kind}`,
-    signal === undefined ? {} : { signal },
-  );
-}
-
-export async function installGlobalResource(kind: ResourceKind, form: FormData): Promise<void> {
-  await apiRaw(`/api/resources/global/${kind}`, { method: "POST", body: form });
-}
-
-export async function setGlobalResourceEnabled(
-  kind: ResourceKind,
-  name: string,
-  enabled: boolean,
-): Promise<void> {
-  await apiJson(`/api/resources/global/${kind}/${encodeURIComponent(name)}`, {
-    method: "PATCH",
-    body: { enabled },
-  });
-}
-
-export async function removeGlobalResource(kind: ResourceKind, name: string): Promise<void> {
-  await apiVoid(`/api/resources/global/${kind}/${encodeURIComponent(name)}`, { method: "DELETE" });
 }

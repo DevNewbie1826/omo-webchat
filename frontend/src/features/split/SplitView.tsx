@@ -7,6 +7,7 @@ import { minimumPaneSpan, PANE_DIVIDER_SIZE, RATIO_MIN, RATIO_MAX } from "./pane
 import { SessionPicker } from "./SessionPicker";
 import { connectChat } from "../../lib/chatWs";
 import { IconX } from "../../components/icons";
+import type { AuthUser } from "../auth/auth";
 import type { PaneNode, SplitDir } from "./paneTree";
 import type { ToastKind } from "../../components/SessionTree";
 import type { ChatSessionRef, Workspace, WorkspaceSession } from "../workspace/workspace";
@@ -26,6 +27,7 @@ export interface SplitActions {
 
 export interface SplitViewProps {
   readonly node: PaneNode;
+  readonly authUser?: AuthUser | null;
   readonly workspaces: readonly Workspace[];
   readonly placed: ReadonlySet<string>;
   readonly sessions: ReadonlyMap<string, ChatSessionRef>;
@@ -63,7 +65,7 @@ function clampRatio(ratio: number, bounds: { readonly min: number; readonly max:
   return Math.min(bounds.max, Math.max(bounds.min, ratio));
 }
 
-function LeafView({ node, workspaces, sessions, sessionLists, sessionPages, onEnsureSessions, focusedPaneId, splitEnabled, actions, onChatName, runningSessions, boundaries }: TreeProps & { readonly node: LeafData }) {
+function LeafView({ node, authUser, workspaces, sessions, sessionLists, sessionPages, onEnsureSessions, focusedPaneId, splitEnabled, actions, onChatName, runningSessions, boundaries }: TreeProps & { readonly node: LeafData }) {
   const { t } = useT();
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const resizeControl = <PaneResizeControl boundaries={boundaries} />;
@@ -96,12 +98,15 @@ function LeafView({ node, workspaces, sessions, sessionLists, sessionPages, onEn
       </div>
     );
   }
+  const workspace = workspaces.find((candidate) => candidate.id === session.wsId);
   return (
     <div className="th-pane-wrap" data-pane-id={node.id} ref={setPane}>
       <PaneSizeOverlay pane={pane} />
       <ChatPane
         key={session.id}
         chatSession={session}
+        {...(workspace?.participants !== undefined ? { participants: workspace.participants } : {})}
+        {...(authUser !== undefined ? { authUser } : {})}
         resizeControl={resizeControl}
         focused={focusedPaneId === node.id}
         splitEnabled={splitEnabled}

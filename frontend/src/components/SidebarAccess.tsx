@@ -8,6 +8,8 @@ import type { InviteInboxState } from "../features/invites/useInviteInbox";
 import type { TeamsManagementState } from "../features/teams/useTeamsManagement";
 import { InvitesDialog } from "./InvitesDialog";
 import { TeamsDialog } from "./TeamsDialog";
+import { ProvidersDialog } from "../features/providers/ProvidersDialog";
+import { SkillsPluginsDialog } from "../features/resources/SkillsPluginsDialog";
 import { UserMenu } from "./UserMenu";
 import { IconMail } from "./icons";
 
@@ -18,6 +20,8 @@ interface SidebarAccessValue {
   readonly invitesOpen: boolean;
   readonly openInvites: () => void;
   readonly openTeams: () => void;
+  readonly openProviders: () => void;
+  readonly openResources: () => void;
 }
 
 const SidebarAccessContext = createContext<SidebarAccessValue | null>(null);
@@ -36,6 +40,8 @@ export function SidebarAccessProvider({
   const { t } = useT();
   const [invitesOpen, setInvitesOpen] = useState(false);
   const [teamsOpen, setTeamsOpen] = useState(false);
+  const [providersOpen, setProvidersOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
   const invites = useInviteInbox(user !== null, t, onProjectAccessChange);
   const teams = useTeamsManagement(user !== null, t);
   const value: SidebarAccessValue = {
@@ -45,6 +51,8 @@ export function SidebarAccessProvider({
     invitesOpen,
     openInvites: () => setInvitesOpen(true),
     openTeams: () => setTeamsOpen(true),
+    openProviders: () => setProvidersOpen(true),
+    openResources: () => setResourcesOpen(true),
   };
 
   return (
@@ -54,6 +62,17 @@ export function SidebarAccessProvider({
         <>
           <InvitesDialog open={invitesOpen} onClose={() => setInvitesOpen(false)} inbox={invites} />
           <TeamsDialog open={teamsOpen} onClose={() => setTeamsOpen(false)} user={user} teams={teams} />
+          {user.mode === "multi-user" ? (
+            <>
+              <ProvidersDialog open={providersOpen} onClose={() => setProvidersOpen(false)} />
+              <SkillsPluginsDialog
+                open={resourcesOpen}
+                onClose={() => setResourcesOpen(false)}
+                user={user}
+                teams={teams}
+              />
+            </>
+          ) : null}
         </>
       ) : null}
     </SidebarAccessContext.Provider>
@@ -97,6 +116,16 @@ export interface SidebarUserMenuProps {
 }
 
 export function SidebarUserMenu({ user, onLogout }: SidebarUserMenuProps) {
-  const { openTeams } = useSidebarAccess();
-  return <UserMenu user={user} onLogout={onLogout} onOpenTeams={openTeams} />;
+  const { openTeams, openProviders, openResources } = useSidebarAccess();
+  return user.mode === "multi-user"
+    ? (
+      <UserMenu
+        user={user}
+        onLogout={onLogout}
+        onOpenTeams={openTeams}
+        onOpenProviders={openProviders}
+        onOpenResources={openResources}
+      />
+    )
+    : <UserMenu user={user} onLogout={onLogout} onOpenTeams={openTeams} />;
 }

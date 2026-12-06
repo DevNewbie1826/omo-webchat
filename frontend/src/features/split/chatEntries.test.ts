@@ -198,6 +198,26 @@ describe("parseEntries", () => {
 		});
 	});
 
+	it("preserves wire attribution in restored user messages", () => {
+		const messages = parseEntries([
+			{
+				type: "message",
+				id: "e1",
+				authorId: "u-b",
+				authorName: "Beta",
+				message: { role: "user", content: "shared reply" },
+			},
+		]);
+
+		expect(messages[0]).toMatchObject({
+			id: "e1",
+			role: "user",
+			authorId: "u-b",
+			authorName: "Beta",
+			blocks: [{ kind: "text", text: "shared reply" }],
+		});
+	});
+
 	it("keeps an empty restored errorMessage so the renderer can fall back to a generic label", () => {
 		const messages = parseEntries([
 			{ type: "message", id: "e1", message: { role: "assistant", content: [], errorMessage: "", stopReason: "error" } },

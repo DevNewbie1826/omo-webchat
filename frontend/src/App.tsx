@@ -105,7 +105,7 @@ export function App() {
     workspaces, setWorkspaces, expanded, setExpanded, sessions,
     sessionLists, sessionPages, load, addCreatedSession, loadMoreSessions,
     ensureSessionsLoaded, setRecencyTargets, markSessionUsed, toggleExpanded, handleDeleteWorkspace,
-    handleDeleteTerminal, handleRenameWorkspace, handleRenameTerminal,
+    handleDeleteTerminal, handleTakeoverChat, handleRenameWorkspace, handleRenameTerminal,
     handleChatName, requestDiscovery,
   } = useWorkspaces({ notify, t, layout, confirm, discoveryEnabled: authed === true });
 
@@ -191,6 +191,9 @@ export function App() {
   const focusedSessionId =
     focusedLeaf && focusedLeaf.kind === "leaf" ? focusedLeaf.sessionId : null;
   const activeSession = focusedSessionId !== null ? sessions.get(focusedSessionId) : undefined;
+  const activeSessionWorkspace = activeSession === undefined
+    ? undefined
+    : workspaces.find((workspace) => workspace.id === activeSession.wsId);
   const defaultWorkspace = workspaces.find((workspace) =>
     PROJECT_PERMISSIONS[workspace.role ?? "owner"].createChat,
   ) ?? null;
@@ -373,7 +376,11 @@ export function App() {
       }
       notify(t("toast.terminalAdded"), "success");
     } catch (error) {
-      notify(t("toast.error"), "error");
+      if (error instanceof Error) {
+        notify(t("toast.error"), "error");
+        return;
+      }
+      throw error;
     } finally {
       createChatInFlightRef.current = false;
     }
@@ -450,6 +457,7 @@ export function App() {
             onAddTerminal={(ws) => requestNewChat({ wsId: ws.id })}
             onDeleteWorkspace={(ws) => void handleDeleteWorkspace(ws)}
             onDeleteTerminal={(ws, tm) => void handleDeleteTerminal(ws, tm)}
+            onTakeoverChat={handleTakeoverChat}
             onRenameWorkspace={handleRenameWorkspace}
             onRenameTerminal={handleRenameTerminal}
             onProjectAccessChange={() => void load()}
@@ -467,6 +475,7 @@ export function App() {
             {splitEnabled ? (
               <SplitView
                 node={layout.root}
+                authUser={authUser}
                 workspaces={workspaces}
                 placed={layout.placed}
                 sessions={sessions}
@@ -483,6 +492,10 @@ export function App() {
               <ChatPane
                 key={activeSession.id}
                 chatSession={activeSession}
+                {...(activeSessionWorkspace?.participants !== undefined
+                  ? { participants: activeSessionWorkspace.participants }
+                  : {})}
+                authUser={authUser}
                 focused
                 splitEnabled={false}
                 onFocus={() => undefined}

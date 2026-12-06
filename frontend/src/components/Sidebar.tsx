@@ -10,7 +10,7 @@ import type { AuthUser } from "../features/auth/auth";
 import { LiveSessionList } from "../features/workspace/LiveSessionList";
 import { useSessionOpenAttempts } from "../features/workspace/useSessionOpenAttempts";
 import "../styles/sidebar-live.css";
-import type { Terminal, Workspace, WorkspaceSession } from "../features/workspace/workspace";
+import type { Terminal, Workspace, WorkspaceParticipant, WorkspaceSession } from "../features/workspace/workspace";
 import type { WorkspaceSessionPaging } from "../features/workspace/useWorkspaces";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { useSidebarLiveState } from "../features/workspace/useSidebarLiveState";
@@ -37,6 +37,7 @@ export interface SidebarProps {
   readonly onAddTerminal: (ws: Workspace) => void;
   readonly onDeleteWorkspace: (ws: Workspace) => void;
   readonly onDeleteTerminal: (ws: Workspace, tm: Terminal) => void;
+  readonly onTakeoverChat?: (ws: Workspace, tm: Terminal, owner: WorkspaceParticipant) => Promise<void>;
   readonly onRenameWorkspace: (ws: Workspace, name: string) => Promise<void>;
   readonly onRenameTerminal: (ws: Workspace, tm: Terminal, name: string) => Promise<void>;
   readonly onProjectAccessChange?: () => void;
@@ -71,6 +72,7 @@ export function Sidebar({
   onAddTerminal,
   onDeleteWorkspace,
   onDeleteTerminal,
+  onTakeoverChat,
   onRenameWorkspace,
   onRenameTerminal,
   onProjectAccessChange,
@@ -195,9 +197,11 @@ export function Sidebar({
                 onAddTerminal={onAddTerminal}
                 onDeleteWorkspace={onDeleteWorkspace}
                 onDeleteTerminal={onDeleteTerminal}
+                {...(onTakeoverChat ? { onTakeoverChat } : {})}
                 onRenameWorkspace={onRenameWorkspace}
                 onRenameTerminal={onRenameTerminal}
                 {...(onProjectAccessChange ? { onProjectAccessChange } : {})}
+                {...(authUser !== undefined ? { authUser } : {})}
                 notify={notify}
               />
             )}

@@ -22,6 +22,9 @@ export interface Terminal {
   readonly name: string;
   readonly provider: ChatProvider;
   readonly canDelete?: boolean;
+  /** Effective user account that runs messages for this chat. */
+  readonly engineOwner?: string;
+  readonly engineOwnerName?: string;
 }
 
 export interface ChatSessionRef {
@@ -30,6 +33,8 @@ export interface ChatSessionRef {
   readonly wsId: string;
   readonly cwd: string;
   readonly provider: ChatProvider;
+  readonly engineOwner?: string;
+  readonly engineOwnerName?: string;
   readonly role?: WorkspaceRole;
   readonly onAccessRemoved?: () => void;
   readonly followersCanReadFiles?: boolean;
@@ -41,9 +46,16 @@ export interface Workspace {
   readonly name: string;
   readonly path: string;
   readonly chats: readonly Terminal[];
+  /** Enabled users with effective access to this project. */
+  readonly participants?: readonly WorkspaceParticipant[];
   readonly role?: WorkspaceRole;
   readonly accessRemoved?: boolean;
   readonly followersCanReadFiles?: boolean;
+}
+
+export interface WorkspaceParticipant {
+  readonly id: string;
+  readonly name: string;
 }
 
 /** One entry of GET /api/sessions/live: a live session plus its latest raw
@@ -244,4 +256,20 @@ export async function renameWorkspace(id: string, name: string): Promise<Workspa
     method: "PATCH",
     body: { name },
   });
+}
+
+export interface ChatTakeoverResult {
+  readonly id: string;
+  readonly engineOwner: string;
+}
+
+export async function takeOverChat(wsId: string, chatId: string): Promise<ChatTakeoverResult> {
+  const path = `/api/workspaces/${encodeURIComponent(wsId)}/chats/${encodeURIComponent(chatId)}/takeover`;
+  const result: unknown = await apiJson<unknown>(path, { method: "POST" });
+  if (!isRecord(result)
+    || typeof result["id"] !== "string" || result["id"].length === 0
+    || typeof result["engineOwner"] !== "string" || result["engineOwner"].length === 0) {
+    throw new ApiError(200, "Invalid chat takeover response", result);
+  }
+  return { id: result["id"], engineOwner: result["engineOwner"] };
 }

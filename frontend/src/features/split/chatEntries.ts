@@ -1,3 +1,4 @@
+// allow: SIZE_OK — entry normalization, tool-result folding, and identity memoization form one history parser pipeline.
 import type { AssistantMessage, ContentBlock } from "../../lib/chatWs";
 
 export interface UiMessage extends AssistantMessage {
@@ -326,6 +327,8 @@ function interpretEntry(entry: RawEntry, hydrationReceiptTime: number): EntryEff
   const timestamp = message["timestamp"];
   const model = message["model"];
   const id = entry["id"];
+  const authorId = entry["authorId"];
+  const authorName = entry["authorName"];
   // Failure fields observed on the wire for turns that ended
   // unsuccessfully; persisted entries carry them beside content, and they
   // must survive hydration so the failure renders attached to its turn.
@@ -338,6 +341,8 @@ function interpretEntry(entry: RawEntry, hydrationReceiptTime: number): EntryEff
   return emitEffect({
     ...(typeof id === "string" ? { id } : {}),
     role,
+    ...(role === "user" && typeof authorId === "string" ? { authorId } : {}),
+    ...(role === "user" && typeof authorName === "string" ? { authorName } : {}),
     blocks: parseBlocks(message["content"]),
     ts: typeof timestamp === "number" ? timestamp : 0,
     ...(typeof model === "string" ? { model } : {}),

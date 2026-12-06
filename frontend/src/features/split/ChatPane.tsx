@@ -1,13 +1,15 @@
+// allow: SIZE_OK — one pane composition owns the session hook and its composer, transcript, approval, and activity surfaces.
 import type { ReactNode } from "react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconFolder, IconFolderOpen, IconMenu, IconPower, IconSplitH, IconSplitV, IconX } from "../../components/icons";
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { ModalDialog } from "../../components/ModalDialog";
 import type { ToastKind } from "../../components/SessionTree";
+import type { AuthUser } from "../auth/auth";
 import { useT } from "../../i18n";
 import type { ChatConnector } from "../../lib/chatWs";
 import { FileBrowser } from "../terminal/FileBrowser";
-import type { ChatSessionRef } from "../workspace/workspace";
+import type { ChatSessionRef, WorkspaceParticipant } from "../workspace/workspace";
 import { PROJECT_PERMISSIONS } from "../workspace/projectPermissions";
 import { QuestionNoticeBand } from "./QuestionNoticeBand";
 import { QuestionWindow } from "./QuestionWindow";
@@ -25,6 +27,7 @@ import { SendErrorBanner } from "./SendErrorBanner";
 import { ModelPicker } from "./ModelPicker";
 import { QueuePanel } from "./QueuePanel";
 import { ChatTranscript } from "./ChatTranscript";
+import { useChatOwnerSendGuard } from "./useChatOwnerSendGuard";
 import type { SplitDir } from "./paneTree";
 import { mergeTranscriptItems } from "./useChatFrameState";
 import { sendErrorDetail } from "./useChatFrameHandler";
@@ -109,6 +112,8 @@ function QuestionSurface({
 
 export interface ChatPaneProps {
   readonly chatSession: ChatSessionRef;
+  readonly participants?: readonly WorkspaceParticipant[];
+  readonly authUser?: AuthUser | null;
   readonly focused: boolean;
   readonly resizeControl?: ReactNode;
   readonly splitEnabled: boolean;
@@ -170,6 +175,8 @@ export function ChatPane(props: ChatPaneProps) {
 
 function ChatPaneContent({
   chatSession,
+  participants,
+  authUser,
   focused,
   resizeControl,
   splitEnabled,
@@ -202,7 +209,12 @@ function ChatPaneContent({
   const [inspectedOriginal, setInspectedOriginal] = useState<{ text: string; trigger: HTMLButtonElement } | null>(null);
   const access = useProjectAccess(chatSession, connect);
   const chat = useChatSession(chatSession, access.connect, onChatName);
-  const update = useUpdateDialog(chat.commands, chat.submit);
+  const ownerSendGuard = useChatOwnerSendGuard({
+    user: authUser,
+    session: chatSession,
+    actions: { submit: chat.submit, steer: chat.steer },
+  });
+  const update = useUpdateDialog(chat.commands, ownerSendGuard.submit);
   useEffect(() => {
     if (showFiles && !access.canReadFiles) setShowFiles(false);
   }, [access.canReadFiles, showFiles]);
@@ -514,6 +526,7 @@ function ChatPaneContent({
         )}
         <ChatTranscript
           items={transcriptItems}
+          {...(participants !== undefined ? { participants } : {})}
           historyLoaded={chat.historyLoaded}
           streaming={chat.streaming}
           thinking={chat.thinking}
@@ -707,12 +720,13 @@ function ChatPaneContent({
           disabled={chat.externalWriteDetected || !access.canSendMessages}
           retryDraft={chat.retryDraft}
           onSubmit={update.submit}
-          onSteer={chat.steer}
+          onSteer={ownerSendGuard.steer}
           onStop={chat.stop}
           {...(onNewChat && access.canCreateChat ? { onNewChat } : {})}
           provider={chatSession.provider}
           cwd={chatSession.cwd}
           imageSupported={imageSupported}
+          resetVersion={ownerSendGuard.resetVersion}
         />
       </div>
       {showFiles && access.canReadFiles ? (
@@ -728,6 +742,7 @@ function ChatPaneContent({
         />
       ) : null}
       {update.dialog}
+      {ownerSendGuard.dialog}
       {inspectedOriginal && (
         <ModalDialog open labelledBy={originalTitleId} closeLabel={t("common.close")}
           onClose={() => {

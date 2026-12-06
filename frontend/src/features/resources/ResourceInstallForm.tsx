@@ -1,14 +1,15 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useT } from "../../i18n";
 import { assertNever } from "../../lib/assertNever";
-import type { GlobalResourceInstall, ResourceKind } from "./admin";
+import type { ResourceInstall, ResourceKind } from "./resources";
 
 type InstallSource = "git" | "zip";
 
-export interface GlobalResourceInstallFormProps {
+export interface ResourceInstallFormProps {
   readonly busy: boolean;
-  readonly onInstall: (request: GlobalResourceInstall) => Promise<boolean>;
+  readonly title: string;
+  readonly onInstall: (request: ResourceInstall) => Promise<boolean>;
   readonly onDirtyChange: (dirty: boolean) => void;
 }
 
@@ -34,8 +35,9 @@ function parseInstallSource(value: string): InstallSource | null {
   }
 }
 
-export function GlobalResourceInstallForm({ busy, onInstall, onDirtyChange }: GlobalResourceInstallFormProps) {
+export function ResourceInstallForm({ busy, title, onInstall, onDirtyChange }: ResourceInstallFormProps) {
   const { t } = useT();
+  const titleId = useId();
   const [kind, setKind] = useState<ResourceKind>("skills");
   const [source, setSource] = useState<InstallSource>("git");
   const [name, setName] = useState("");
@@ -146,7 +148,7 @@ export function GlobalResourceInstallForm({ busy, onInstall, onDirtyChange }: Gl
     event.preventDefault();
     const resourceName = name.trim();
     if (resourceName === "") return;
-    let request: GlobalResourceInstall | null = null;
+    let request: ResourceInstall | null = null;
     switch (source) {
       case "git":
         if (gitUrl.trim() !== "") request = { kind, source, name: resourceName, url: gitUrl.trim() };
@@ -178,13 +180,13 @@ export function GlobalResourceInstallForm({ busy, onInstall, onDirtyChange }: Gl
   };
 
   return (
-    <section className="th-admin-resource-group" aria-labelledby="th-admin-resource-install-title">
-      <h4 id="th-admin-resource-install-title">{t("admin.resources.installTitle")}</h4>
+    <section className="th-admin-resource-group th-resource-install-form" aria-labelledby={titleId}>
+      <h4 id={titleId}>{title}</h4>
       <form className="th-admin-form" onSubmit={install}>
         <label className="th-field">
           <span className="th-field-label">{t("admin.resources.type")}</span>
           <select
-            className="th-input"
+            className="th-input th-resource-kind-select"
             aria-label={t("admin.resources.type")}
             value={kind}
             disabled={busy}
@@ -200,7 +202,7 @@ export function GlobalResourceInstallForm({ busy, onInstall, onDirtyChange }: Gl
         <label className="th-field">
           <span className="th-field-label">{t("admin.resources.installSource")}</span>
           <select
-            className="th-input"
+            className="th-input th-resource-source-select"
             aria-label={t("admin.resources.installSource")}
             value={source}
             disabled={busy}

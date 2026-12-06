@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n";
 import type { AuthUser } from "../features/auth/auth";
-import { IconLogOut, IconUsers } from "./icons";
+import { IconFile, IconGlobe, IconLogOut, IconUsers } from "./icons";
 import { ModalDialog } from "./ModalDialog";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import "../styles/sidebar-user-menu.css";
@@ -10,9 +10,11 @@ export interface UserMenuProps {
   readonly user: AuthUser;
   readonly onLogout: () => void;
   readonly onOpenTeams?: () => void;
+  readonly onOpenProviders?: () => void;
+  readonly onOpenResources?: () => void;
 }
 
-export function UserMenu({ user, onLogout, onOpenTeams }: UserMenuProps) {
+export function UserMenu({ user, onLogout, onOpenTeams, onOpenProviders, onOpenResources }: UserMenuProps) {
   const { t } = useT();
   const compact = useMediaQuery("(max-width: 768px)");
   const [open, setOpen] = useState(false);
@@ -22,7 +24,14 @@ export function UserMenu({ user, onLogout, onOpenTeams }: UserMenuProps) {
   const menuId = useId();
   const dialogLabelId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const logoutRef = useRef<HTMLButtonElement>(null);
+  const firstMenuItemRef = useRef<HTMLButtonElement>(null);
+  const showProviders = user.mode === "multi-user" && onOpenProviders !== undefined;
+  const showResources = user.mode === "multi-user" && onOpenResources !== undefined;
+  const firstAction = showProviders
+    ? "providers"
+    : showResources
+      ? "resources"
+      : onOpenTeams !== undefined ? "teams" : "logout";
 
   const closeMenu = (): void => {
     if (!open) return;
@@ -33,7 +42,7 @@ export function UserMenu({ user, onLogout, onOpenTeams }: UserMenuProps) {
 
   useEffect(() => {
     if (!open || compact) return;
-    logoutRef.current?.focus();
+    firstMenuItemRef.current?.focus();
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target;
       if (target instanceof Node && !toggleRef.current?.parentElement?.contains(target)) {
@@ -62,8 +71,45 @@ export function UserMenu({ user, onLogout, onOpenTeams }: UserMenuProps) {
         <span className="th-user-menu-name">{user.displayName}</span>
       </div>
       <div className="th-user-menu-divider" role="separator" />
+      {showProviders ? (
+        <button
+          ref={firstAction === "providers" ? firstMenuItemRef : undefined}
+          className="th-user-menu-item"
+          type="button"
+          role="menuitem"
+          tabIndex={open ? 0 : -1}
+          aria-haspopup="dialog"
+          aria-controls="th-providers-dialog"
+          onClick={() => {
+            onOpenProviders?.();
+            closeMenu();
+          }}
+        >
+          <IconGlobe size={15} />
+          <span>{t("providers.menu")}</span>
+        </button>
+      ) : null}
+      {showResources ? (
+        <button
+          ref={firstAction === "resources" ? firstMenuItemRef : undefined}
+          className="th-user-menu-item"
+          type="button"
+          role="menuitem"
+          tabIndex={open ? 0 : -1}
+          aria-haspopup="dialog"
+          aria-controls="th-resources-dialog"
+          onClick={() => {
+            onOpenResources?.();
+            closeMenu();
+          }}
+        >
+          <IconFile size={15} />
+          <span>{t("resources.menu")}</span>
+        </button>
+      ) : null}
       {onOpenTeams ? (
         <button
+          ref={firstAction === "teams" ? firstMenuItemRef : undefined}
           className="th-user-menu-item"
           type="button"
           role="menuitem"
@@ -78,7 +124,7 @@ export function UserMenu({ user, onLogout, onOpenTeams }: UserMenuProps) {
         </button>
       ) : null}
       <button
-        ref={logoutRef}
+        ref={firstAction === "logout" ? firstMenuItemRef : undefined}
         className="th-user-menu-item"
         type="button"
         role="menuitem"

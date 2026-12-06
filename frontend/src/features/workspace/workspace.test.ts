@@ -1,13 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listWorkspaceSessions, resolveWorkspaceSessionMembership } from "./workspace";
+import { listWorkspaceSessions, resolveWorkspaceSessionMembership, takeOverChat } from "./workspace";
 import type { Workspace } from "./workspace";
 
 function okResponse(body: unknown): Response {
-  return {
-    ok: true,
-    status: 200,
-    text: async () => JSON.stringify(body),
-  } as unknown as Response;
+  return new Response(JSON.stringify(body), { status: 200 });
 }
 
 describe("listWorkspaceSessions", () => {
@@ -133,5 +129,24 @@ describe("listWorkspaceSessions", () => {
     const membership = await resolveWorkspaceSessionMembership(workspaces, new Set(["live"]));
 
     expect(membership.recency.get("live")).toBe(60);
+  });
+});
+
+describe("takeOverChat", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("posts to the chat takeover endpoint and returns the updated owner", async () => {
+    const fetchMock = vi.fn(async () => okResponse({ id: "chat 1", engineOwner: "u-owner" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await takeOverChat("ws 1", "chat 1");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/workspaces/ws%201/chats/chat%201/takeover",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(result).toEqual({ id: "chat 1", engineOwner: "u-owner" });
   });
 });

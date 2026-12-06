@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import {
+  IconArrowUp,
   IconEdit,
   IconFolder,
   IconFolderOpen,
@@ -10,9 +11,10 @@ import {
   IconTerminal,
   IconTrash,
 } from "./icons";
-import type { Terminal, Workspace, WorkspaceSession } from "../features/workspace/workspace";
+import type { Terminal, Workspace, WorkspaceParticipant, WorkspaceSession } from "../features/workspace/workspace";
 import { canDeleteChat, PROJECT_PERMISSIONS } from "../features/workspace/projectPermissions";
 import type { WorkspaceSessionPaging } from "../features/workspace/useWorkspaces";
+import type { AuthUser } from "../features/auth/auth";
 import { ModalDialog } from "./ModalDialog";
 import { ProjectShareDialog } from "./ProjectShareDialog";
 
@@ -37,9 +39,11 @@ export interface SessionTreeProps {
   readonly onAddTerminal: (ws: Workspace) => void;
   readonly onDeleteWorkspace: (ws: Workspace) => void;
   readonly onDeleteTerminal: (ws: Workspace, tm: Terminal) => void;
+  readonly onTakeoverChat?: (ws: Workspace, tm: Terminal, owner: WorkspaceParticipant) => Promise<void>;
   readonly onRenameWorkspace: (ws: Workspace, name: string) => Promise<void>;
   readonly onRenameTerminal: (ws: Workspace, tm: Terminal, name: string) => Promise<void>;
   readonly onProjectAccessChange?: () => void;
+  readonly authUser?: AuthUser | null;
   readonly notify: (msg: string, kind?: ToastKind) => void;
 }
 
@@ -120,12 +124,17 @@ export function SessionTree({
   onAddTerminal,
   onDeleteWorkspace,
   onDeleteTerminal,
+  onTakeoverChat,
   onRenameWorkspace,
   onRenameTerminal,
   onProjectAccessChange,
+  authUser,
   notify,
 }: SessionTreeProps) {
   const { t } = useT();
+  const takeoverOwner = authUser?.mode === "multi-user"
+    ? { id: authUser.userId, name: authUser.displayName }
+    : null;
   const [rename, setRename] = useState<RenameTarget | null>(null);
   const [shareWorkspaceId, setShareWorkspaceId] = useState<string | null>(null);
   const shareWorkspace = workspaces.find((workspace) => workspace.id === shareWorkspaceId) ?? null;
@@ -483,6 +492,8 @@ export function SessionTree({
                 const rowDisabled = tm === undefined;
                 const canRenameChat = permissions.renameChat;
                 const canDeleteThisChat = tm !== undefined && canDeleteChat(role, tm.canDelete === true);
+                const canTakeOverChat = takeoverOwner !== null && ws.role === "owner" && !ws.accessRemoved
+                  && tm !== undefined && tm.engineOwner !== takeoverOwner.id && onTakeoverChat !== undefined;
                 const active = tm !== undefined && item.id === activeTerminalId;
                 // Live comes from both feeds: the webchat live-sessions
                 // subscription and the server's rpc-watch flag on the row
@@ -533,8 +544,21 @@ export function SessionTree({
                         ) : null}
                       </button>
                     )}
-                    {tm && (canRenameChat || canDeleteThisChat) ? (
+                    {tm && (canRenameChat || canDeleteThisChat || canTakeOverChat) ? (
                       <span className="th-tree-actions">
+                        {canTakeOverChat ? (
+                          <button
+                            type="button"
+                            className="th-btn-icon"
+                            title={t("sidebar.tm.takeover")}
+                            aria-label={t("sidebar.tm.takeover")}
+                            onClick={() => {
+                              if (takeoverOwner !== null) void onTakeoverChat(ws, tm, takeoverOwner);
+                            }}
+                          >
+                            <IconArrowUp size={12} />
+                          </button>
+                        ) : null}
                         {canRenameChat ? (
                           <button
                             type="button"

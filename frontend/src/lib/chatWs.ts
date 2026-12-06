@@ -2,7 +2,7 @@ import { connectWs } from "./ws";
 import type { WsHandlers } from "./ws";
 import { notifyUnauthorized } from "./api";
 import { sessionExpired } from "../features/auth/auth";
-import { parseChatServerFrame as parseFrame } from "./chatWsParse";
+import { parseChatProviderFrame, parseChatServerFrame as parseFrame } from "./chatWsParse";
 import { parseAccessChangedFrame } from "./chatWsParseAccess";
 import { sanitizeJson } from "./chatWsParseFields";
 import type { FallbackApprovalFrame } from "./chatWsParseFallback";
@@ -197,6 +197,8 @@ export type ChatServerFrame =
   | ErrorFrameSeam
   | NoticeFrameSeam;
 
+export type ProviderServerFrame = ct.ProviderLoginFrame | ct.ProviderPromptFrame;
+
 export type ChatClientFrame =
   | ct.PingFrame
   | ChatCreateFrameSeam
@@ -217,6 +219,7 @@ export type ChatClientFrame =
   | ct.ChatQueueRemoveFrame
   | ct.ChatQueueMoveFrame
   | ct.ChatQueueClearFrame
+  | ct.ProviderAnswerFrame
   | ct.ClientHelloFrame;
 
 /**
@@ -249,6 +252,7 @@ export interface ChatHandlers {
   readonly onOpen?: (connection?: number) => void;
   readonly onHello?: (instanceId: string | undefined, connection?: number) => void;
   readonly onFrame: (frame: ChatServerFrame, connection?: number) => void;
+  readonly onProviderFrame?: (frame: ProviderServerFrame, connection?: number) => void;
   readonly onParseError?: (raw: string) => void;
   readonly onClose?: (code: number, connection?: number) => void;
 }
@@ -349,6 +353,11 @@ export const connectChat: ChatConnector = (handlers) => {
       if (frameTypeOf(msg) === "access.changed") {
         const frame = parseAccessChangedFrame(msg);
         if (frame) handlers.onAccessChanged?.(frame, connection);
+        return;
+      }
+      if (frameTypeOf(msg) === "provider.login" || frameTypeOf(msg) === "provider.prompt") {
+        const frame = parseChatProviderFrame(msg);
+        if (frame) handlers.onProviderFrame?.(frame, connection);
         return;
       }
       const frame = parseChatServerFrame(msg);

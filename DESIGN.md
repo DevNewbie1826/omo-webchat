@@ -683,6 +683,70 @@ minimum font preference remains readable; larger user-selected sizes still
 scale with the system tokens. Every label uses `useT()` with English and
 Korean strings.
 
+## Providers, skills, and chat ownership
+
+### Screen brief
+
+- **Providers primary action:** connect the selected provider. Priorities:
+  provider name and connection state; whether a shared key is being used;
+  contextual Connect, Add API key, and Disconnect actions. The OAuth URL opens
+  from the user's action, and completion and any provider prompt stay in the
+  provider panel. A pending login can be cancelled and releases its engine
+  flow. Keys are never rendered after saving.
+- **Skills & plugins primary action:** install a resource into the selected
+  scope. Priorities: Mine, each team and Global scope; current user's role and
+  edit permission; enabled state and resource name; supported install source.
+  Team members and non-admins can inspect team and Global listings without
+  seeing mutation controls. Skills use ZIP or Git; plugins use Git; npm package
+  installs are available only in Mine's Plugins scope. npm packages are active
+  entries and can be removed, but do not have a separate enable/disable state.
+- **Chat authorship and ownership:** identify the user beside each user
+  message; when its author is no longer a project member, label the chip
+  Former member. Before a user's first send to a chat whose engine belongs to
+  someone else, explain whose account will run the message and require an
+  explicit Send or Cancel choice. Remember that confirmation per user, chat,
+  and engine owner. Project owners can take over chats from the chat's sidebar
+  action group, including legacy chats without an engine owner.
+- **Left out:** provider subscription sharing, personal/team resource controls
+  in Admin console, credentials in rendered content, and a second chat
+  navigation surface.
+- **Required content:** provider connection status, shared-key status, OAuth
+  connect, API-key form, disconnect, provider login result, prompt, and cancel;
+  scoped skills/plugins lists, install form, source restrictions, enable/
+  disable and remove controls; localized author names, Former member state,
+  first-send warning, and owner-only Take over action. All states and labels
+  use English and Korean strings.
+
+### Layout
+
+Layout: Provider connections - manage the current user's model providers ->
+overlay-stack composed with the existing ModalDialog; fixed title above the
+`.th-provider-body` scroll owner. Provider rows keep status with their own
+actions; login prompts remain inside the same dialog. No nested
+same-direction scroller, no exposed credential, and no popup without a direct
+user action.
+
+Layout: Skills & plugins - inspect and manage personal, team, and global
+resources -> overlay-stack composed with the existing ModalDialog; fixed
+scope tabs above the active `.th-resources-body` scroll owner. Only scopes and
+actions allowed by the user's role are editable; empty, loading, error, and
+success states stay in the selected scope. No nested same-direction scroller
+or horizontal overflow.
+
+Layout: Chat authorship and engine ownership - identify the sender and the
+account that runs a chat -> existing fixed-sidenav-shell and
+scroll-body-shell; `.th-chat-scrollport` remains the transcript scroll owner,
+and the first-send warning uses the existing ModalDialog above the pane.
+Author chips stay beside user messages without changing their text column.
+Take over stays in the chat row's existing action group. No document scroll,
+no hidden engine owner, and no send before the user confirms.
+
+The provider and resource dialogs use the existing focus trap, close control,
+and focus restoration. The per-chat confirmation is stored under one
+user-scoped key in `localStorage`; cancelling leaves the draft intact and
+does not record consent. All colors, spacing, type, radii, and motion use the
+existing tokens.
+
 ## Pane focus and session routing
 
 - Exactly one pane is the active destination at a time. Pointer down anywhere

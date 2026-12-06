@@ -145,8 +145,41 @@
   justify-content: flex-end;
 }
 
+.th-chat-row--user.th-chat-row--attributed {
+  flex-wrap: wrap;
+}
+
 .th-chat-row--assistant {
   justify-content: flex-start;
+}
+
+.th-chat-author-chip {
+  display: flex;
+  flex: 0 0 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--th-space-1);
+  margin-bottom: var(--th-space-1);
+  color: var(--th-muted);
+  font-size: var(--th-type-secondary-size);
+  line-height: var(--th-type-secondary-line);
+  user-select: none;
+}
+
+.th-chat-author-icon {
+  display: inline-flex;
+}
+
+.th-chat-author-name {
+  overflow-wrap: anywhere;
+}
+
+.th-chat-author-status--former {
+  padding: 0 var(--th-space-1);
+  border-radius: var(--th-radius-pill);
+  background: var(--th-warning-bg);
+  color: var(--th-warning);
 }
 
 /* Server advisories render as distinct bordered system blocks inside the
