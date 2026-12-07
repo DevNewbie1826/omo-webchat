@@ -170,7 +170,7 @@ func TestProviderListUsesAuthenticatedIdentityAndSafeSharedStatus(t *testing.T) 
 	if userID := <-f.acquired; userID != "owner" {
 		t.Fatalf("engine user = %q, want authenticated owner", userID)
 	}
-	if command := <-f.commands; command != (omorpc.GetAuthProviders{}) {
+	if command := <-f.commands; command != (omorpc.GetAuthProviders{SessionID: "rpc-test"}) {
 		t.Fatalf("provider list command = %#v", command)
 	}
 }
@@ -233,7 +233,7 @@ func TestProviderAPIKeyRouteValidatesAndRedactsBody(t *testing.T) {
 		strings.Contains(f.logOutput.String(), secret) || <-f.acquired != "owner" {
 		t.Fatalf("API-key response = %d %s; key exposed or wrong user routed", response.Code, response.Body.String())
 	}
-	if command := <-f.commands; command != (omorpc.LoginAPIKey{Provider: "openai", Key: secret, Region: "eu-west"}) {
+	if command := <-f.commands; command != (omorpc.LoginAPIKey{SessionID: "rpc-test", Provider: "openai", Key: secret, Region: "eu-west"}) {
 		t.Fatalf("API-key command = %#v", command)
 	}
 	f.failKey <- struct{}{}
@@ -252,7 +252,7 @@ func TestProviderLoginRouteMapsURLUnsupportedCallbackAndConflict(t *testing.T) {
 	go func() {
 		result <- f.request(providerRouteRequest{http.MethodPost, "/api/me/providers/openai/login", "owner", ""})
 	}()
-	if command := <-f.commands; command != (omorpc.LoginStart{Provider: "openai"}) {
+	if command := <-f.commands; command != (omorpc.LoginStart{SessionID: "rpc-test", Provider: "openai"}) {
 		t.Fatalf("OAuth command = %#v", command)
 	}
 	f.events["owner"] <- providerEvent("auth_login_url", `{"provider":"openai","url":"https://auth.example/login"}`)
@@ -274,7 +274,7 @@ func TestProviderLoginRouteMapsURLUnsupportedCallbackAndConflict(t *testing.T) {
 	go func() {
 		result <- f.request(providerRouteRequest{http.MethodPost, "/api/me/providers/anthropic/login", "editor", ""})
 	}()
-	if command := <-f.commands; command != (omorpc.LoginStart{Provider: "anthropic"}) {
+	if command := <-f.commands; command != (omorpc.LoginStart{SessionID: "rpc-test", Provider: "anthropic"}) {
 		t.Fatalf("remote OAuth command = %#v", command)
 	}
 	f.events["editor"] <- providerEvent("auth_login_url", `{"provider":"anthropic","url":"http://127.0.0.1:4312/callback"}`)
@@ -293,7 +293,7 @@ func TestProviderLoginCancelRouteReleasesTheAuthenticatedUserFlow(t *testing.T) 
 			method: http.MethodPost, path: "/api/me/providers/openai/login", user: "owner",
 		})
 	}()
-	if command := <-f.commands; command != (omorpc.LoginStart{Provider: "openai"}) {
+	if command := <-f.commands; command != (omorpc.LoginStart{SessionID: "rpc-test", Provider: "openai"}) {
 		t.Fatalf("OAuth command = %#v", command)
 	}
 	f.events["owner"] <- providerEvent("auth_login_url", `{"provider":"openai","url":"https://auth.example/login"}`)
@@ -311,7 +311,7 @@ func TestProviderLoginCancelRouteReleasesTheAuthenticatedUserFlow(t *testing.T) 
 	case response := <-cancelResult:
 		t.Fatalf("provider login cancel = %d %s before a cancel command", response.Code, response.Body.String())
 	case command := <-f.commands:
-		if command != (omorpc.LoginCancel{Provider: "openai"}) {
+		if command != (omorpc.LoginCancel{SessionID: "rpc-test", Provider: "openai"}) {
 			t.Fatalf("cancel command = %#v, want the active user's provider", command)
 		}
 	case <-time.After(2 * time.Second):
@@ -339,7 +339,7 @@ func TestProviderLogoutRouteReturnsNoContent(t *testing.T) {
 	if response.Code != http.StatusNoContent || <-f.acquired != "owner" {
 		t.Fatalf("provider logout = %d %s, wrong user routed", response.Code, response.Body.String())
 	}
-	if command := <-f.commands; command != (omorpc.Logout{Provider: "anthropic"}) {
+	if command := <-f.commands; command != (omorpc.Logout{SessionID: "rpc-test", Provider: "anthropic"}) {
 		t.Fatalf("logout command = %#v", command)
 	}
 }

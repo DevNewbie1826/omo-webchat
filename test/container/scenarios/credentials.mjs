@@ -14,6 +14,28 @@ export async function sharedCredentialStaysBehindProxy(fixture) {
   const admin = fixture.admin;
   const user = person(fixture, "B");
   await putSharedCredential(admin.client, sharedKey);
+
+  const listed = await user.client.json("/api/me/providers");
+  expect(listed.response.status).toBe(200);
+  expect(Array.isArray(listed.payload.providers)).toBe(true);
+  const openai = listed.payload.providers.find((provider) => provider.id === "openai");
+  expect(openai).toBeDefined();
+
+  const login = await user.client.request("/api/me/providers/openai/api-key", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key: "row37-user-provider-api-key" }),
+  });
+  expect(login.status).toBe(204);
+
+  const configured = await user.client.json("/api/me/providers");
+  expect(configured.response.status).toBe(200);
+  expect(Array.isArray(configured.payload.providers)).toBe(true);
+  expect(configured.payload.providers.find((provider) => provider.id === "openai")?.status?.configured).toBe(true);
+
+  const logout = await user.client.request("/api/me/providers/openai", { method: "DELETE" });
+  expect(logout.status).toBe(204);
+
   const credential = await admin.client.json("/api/admin/shared-credentials/openai");
   expect(credential.response.status).toBe(200);
   expect(credential.payload.baseUrl).toBe("http://127.0.0.1:18799");

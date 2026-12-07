@@ -415,23 +415,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	var providerLogins *ProviderLoginManager
 	if cfg.MultiUser {
 		providerLogins = NewProviderLoginManager(ctx, ProviderLoginManagerConfig{
-			Acquire: func(acquireCtx context.Context, userID string) (ProviderLoginEngine, func(), error) {
-				engine, release, err := enginePool.Acquire(acquireCtx, userID)
-				if err != nil {
-					return ProviderLoginEngine{}, nil, err
-				}
-				return ProviderLoginEngine{
-					Client: engine.Client,
-					DialAttach: func(attachCtx context.Context) (ProviderRPCClient, error) {
-						attached, err := engine.DialAttach(attachCtx)
-						if err != nil {
-							return nil, err
-						}
-						return attached, nil
-					},
-					Done: engine.Done(),
-				}, release, nil
-			},
+			Acquire: providerEngineAcquirer(enginePool, identities),
 			Broadcast: func(userID string, frame wscontract.ServerFrame) {
 				if bridge != nil {
 					bridge.BroadcastProviderFrame(userID, frame)

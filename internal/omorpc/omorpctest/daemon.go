@@ -396,7 +396,7 @@ func (d *Daemon) readLoop(conn net.Conn) {
 			continue
 		}
 		d.record(req)
-		go d.handle(conn, req)
+		go d.handleSessionRequest(conn, req)
 	}
 }
 
@@ -427,7 +427,6 @@ func (d *Daemon) handle(conn net.Conn, req map[string]any) {
 	id, _ := req["id"].(string)
 	cmd, _ := req["type"].(string)
 	sid, _ := req["sessionId"].(string)
-
 	d.mu.Lock()
 	gate := d.handlerGate[cmd]
 	path, _ := req["sessionPath"].(string)
@@ -477,18 +476,7 @@ func (d *Daemon) handle(conn net.Conn, req map[string]any) {
 		return
 
 	case omorpc.CmdListSessions:
-		d.mu.Lock()
-		sessions := make([]any, 0)
-		for _, rec := range d.registry {
-			if rec.live {
-				sessions = append(sessions, map[string]any{
-					"sessionId":   rec.rpcID,
-					"sessionFile": rec.path,
-				})
-			}
-		}
-		d.mu.Unlock()
-		d.write(conn, d.resp(id, cmd, sid, map[string]any{"sessions": sessions}))
+		d.handleListSessions(conn, id, cmd, sid)
 		return
 
 	case omorpc.CmdSetClientInfo:

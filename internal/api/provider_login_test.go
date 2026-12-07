@@ -26,6 +26,15 @@ type providerRPCStub struct {
 }
 
 func (s providerRPCStub) Call(ctx context.Context, command omorpc.Command) (*omorpc.Response, error) {
+	switch command.(type) {
+	case omorpc.ListSessions:
+		return &omorpc.Response{
+			Success: true,
+			Data:    json.RawMessage(`{"sessions":[{"sessionId":"rpc-test","durableSessionId":"durable-test"}]}`),
+		}, nil
+	case omorpc.AttachSession, omorpc.DetachConnection:
+		return &omorpc.Response{Success: true}, nil
+	}
 	return s.call(ctx, command)
 }
 
@@ -48,8 +57,8 @@ func TestProviderLoginManagerListsSafeProviderData(t *testing.T) {
 	const providerData = `{"providers":[{"id":"openai","name":"OpenAI","authenticated":true}]}`
 	engine := ProviderLoginEngine{Client: providerRPCStub{
 		call: func(_ context.Context, command omorpc.Command) (*omorpc.Response, error) {
-			if _, ok := command.(omorpc.GetAuthProviders); !ok {
-				t.Fatalf("command = %T, want GetAuthProviders", command)
+			if command != (omorpc.GetAuthProviders{SessionID: "rpc-test"}) {
+				t.Fatalf("command = %#v, want session-scoped GetAuthProviders", command)
 			}
 			return &omorpc.Response{Success: true, Data: json.RawMessage(providerData)}, nil
 		},
@@ -231,7 +240,8 @@ func TestProviderLoginManagerAnswersManualCodePromptOnce(t *testing.T) {
 	notification := awaitProviderValue(t, notifications)
 	response, ok := notification.(omorpc.ExtensionUIResponse)
 	var encodedAnswer string
-	if !ok || response.ID != "native-42" || json.Unmarshal(response.Value, &encodedAnswer) != nil || encodedAnswer != "secret-answer" {
+	if !ok || response.SessionID != "rpc-test" || response.ID != "native-42" ||
+		json.Unmarshal(response.Value, &encodedAnswer) != nil || encodedAnswer != "secret-answer" {
 		t.Fatalf("native prompt response = %#v", notification)
 	}
 	events <- providerEvent("auth_login_url", `{"provider":"provider-a","url":"https://auth.example/login"}`)
@@ -335,14 +345,15 @@ func TestProviderLoginManagerRejectsProgressLocalCallback(t *testing.T) {
 func TestProviderLoginManagerRedactsAPIKeyCallErrors(t *testing.T) {
 	// Given a provider RPC failure that includes the submitted key.
 	const key = "secret-api-key-value"
-	engine := ProviderLoginEngine{Client: providerRPCStub{
+	client := providerRPCStub{
 		call: func(_ context.Context, command omorpc.Command) (*omorpc.Response, error) {
-			if login, ok := command.(omorpc.LoginAPIKey); !ok || login.Key != key {
+			if login, ok := command.(omorpc.LoginAPIKey); !ok || login.SessionID != "rpc-test" || login.Key != key {
 				t.Fatalf("API key command = %#v", command)
 			}
 			return nil, fmt.Errorf("provider rejected %s", key)
 		},
-	}}
+	}
+	engine := ProviderLoginEngine{Client: client, DialAttach: func(context.Context) (ProviderRPCClient, error) { return client, nil }}
 	released := false
 	recomposed := false
 	manager := newTestProviderLoginManager(func(context.Context, string) (ProviderLoginEngine, func(), error) {
@@ -366,12 +377,13 @@ func TestProviderLoginManagerRedactsAPIKeyCallErrors(t *testing.T) {
 func TestProviderLoginManagerRecomposesAfterSuccessfulCredentialChanges(t *testing.T) {
 	commands := make(chan omorpc.Command, 2)
 	released := false
-	engine := ProviderLoginEngine{Client: providerRPCStub{
+	client := providerRPCStub{
 		call: func(_ context.Context, command omorpc.Command) (*omorpc.Response, error) {
 			commands <- command
 			return &omorpc.Response{Success: true}, nil
 		},
-	}}
+	}
+	engine := ProviderLoginEngine{Client: client, DialAttach: func(context.Context) (ProviderRPCClient, error) { return client, nil }}
 	manager := newTestProviderLoginManager(func(context.Context, string) (ProviderLoginEngine, func(), error) {
 		return engine, func() { released = true }, nil
 	}, nil, func(context.Context, string) error {
@@ -388,7 +400,7 @@ func TestProviderLoginManagerRecomposesAfterSuccessfulCredentialChanges(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if command := awaitProviderValue(t, commands); command != (omorpc.LoginAPIKey{Provider: "provider-a", Key: "key-value", Region: "eu"}) {
+	if command := awaitProviderValue(t, commands); command != (omorpc.LoginAPIKey{SessionID: "rpc-test", Provider: "provider-a", Key: "key-value", Region: "eu"}) {
 		t.Fatalf("API-key command = %#v", command)
 	}
 	if err := manager.Logout(t.Context(), auth.Principal{UserID: "alice"}, ProviderLogoutRequest{
@@ -396,7 +408,7 @@ func TestProviderLoginManagerRecomposesAfterSuccessfulCredentialChanges(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if command := awaitProviderValue(t, commands); command != (omorpc.Logout{Provider: "provider-a", SlotID: "slot-2"}) {
+	if command := awaitProviderValue(t, commands); command != (omorpc.Logout{SessionID: "rpc-test", Provider: "provider-a", SlotID: "slot-2"}) {
 		t.Fatalf("logout command = %#v", command)
 	}
 }

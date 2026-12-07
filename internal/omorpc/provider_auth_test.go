@@ -12,11 +12,11 @@ func TestProviderAuthCommandsUseTypedWireShapes(t *testing.T) {
 		cmd  Command
 		want string
 	}{
-		{"get auth providers", GetAuthProviders{}, `{"id":"r1","type":"get_auth_providers"}`},
-		{"login start", LoginStart{Provider: "openai"}, `{"id":"r1","provider":"openai","type":"login_start"}`},
-		{"login API key", LoginAPIKey{Provider: "openai", Key: "secret-key", Region: "global"}, `{"id":"r1","key":"secret-key","provider":"openai","region":"global","type":"login_api_key"}`},
-		{"logout", Logout{Provider: "openai", SlotID: "slot-1"}, `{"id":"r1","provider":"openai","slotId":"slot-1","type":"logout"}`},
-		{"login cancel", LoginCancel{Provider: "openai"}, `{"id":"r1","provider":"openai","type":"login_cancel"}`},
+		{"get auth providers", GetAuthProviders{SessionID: "rpc-1"}, `{"id":"r1","sessionId":"rpc-1","type":"get_auth_providers"}`},
+		{"login start", LoginStart{SessionID: "rpc-1", Provider: "openai"}, `{"id":"r1","provider":"openai","sessionId":"rpc-1","type":"login_start"}`},
+		{"login API key", LoginAPIKey{SessionID: "rpc-1", Provider: "openai", Key: "secret-key", Region: "global"}, `{"id":"r1","key":"secret-key","provider":"openai","region":"global","sessionId":"rpc-1","type":"login_api_key"}`},
+		{"logout", Logout{SessionID: "rpc-1", Provider: "openai", SlotID: "slot-1"}, `{"id":"r1","provider":"openai","sessionId":"rpc-1","slotId":"slot-1","type":"logout"}`},
+		{"login cancel", LoginCancel{SessionID: "rpc-1", Provider: "openai"}, `{"id":"r1","provider":"openai","sessionId":"rpc-1","type":"login_cancel"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
