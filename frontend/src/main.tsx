@@ -1,3 +1,8 @@
+if (import.meta.env.DEV && import.meta.env["VITE_DISABLE_REACT_DEVTOOLS"] !== "1") {
+  void import("react-grab");
+  void import("react-scan");
+}
+
 import { createRoot } from "react-dom/client";
 import { AppRoot } from "./AppRoot";
 /* Pretendard Variable (SIL OFL 1.1, vendored under src/fonts/pretendard):
