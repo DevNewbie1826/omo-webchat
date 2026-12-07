@@ -6,6 +6,8 @@ The HTTP and WebSocket boundary: `api.New(...)` → `Server.Handler()` mux, work
 | Task | Location | Notes |
 |------|----------|-------|
 | Routes and authentication | internal/api/router.go, internal/api/auth.go | Central mux; handlers are unexported `Server` methods |
+| Route tables and policies | internal/api/routes_*.go, internal/api/authz.go | Each feature owns a `routes_*.go` slice; `Server.routes()` in `router.go` concatenates them and `serve` mounts them |
+| OIDC sign-in and session cookies | internal/api/oidc.go, internal/api/auth.go | Callback `/api/auth/oidc/callback`; `secureCookies` picks the cookie name and `Secure` |
 | Server startup | internal/api/run.go | `Run` |
 | WebSocket bridge | internal/wsbridge/bridge.go | Connection lifecycle, frame routing, and chat proxying |
 | WebSocket frame contract | internal/wscontract/types_gen.go | Parsed and validated client frames |
@@ -16,8 +18,10 @@ The HTTP and WebSocket boundary: `api.New(...)` → `Server.Handler()` mux, work
 | WebSocket contract source | contract/README.md | Schemas are the source for generated Go and TypeScript contract mirrors |
 
 ## CONVENTIONS
-- Handlers are unexported methods on `Server`, reachable only through the central `Handler` mux; routes are registered there.
-- Frontend assets are embedded: `fs.Sub(frontend.Dist, "dist")`, immutable caching for `assets/`, no-cache for everything else.
+- Handlers are unexported methods on `Server`, reachable only through the central `Handler` mux; routes are declared in the `routes_*.go` slices that `Server.routes()` concatenates.
+- Route-table policy rule: every `route` carries a `policy` (public, authenticated, admin, project with a minimum role, project files read, picker, chat with a minimum role, follower touch no-op, editor own chat or owner). `serve` mounts only public routes outside the session middleware; every other route runs behind it and its `guard`. A route left `policyUnset` answers 500 to every request, so a forgotten policy fails closed. Guards live in `authz.go` alone. A project the caller can't see and a missing record both answer 404; a visible project with too low a role answers 403 `forbidden`. Admins are the implicit owner of every project. WebSocket frames authorize through `wsRole`, which re-resolves the user on every frame. `authz_permission_matrix_test.go` and `authz_real_handler_matrix_test.go` exercise the policies.
+- Cookies: `secureCookies` is true when `--public-url` starts with https. It selects `__Host-th_session` with `Secure`; otherwise the cookie is `th_session`. The sign-in transaction cookie is `Secure` by the same test. Sessions are `HttpOnly` and `SameSite=Strict`.
+- Frontend assets are embedded: `fs.Sub(frontend.Dist, "dist")`, immutable caching under the `assets` directory, no-cache for everything else.
 - Filesystem handlers resolve every path beneath the allowed workspace root; writes replace atomically with explicit size limits; uploads and JSON endpoints are separate handlers.
 - WebSocket frames are parsed through `internal/wscontract`; keep the schema and generated contract mirrors in sync with `go generate ./contract`.
 - Tests use contract and integration harnesses, including `httptest`, real WebSocket fixtures, and fake providers.
