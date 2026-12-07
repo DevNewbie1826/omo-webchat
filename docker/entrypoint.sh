@@ -18,8 +18,16 @@ LEGACY_AGENT_DIR=${TH_LEGACY_AGENT_DIR:-}
 
 chown webchat:omo-webchat "$STATE_DIR"
 chown root:omo-webchat "$HOMES_DIR" "$ROOT_DIR"
-chmod 0750 "$STATE_DIR"
+# Engine users need execute-only traversal to reach ACL-controlled shared resources;
+# private state files remain owner-only and the state directory cannot be listed.
+chmod 0711 "$STATE_DIR"
 chmod 0711 "$HOMES_DIR" "$ROOT_DIR"
+# The server pins project parents with os.OpenRoot and creates project folders;
+# engine users remain execute-only here so they cannot list project names.
+if ! setfacl -m u:webchat:rwx "$ROOT_DIR"; then
+  echo "failed to configure the project root ACL for the webchat server" >&2
+  exit 1
+fi
 
 export SOCKET_PATH STATE_DIR HOMES_DIR ROOT_DIR LEGACY_AGENT_DIR UID_RANGE
 umask 077

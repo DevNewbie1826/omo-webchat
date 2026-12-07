@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 )
 
@@ -58,17 +59,13 @@ func composeSettings(current []byte, resources []ManagedResource) ([]byte, error
 		}
 		return ordered[i].Name < ordered[j].Name
 	})
-	skillNames := make(map[string]struct{})
 	extensionNames := make(map[string]struct{})
-	newSkills, newExtensions := make([]string, 0), make([]string, 0)
+	newSkills := skillSettingsPaths(ordered)
+	newExtensions := make([]string, 0)
 	for _, resource := range ordered {
 		switch resource.Kind {
 		case "skills":
-			if _, exists := skillNames[resource.Name]; exists {
-				continue
-			}
-			skillNames[resource.Name] = struct{}{}
-			newSkills = append(newSkills, managedPath(resource))
+			continue
 		case "extensions":
 			if _, exists := extensionNames[resource.Name]; exists {
 				continue
@@ -89,7 +86,7 @@ func composeSettings(current []byte, resources []ManagedResource) ([]byte, error
 	}
 	top["skills"] = rawStringArray(append(skills, encodedSkills...))
 	top["extensions"] = rawStringArray(append(extensions, encodedExtensions...))
-	managedSkills, err := encodeStringArray(resourcePaths(ordered, "skills"))
+	managedSkills, err := encodeStringArray(newSkills)
 	if err != nil {
 		return nil, fmt.Errorf("encode managed skill paths: %w", err)
 	}
@@ -128,6 +125,32 @@ func managedPath(resource ManagedResource) string {
 		return resource.Path
 	}
 	return "-" + resource.Path
+}
+
+func skillSettingsPaths(resources []ManagedResource) []string {
+	paths := make([]string, 0)
+	roots := make(map[string]struct{})
+	for _, resource := range resources {
+		if resource.Kind != "skills" {
+			continue
+		}
+		switch resource.Scope {
+		case ScopeUser:
+			if !resource.Enabled {
+				paths = append(paths, managedPath(resource))
+			}
+		case ScopeTeam, ScopeGlobal:
+			root := filepath.Dir(resource.Path)
+			if _, exists := roots[root]; !exists {
+				roots[root] = struct{}{}
+				paths = append(paths, root)
+			}
+			if !resource.Enabled {
+				paths = append(paths, managedPath(resource))
+			}
+		}
+	}
+	return paths
 }
 
 func resourcePaths(resources []ManagedResource, kind string) []string {

@@ -31,14 +31,18 @@ func TestLazyProvision_doesNotCreateAccountsForFollowers(t *testing.T) {
 	if _, ok := identities.Account("u-follower"); ok {
 		t.Fatal("startup provisioned an account for a follower")
 	}
-	if got := operationNames(supervisor.Calls()); !reflect.DeepEqual(got, []privproto.Op{
-		privproto.OpProbeACL,
-		privproto.OpProbeACL,
-		privproto.OpProbeACL,
-		privproto.OpApplyACL,
-		privproto.OpApplyACL,
-	}) {
-		t.Fatalf("startup calls = %v, want only the three ACL probes", got)
+	probes := 0
+	for _, operation := range operationNames(supervisor.Calls()) {
+		switch operation {
+		case privproto.OpProbeACL:
+			probes++
+		case privproto.OpApplyACL:
+		default:
+			t.Fatalf("startup made unexpected supervisor operation %q", operation)
+		}
+	}
+	if probes != 3 {
+		t.Fatalf("startup ACL probes = %d, want 3", probes)
 	}
 }
 

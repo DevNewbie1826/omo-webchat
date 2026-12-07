@@ -27,7 +27,8 @@ func TestSettingsComposerPreservesUserJSONAndLayersResources(t *testing.T) {
 		`{ "untouched" : [1,  2] }`,
 		`{ "local" : true }`,
 		`"user-extension"`,
-		`"/home/u/.omo/agent/skills/shared"`,
+		`"/state/resources/teams/t-z/skills"`,
+		`"/state/resources/global/skills"`,
 		`"/state/resources/teams/t-a/extensions/alpha"`,
 		`"/state/resources/teams/t-b/extensions/beta"`,
 		`"/home/u/.omo/agent/extensions/plugin"`,
@@ -38,16 +39,24 @@ func TestSettingsComposerPreservesUserJSONAndLayersResources(t *testing.T) {
 	}
 
 	var composed struct {
-		Skills     []json.RawMessage `json:"skills"`
-		Extensions []string          `json:"extensions"`
+		Skills         []json.RawMessage `json:"skills"`
+		Extensions     []string          `json:"extensions"`
+		WebchatManaged struct {
+			Skills []string `json:"skills"`
+		} `json:"webchatManaged"`
 	}
 	if err := json.Unmarshal(got, &composed); err != nil {
 		t.Fatal(err)
 	}
-	var skill string
-	if len(composed.Skills) != 2 || json.Unmarshal(composed.Skills[1], &skill) != nil ||
-		skill != "/home/u/.omo/agent/skills/shared" {
-		t.Fatalf("skill precedence result = %v", composed.Skills)
+	if len(composed.Skills) != 3 ||
+		string(composed.Skills[1]) != `"/state/resources/teams/t-z/skills"` ||
+		string(composed.Skills[2]) != `"/state/resources/global/skills"` {
+		t.Fatalf("shared skill search roots = %v", composed.Skills)
+	}
+	if len(composed.WebchatManaged.Skills) != 2 ||
+		composed.WebchatManaged.Skills[0] != "/state/resources/teams/t-z/skills" ||
+		composed.WebchatManaged.Skills[1] != "/state/resources/global/skills" {
+		t.Fatalf("managed skill search roots = %v", composed.WebchatManaged.Skills)
 	}
 	if len(composed.Extensions) != 4 || composed.Extensions[0] != "user-extension" ||
 		composed.Extensions[1] != "/home/u/.omo/agent/extensions/plugin" ||
@@ -73,9 +82,10 @@ func TestSettingsComposerRemovesDepartedTeamAndWritesDisabledExclusion(t *testin
 	if err := json.Unmarshal(got, &composed); err != nil {
 		t.Fatal(err)
 	}
-	if len(composed.Skills) != 2 ||
+	if len(composed.Skills) != 3 ||
 		composed.Skills[0] != "/home/u/.omo/agent/skills/local" ||
-		composed.Skills[1] != "-/state/resources/global/skills/global-only" {
+		composed.Skills[1] != "/state/resources/global/skills" ||
+		composed.Skills[2] != "-/state/resources/global/skills/global-only" {
 		t.Fatalf("recomposed skills = %v", composed.Skills)
 	}
 	if strings.Contains(string(got), "/state/resources/teams/old/skills/retired") {
