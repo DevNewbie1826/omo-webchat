@@ -144,6 +144,38 @@ func (l *ProjectLifecycle) MembersChanged(projectID string) {
 	}
 }
 
+// UsersChanged re-synchronizes every ready project whose editor set no longer
+// matches its group: user creation, admin promotion, and disabling change
+// implicit roles without any grant or team mutation.
+func (l *ProjectLifecycle) UsersChanged() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, workspace := range l.cfg.Workspaces() {
+		settings, exists := l.cfg.Manager.identities.ProjectSettings(workspace.ID)
+		if !exists || settings.Provisioning != identity.ProjectProvisioningReady || l.membersCurrent(workspace.ID) {
+			continue
+		}
+		if err := l.syncProject(l.cfg.Context, workspace, false); err != nil {
+			l.cfg.Manager.logger.Error("synchronizing project access after user change", "workspace_id", workspace.ID, "err", err)
+		}
+	}
+}
+
+func (l *ProjectLifecycle) membersCurrent(projectID string) bool {
+	prior := l.members[projectID]
+	count := 0
+	for _, userID := range l.cfg.Manager.identities.ProjectEditorUsers(projectID) {
+		if userID == "local" {
+			continue
+		}
+		if _, ok := prior[userID]; !ok {
+			return false
+		}
+		count++
+	}
+	return count == len(prior)
+}
+
 func (l *ProjectLifecycle) BeforeOpen(ctx context.Context, projectID, userID string) (bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -11,6 +11,46 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/privproto"
 )
 
+func TestProjectACLSync_usersChangedAddsLaterAdminToReadyProjectsOnce(t *testing.T) {
+	// Given: a project synced at startup before any admin existed
+	fixture := newProjectFixture(t, false)
+	var gainedRestarts []string
+	lifecycle, err := NewProjectLifecycle(ProjectLifecycleConfig{
+		Context: fixture.ctx, Manager: fixture.manager,
+		Workspaces: func() []cursorstore.Workspace { return fixture.projects },
+		RestartGained: func(_ context.Context, userID string) (bool, error) {
+			gainedRestarts = append(gainedRestarts, userID)
+			return false, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lifecycle.Startup(fixture.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.identities.SetProjectProvisioning(fixture.workspace.ID, identity.ProjectProvisioningReady, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.identities.PutUser(identity.User{ID: "admin", Admin: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	// When: the user change is observed, twice
+	lifecycle.UsersChanged()
+	afterFirst := len(fixture.supervisor.Calls())
+	lifecycle.UsersChanged()
+
+	// Then: the admin gained deferred access once and the unchanged set did no work
+	ready, err := lifecycle.BeforeOpen(fixture.ctx, fixture.workspace.ID, "admin")
+	if err != nil || ready || !reflect.DeepEqual(gainedRestarts, []string{"admin"}) {
+		t.Fatalf("admin access check = %v, %v; restarts = %v", ready, err, gainedRestarts)
+	}
+	if calls := fixture.supervisor.Calls()[afterFirst:]; len(calls) != 0 {
+		t.Fatalf("unchanged editor set issued supervisor calls: %+v", calls)
+	}
+}
+
 func TestProjectACLSync_membershipChangesRestartLostAndDeferGainedAccess(t *testing.T) {
 	fixture := newProjectFixture(t, false)
 	var lostRestarts []string

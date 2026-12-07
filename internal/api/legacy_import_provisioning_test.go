@@ -50,7 +50,7 @@ func TestImportedWorkspaceEntersProjectProvisioningBeforeStartupCompletes(t *tes
 		t.Fatal(err)
 	}
 	if _, err := (projectLifecycleRuntime{
-		context: t.Context(), accounts: manager, cursors: cursors,
+		context: t.Context(), accounts: manager, cursors: cursors, identities: identities,
 	}).start(); err != nil {
 		t.Fatal(err)
 	}

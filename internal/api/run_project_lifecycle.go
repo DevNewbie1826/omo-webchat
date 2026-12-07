@@ -7,6 +7,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/accounts"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/engines"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 )
 
 type projectLifecycleRuntime struct {
@@ -14,6 +15,7 @@ type projectLifecycleRuntime struct {
 	accounts   *accounts.Manager
 	enginePool *engines.Pool
 	cursors    *cursorstore.Store
+	identities *identity.Store
 }
 
 func (runtime projectLifecycleRuntime) start() (*accounts.ProjectLifecycle, error) {
@@ -33,5 +35,13 @@ func (runtime projectLifecycleRuntime) start() (*accounts.ProjectLifecycle, erro
 	if err := lifecycle.Startup(runtime.context); err != nil {
 		return nil, fmt.Errorf("re-materializing project ACLs: %w", err)
 	}
+	// Implicit admin ownership and disabling change project roles without a
+	// grant mutation; the sync runs off the identity flush path.
+	cancel := runtime.identities.Subscribe(func(change identity.Change) {
+		if change.Kind == "user" {
+			go lifecycle.UsersChanged()
+		}
+	})
+	context.AfterFunc(runtime.context, cancel)
 	return lifecycle, nil
 }

@@ -394,7 +394,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		})
 		resourceRestarter = enginePool
 		projectLifecycleHook, err = (projectLifecycleRuntime{
-			context: ctx, accounts: accountManager, enginePool: enginePool, cursors: cursors,
+			context: ctx, accounts: accountManager, enginePool: enginePool, cursors: cursors, identities: identities,
 		}).start()
 		if err != nil {
 			return err
