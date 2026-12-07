@@ -37,6 +37,14 @@ func TestEngineLauncherUsesBrokeredConnectionsForInitialDialAndReconnect(t *test
 		t.Fatal(err)
 	}
 	t.Cleanup(decoy.Stop)
+	if err := os.Chmod(filepath.Dir(socketPath), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(filepath.Dir(socketPath), 0o700); err != nil {
+			t.Errorf("restore protected rpc directory mode: %v", err)
+		}
+	})
 	if err := os.MkdirAll(filepath.Join(root, "brokered"), 0o700); err != nil {
 		t.Fatal(err)
 	}

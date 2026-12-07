@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -22,9 +20,6 @@ import (
 func (l *EngineLauncher) connect(ctx context.Context, engine *launchedEngine) (*Client, error) {
 	agentDir := filepath.Join(engine.account.Home, ".omo", "agent")
 	socketPath := filepath.Join(agentDir, "rpc", "rpc.sock")
-	if err := waitForEngineSocket(ctx, socketPath, l.ready); err != nil {
-		return nil, err
-	}
 	cfg := l.client
 	engineID := engine.id
 	location := engineKeyLocation{
@@ -36,7 +31,9 @@ func (l *EngineLauncher) connect(ctx context.Context, engine *launchedEngine) (*
 		return l.engineKey(ctx, location, launchID)
 	}
 	cfg.Dial = func(ctx context.Context) (net.Conn, error) {
-		file, err := l.supervisor.ConnectEngine(ctx, privproto.EngineArgs{EngineID: engineID})
+		connectCtx, cancel := context.WithTimeout(ctx, l.ready)
+		defer cancel()
+		file, err := l.supervisor.ConnectEngine(connectCtx, privproto.EngineArgs{EngineID: engineID})
 		if err != nil {
 			return nil, fmt.Errorf("supervisor connect-engine: %w", err)
 		}
@@ -177,28 +174,4 @@ func decodeEngineRPCKey(data []byte, expectedLaunchID string, expectedPID int) (
 		return nil, errors.New("omorpc: engine RPC key must be 32-byte lowercase hexadecimal")
 	}
 	return key, nil
-}
-
-func waitForEngineSocket(ctx context.Context, path string, timeout time.Duration) error {
-	readyCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	ticker := time.NewTicker(20 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		info, err := os.Lstat(path)
-		if err == nil {
-			if info.Mode()&os.ModeSocket == 0 {
-				return fmt.Errorf("omorpc: engine endpoint %s is not a socket", path)
-			}
-			return nil
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("omorpc: inspect engine endpoint %s: %w", path, err)
-		}
-		select {
-		case <-readyCtx.Done():
-			return fmt.Errorf("omorpc: wait for engine endpoint %s: %w", path, readyCtx.Err())
-		case <-ticker.C:
-		}
-	}
 }
