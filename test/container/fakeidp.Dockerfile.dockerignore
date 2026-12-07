@@ -1,0 +1,10 @@
+**
+!go.mod
+!go.sum
+!internal
+!internal/oidc
+!internal/oidc/oidctest
+!internal/oidc/oidctest/**
+!test
+!test/fakeidp
+!test/fakeidp/main.go
