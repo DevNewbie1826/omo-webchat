@@ -23,6 +23,9 @@ func (s *Server) engineChanged(userID string, engine *engines.Engine) {
 	if s.engineWatchers == nil {
 		s.engineWatchers = make(map[string]*engineWatcher)
 	}
+	if s.engineSnapshots == nil {
+		s.engineSnapshots = make(map[string][]rpcwatch.Session)
+	}
 	previous := s.engineWatchers[userID]
 	if engine == nil {
 		delete(s.engineWatchers, userID)
