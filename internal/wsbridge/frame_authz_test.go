@@ -296,7 +296,7 @@ func TestWSRoleRecheck(t *testing.T) {
 // TestWSFrameAuthorizationCoversEveryClientFrame fails when a contract frame
 // type is added without a decision in the frame permission table.
 func TestWSFrameAuthorizationCoversEveryClientFrame(t *testing.T) {
-	unbound := map[string]bool{"hello": true, "ping": true, "chat.create": true, "sessions.subscribe": true}
+	unbound := map[string]bool{"hello": true, "ping": true, "chat.create": true, "sessions.subscribe": true, "provider.answer": true}
 	editor := map[string]bool{
 		"chat.send": true, "chat.abort": true, "chat.set": true, "chat.compact": true,
 		"chat.queue.remove": true, "chat.queue.move": true, "chat.queue.clear": true,
