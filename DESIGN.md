@@ -640,6 +640,44 @@ implicitly because an ancestor does.
 
 Layout: Project roles and shared-chat access - project navigation beside one focused conversation -> fixed-sidenav-shell (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/viewport-shell/fixed-sidenav-shell.md); scroll owner: `.th-sidebar-body` and each pane's `.th-chat-scrollport` (the existing `.th-chat-main-content` deficit fallback remains); anti-patterns: no document overflow, no duplicate role panel, no hidden scroll owner.
 
+## Invites and teams
+
+### Screen brief
+
+- **Invite inbox primary action:** accept an invitation. Priorities: project or
+  team and role; inviter and expiry; accept/decline actions. Left out: invite
+  management controls that belong to project sharing or team management.
+- **Invite route primary action:** sign in with SSO when signed out, otherwise
+  redeem the link. Priorities: what the invite grants; the current loading,
+  success, or error result; the next action. Required results distinguish
+  missing (404), expired or already used (410), and forbidden/email mismatch
+  (403).
+- **Teams primary action:** create a team. Priorities: team names and the
+  current user's role; membership and each member's role; owner-only rename
+  and delete, manager/member role changes, team invites, and leaving. Left out:
+  project grants and team resource configuration, which belong to their own
+  surfaces.
+- Required controls and copy: invite accept and decline; SSO sign-in; team
+  creation and rename fields; owner-only delete; member and manager role
+  choices; invite email and role fields; leave action; visible loading, empty,
+  success, and server-error states.
+
+### Layout
+
+Layout: Invites inbox - review and resolve pending invitations -> overlay-stack (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/overlay-exception/overlay-stack.md) composed with the existing ModalDialog; scroll owner: `.th-invites-body`; anti-patterns: no document or transcript scroll, no nested same-direction scroller, no clipped invite text.
+
+Layout: Invite route - explain and resolve a one-time invitation -> center (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/centering/center.md); scroll owner: document; anti-patterns: no modal over the sign-in page, no clipped server result, no horizontal overflow from the token.
+
+Layout: Teams management - manage one team and its members at a time -> overlay-stack (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/overlay-exception/overlay-stack.md) composed with the existing ModalDialog; scroll owner: `.th-teams-body`; anti-patterns: no document or transcript scroll, no nested same-direction scroller, no owner action exposed to non-owners.
+
+The inbox and teams dialogs reuse the existing modal title, close control,
+focus trap, and focus restoration. Their headers and close controls stay fixed;
+only their named body regions scroll. The invite route remains an ordinary
+page so the existing authentication check and SSO return path stay intact.
+Async actions disable only their own controls while pending, report server
+errors beside the affected content, and leave successful state visible in
+place. All labels use `useT()` and both locale tables.
+
 ## Admin console
 
 ### Screen brief
