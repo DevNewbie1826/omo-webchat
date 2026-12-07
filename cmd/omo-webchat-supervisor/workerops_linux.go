@@ -153,7 +153,10 @@ func copyIntoBeneath(homeFD int, rel string, source *os.File) error {
 		return err
 	}
 	defer unix.Close(parentFD)
-	fd, err := createBeneath(parentFD, base, unix.O_WRONLY, 0o600)
+	// The group bits become the ACL mask under a default ACL: 0o600 would
+	// cancel the server's inherited read grant on adopted session copies.
+	// The owning group is the user's private group.
+	fd, err := createBeneath(parentFD, base, unix.O_WRONLY, 0o640)
 	if err != nil {
 		return err
 	}
