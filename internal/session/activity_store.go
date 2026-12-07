@@ -19,6 +19,10 @@ type activityStoreLocation struct {
 	anchor     string
 	components []string
 	legacy     bool
+	// pinned anchors must themselves be real directories: the agent store is
+	// rooted at <agentDir>/projects because the server may only traverse the
+	// agent directory, never list it.
+	pinned bool
 }
 
 // AgentDirScope binds engine-file reads to one chat's owner and durable state.
@@ -38,7 +42,7 @@ func resolveActivityStore(scope AgentDirScope) (activityStoreLocation, error) {
 	}
 	legacy := filepath.Join(absolute, ".omo", "senpi-task")
 	if _, err := os.Stat(legacy); err == nil {
-		return activityStoreLocation{absolute, []string{".omo", "senpi-task"}, true}, nil
+		return activityStoreLocation{absolute, []string{".omo", "senpi-task"}, true, false}, nil
 	} else if !isAbsentPathError(err) {
 		return activityStoreLocation{}, ErrActivityStoreInaccessible
 	}
@@ -66,7 +70,7 @@ func resolveActivityStore(scope AgentDirScope) (activityStoreLocation, error) {
 	if agentDir == "" {
 		return activityStoreLocation{}, ErrActivityStoreInaccessible
 	}
-	return activityStoreLocation{agentDir, []string{"projects", project, "senpi-task"}, false}, nil
+	return activityStoreLocation{filepath.Join(agentDir, "projects"), []string{project, "senpi-task"}, false, true}, nil
 }
 
 // OpenActivityDirectory pins each selected store component before walking
@@ -82,12 +86,30 @@ func OpenActivityDirectory(scope AgentDirScope, children ...string) (*os.Root, e
 }
 
 func (location activityStoreLocation) open(children ...string) (*os.Root, error) {
+	var pinned os.FileInfo
+	if location.pinned {
+		info, err := os.Lstat(location.anchor)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrActivityStoreAbsent
+		}
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return nil, ErrActivityStoreInaccessible
+		}
+		pinned = info
+	}
 	root, err := os.OpenRoot(location.anchor)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrActivityStoreAbsent
 	}
 	if err != nil {
 		return nil, ErrActivityStoreInaccessible
+	}
+	if pinned != nil {
+		opened, err := root.Stat(".")
+		if err != nil || !os.SameFile(pinned, opened) {
+			root.Close()
+			return nil, ErrActivityStoreInaccessible
+		}
 	}
 	return walkActivityDirectory(root, append(location.components, children...)...)
 }
