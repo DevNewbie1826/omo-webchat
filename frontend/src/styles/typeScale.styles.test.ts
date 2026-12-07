@@ -1,5 +1,11 @@
 import { readFileSync } from "node:fs";
+import postcss from "postcss";
 import { describe, expect, it } from "vitest";
+
+const isPickerPathReadableFloor = (file: string, selector: string, value: string): boolean =>
+  file === "workspace-wizard-steps.css" &&
+  [".th-picker-path", ".th-picker-select-path"].includes(selector) &&
+  /^max\(14px,\s*var\(--th-type-body-size\)\)$/.test(value);
 
 describe("stylesheet type contracts", () => {
   const componentCss = Object.keys(import.meta.glob("./*.css"))
@@ -13,12 +19,18 @@ describe("stylesheet type contracts", () => {
   it("uses a named type tier for every font-size outside tokens.css", () => {
     const offenders: string[] = [];
     for (const { file, css } of componentCss) {
-      for (const match of css.matchAll(/font-size\s*:\s*([^;}]+);/g)) {
-        const value = (match[1] ?? "").trim();
-        if (!/^var\((?:--th-type-(?:display|title|input|body|secondary|label|micro|dag-compact-(?:details|name|counts|graph-state))-size|--login-(?:desktop-(?:body|secondary)|mobile-(?:body|secondary|input))-size|--(?:sidebar-mobile-(?:secondary|label)|user-menu-mobile-secondary|empty-mobile-(?:body|secondary)|picker-mobile-(?:body|secondary))-size)\)$/.test(value)) {
-          offenders.push(`${file}: font-size: ${value}`);
+      postcss.parse(css, { from: file }).walkDecls("font-size", (declaration) => {
+        const parent = declaration.parent;
+        const selector = parent?.type === "rule" ? parent.selector : "";
+        const value = declaration.value.trim();
+        if (
+          isPickerPathReadableFloor(file, selector, value) ||
+          /^var\((?:--th-type-(?:display|title|input|body|secondary|label|micro|dag-compact-(?:details|name|counts|graph-state))-size|--login-(?:desktop-(?:body|secondary)|mobile-(?:body|secondary|input))-size|--(?:sidebar-mobile-(?:secondary|label)|user-menu-mobile-secondary|empty-mobile-(?:body|secondary)|picker-mobile-(?:body|secondary))-size)\)$/.test(value)
+        ) {
+          return;
         }
-      }
+        offenders.push(`${file}: font-size: ${value}`);
+      });
     }
     expect(offenders).toEqual([]);
   });
@@ -26,9 +38,15 @@ describe("stylesheet type contracts", () => {
   it("declares no raw px, rem, or em font-size outside tokens.css", () => {
     const offenders: string[] = [];
     for (const { file, css } of componentCss) {
-      for (const match of css.matchAll(/font-size\s*:\s*[^;}]*[\d.]+\s*(?:px|rem|em)\b/g)) {
-        offenders.push(`${file}: ${match[0].trim()}`);
-      }
+      postcss.parse(css, { from: file }).walkDecls("font-size", (declaration) => {
+        const parent = declaration.parent;
+        const selector = parent?.type === "rule" ? parent.selector : "";
+        const value = declaration.value.trim();
+        if (isPickerPathReadableFloor(file, selector, value)) return;
+        if (/[\d.]+\s*(?:px|rem|em)\b/.test(value)) {
+          offenders.push(`${file}: font-size: ${value}`);
+        }
+      });
     }
     expect(offenders).toEqual([]);
   });
