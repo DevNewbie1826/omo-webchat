@@ -2,12 +2,12 @@ package identity
 
 import (
 	"fmt"
-	"path"
+	"path/filepath"
 	"sort"
 )
 
 func (s *Store) ReserveAccount(allocation AccountAllocation, idRange UIDRange) (Account, error) {
-	if allocation.UserID == "" || allocation.Username == "" || !path.IsAbs(allocation.Home) || !idRange.valid() {
+	if allocation.UserID == "" || allocation.Username == "" || !filepath.IsAbs(allocation.Home) || !idRange.valid() {
 		return Account{}, fmt.Errorf("%w: invalid account allocation", ErrInvalid)
 	}
 	change := Change{UserIDs: []string{allocation.UserID}, Kind: "account"}

@@ -22,7 +22,7 @@ func TestOpen_rejectsAllocatorThatWouldReusePersistedAccountID(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := store.ReserveAccount(AccountAllocation{
-		UserID: "u-editor", Username: "omo-u-test", Home: "/home/omo/omo-u-test",
+		UserID: "u-editor", Username: "omo-u-test", Home: filepath.Join(t.TempDir(), "omo-u-test"),
 	}, idRange); err != nil {
 		t.Fatal(err)
 	}

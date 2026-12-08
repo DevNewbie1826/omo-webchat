@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +75,7 @@ func TestAdminUserListShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	account, err := f.identities.ReserveAccount(identity.AccountAllocation{
-		UserID: "editor", Username: "omo-u-editor", Home: "/home/omo-u-editor",
+		UserID: "editor", Username: "omo-u-editor", Home: filepath.Join(t.TempDir(), "omo-u-editor"),
 	}, uidRange)
 	if err != nil {
 		t.Fatal(err)
