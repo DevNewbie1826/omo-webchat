@@ -122,8 +122,13 @@ func Test_wrong_peer_uid_is_disconnected_before_any_op(t *testing.T) {
 	fx.server.allowedUID = os.Getuid() + 4242
 	client, stop := fx.serve(t)
 	defer stop()
-	client.request(t, "1", privproto.OpLockUser, privproto.UserArgs{Username: alice})
-	if line, err := client.reader.ReadBytes('\n'); !closedByPeer(err) || len(line) != 0 {
+	args, _ := json.Marshal(privproto.UserArgs{Username: alice})
+	frame, _ := json.Marshal(privproto.Request{ID: "1", Op: privproto.OpLockUser, Args: args})
+	if _, err := client.conn.Write(append(frame, '\n')); err != nil {
+		if !closedByPeer(err) {
+			t.Fatalf("write of wrong-uid request = %v; want the peer to have closed", err)
+		}
+	} else if line, err := client.reader.ReadBytes('\n'); !closedByPeer(err) || len(line) != 0 {
 		t.Fatalf("read after wrong-uid request = %q, %v; want the peer to close", line, err)
 	}
 	if commands := fx.runner.recorded(); len(commands) != 0 {
@@ -223,8 +228,9 @@ func Test_loadConfig_requires_a_root_owned_strict_file(t *testing.T) {
 	}
 }
 
-// closedByPeer accepts EOF or a reset: closing a socket with unread input
-// makes the kernel reset it.
+// closedByPeer accepts EOF or a reset (closing a socket with unread input
+// makes the kernel reset it), or a broken pipe when the peer closed before a
+// write landed.
 func closedByPeer(err error) bool {
-	return errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET)
+	return errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
