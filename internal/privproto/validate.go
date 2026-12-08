@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -51,13 +51,15 @@ func validateEngineID(id string) error {
 	return nil
 }
 
-func validatePath(field, path string) error {
+// validatePath checks a supervisor-side Linux path, so it uses POSIX path
+// rules whatever OS the server itself runs on.
+func validatePath(field, value string) error {
 	switch {
-	case path == "" || len(path) > 4096:
+	case value == "" || len(value) > 4096:
 		return fmt.Errorf("%s has invalid length", field)
-	case strings.ContainsRune(path, 0):
+	case strings.ContainsRune(value, 0):
 		return fmt.Errorf("%s contains NUL", field)
-	case !filepath.IsAbs(path) || filepath.Clean(path) != path:
+	case !path.IsAbs(value) || path.Clean(value) != value:
 		return fmt.Errorf("%s must be an absolute clean path", field)
 	}
 	return nil

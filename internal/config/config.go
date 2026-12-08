@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -495,6 +496,8 @@ func parseAdminEmails(raw string) ([]string, error) {
 	return emails, nil
 }
 
+// parsePathMappings reads host=container prefixes for a legacy import into the
+// Linux container, so both sides follow POSIX path rules on every OS.
 func parsePathMappings(raw []string) ([]PathMapping, error) {
 	if len(raw) == 0 {
 		return nil, nil
@@ -503,12 +506,12 @@ func parsePathMappings(raw []string) ([]PathMapping, error) {
 	for _, entry := range raw {
 		hostPrefix, containerPrefix, ok := strings.Cut(entry, "=")
 		if !ok || hostPrefix == "" || containerPrefix == "" ||
-			!filepath.IsAbs(hostPrefix) || !filepath.IsAbs(containerPrefix) {
+			!path.IsAbs(hostPrefix) || !path.IsAbs(containerPrefix) {
 			return nil, fmt.Errorf("legacy path map %q must be hostPrefix=containerPrefix with absolute paths", entry)
 		}
 		mappings = append(mappings, PathMapping{
-			HostPrefix:      filepath.Clean(hostPrefix),
-			ContainerPrefix: filepath.Clean(containerPrefix),
+			HostPrefix:      path.Clean(hostPrefix),
+			ContainerPrefix: path.Clean(containerPrefix),
 		})
 	}
 	return mappings, nil

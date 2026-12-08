@@ -1,7 +1,7 @@
 package main
 
 import (
-	"path/filepath"
+	"path"
 	"slices"
 	"strings"
 
@@ -29,7 +29,7 @@ func buildEngineEnv(spec engineEnvSpec) []string {
 	env := map[string]string{
 		"HOME": spec.Home, "USER": spec.Username, "LOGNAME": spec.Username, "SHELL": "/bin/bash",
 		"PATH": defaultEnginePath, "LANG": "C.UTF-8", "OMO_CODING_AGENT_DIR": spec.AgentDir,
-		"TMPDIR": filepath.Join(spec.Home, ".tmp"),
+		"TMPDIR": path.Join(spec.Home, ".tmp"),
 	}
 	for _, key := range []string{"LANG", "PATH", "TZ"} {
 		if value, ok := spec.Lookup(key); ok && value != "" {
