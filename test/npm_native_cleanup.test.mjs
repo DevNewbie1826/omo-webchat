@@ -21,7 +21,7 @@ for (const mode of ['normal', 'signal', 'win32-input', 'close-channel']) {
         const server = Bun.serve({hostname: '127.0.0.1', port: 0, fetch(request) {
           const route = new URL(request.url).pathname;
           if (route === '/api/login') return new Response('{}', {headers: {'set-cookie': 'th_session=fixture'}});
-          if (route === '/api/auth/check') return new Response(JSON.stringify({status: 'ok'}), {status: request.headers.has('cookie') ? 200 : 401});
+          if (route === '/api/auth/check') return new Response(JSON.stringify({status: 'ok', userId: 'local', displayName: 'Local admin', admin: true, mode: 'password', passwordLogin: true}), {status: request.headers.has('cookie') ? 200 : 401});
           return new Response(route === '/' ? 'index.html' : route.slice(1));
         }});
         ${mode === 'normal' ? "process.on('SIGINT', () => { server.stop(true); process.exit(0); });" : ''}
