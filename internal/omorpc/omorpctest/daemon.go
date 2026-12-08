@@ -348,10 +348,23 @@ func (d *Daemon) Stop() {
 
 // Restart simulates a full daemon restart: the listener reopens on the same
 // socket path, live sessions are gone, but the durable session registry
-// (sessionPath -> durable id) and all counters persist.
+// (sessionPath -> durable id) and all counters persist. On Windows the old
+// socket file can stay delete-pending briefly while handles close, and the OS
+// signals no release, so rebinding retries (bounded) rather than leaving the
+// daemon silently down.
 func (d *Daemon) Restart() {
 	d.Stop()
-	_ = d.Start()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := d.Start()
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			panic(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func (d *Daemon) acceptLoop(ln net.Listener) {
