@@ -84,8 +84,7 @@ func (m *Manager) ensureGroup(ctx context.Context, kind identity.AccountGroupKin
 }
 
 func (m *Manager) Disable(ctx context.Context, userID, engineID string) error {
-	account, ok := m.identities.Account(userID)
-	if !ok {
+	if _, ok := m.identities.Account(userID); !ok {
 		return nil
 	}
 	account, err := m.identities.SetAccountLocked(userID, true)
