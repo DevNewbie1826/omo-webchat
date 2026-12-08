@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"sort"
-	"syscall"
 )
 
 func (s *Server) handleProjectBrowse(w http.ResponseWriter, r *http.Request) {
@@ -149,7 +148,7 @@ func (s *Server) writeScopedPathError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errOutsideRoot):
 		writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, syscall.EINVAL), errors.Is(err, syscall.ENAMETOOLONG):
+	case isOSRejectedPath(err):
 		// The OS rejects the raw input before any project path is touched; a
 		// client error must not surface as a 500 or echo the host path.
 		writeError(w, http.StatusBadRequest, "invalid path")
