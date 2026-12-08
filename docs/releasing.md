@@ -130,9 +130,8 @@ GitHub environment, and its contents permission is read. Only the
 `github-release` job holds `contents: write`, and it has no OIDC permission.
 The native jobs and their callers hold `contents: read` and `actions: read`
 for exact-artifact retrieval. Everything else runs with `contents: read`.
-npm authentication uses OIDC trusted publishing. The publish step also passes
-the optional `NPM_TOKEN` secret, which is only for the first publication of
-new packages (see the bootstrap below); npm tries OIDC first.
+There is no long-lived npm token; npm authentication uses OIDC trusted
+publishing.
 
 ## Release tool interfaces
 
@@ -215,25 +214,23 @@ platforms.
 
 Performed once, by the maintainer, before the first public release:
 
-1. Create the `constructorfleet` npm organization (or use the existing
-   one), then a granular access token with read and write access to its
-   packages. Store it as the repository secret `NPM_TOKEN`.
-2. Confirm the `npm-release` GitHub environment exists; the publish job
+1. In the `constructorfleet` npm organization, create the seven packages by
+   publishing a placeholder of each yourself, with 2FA, for example version
+   `0.0.0-bootstrap` under `--tag bootstrap`. npm only lets you configure a
+   trusted publisher on a package that already exists.
+2. In npm, configure a Trusted Publisher for each of the seven packages:
+   organization `constructorfleet`, repository `omo-webchat`, workflow
+   `release.yaml`, environment `npm-release`, allowing `npm publish`. The
+   publishing caller is release.yaml; no other workflow may hold
+   trusted-publisher status.
+3. Confirm the `npm-release` GitHub environment exists; the publish job
    references it for OIDC.
-3. Set the repository variable `RELEASE_PUBLISH_ENABLED` to `'true'`. Until
+4. Set the repository variable `RELEASE_PUBLISH_ENABLED` to `'true'`. Until
    then, tag runs validate but never publish: the npm, public-native, and
    GitHub publication jobs stay skipped while contracts, build/pack, and the
    six local native consumers still run and produce a validated artifact.
-4. Release once. With no trusted publisher configured yet, the token
-   creates the seven packages.
-5. In npm, configure a Trusted Publisher for each of the seven packages:
-   organization `constructorfleet`, repository `omo-webchat`, workflow
-   `release.yaml`, environment `npm-release`. The publishing caller is
-   release.yaml; no other workflow may hold trusted-publisher status. A new
-   trusted publisher expires unless a publish uses it within two days, so
-   release again soon after.
-6. Delete the `NPM_TOKEN` secret and revoke the token. Optionally set each
-   package's publishing access to require 2FA and disallow tokens.
+5. Release within two days: a new trusted publisher expires unless a publish
+   uses it in that window.
 
 Trusted publishing requires every package's `repository` field to match this
 repository exactly; `npm/platform/generate.mjs` writes it.
