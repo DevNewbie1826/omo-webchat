@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiJson, apiVoid } from "../../lib/api";
+import { apiJson } from "../../lib/api";
 import { checkAuth, currentUserIsAdmin, logout } from "./auth";
 
 vi.mock("../../lib/api", () => ({

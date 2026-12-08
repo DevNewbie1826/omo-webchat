@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { I18nContext, translate } from "../i18n";
 import type { I18nValue } from "../i18n";
-import { useMediaQuery } from "../lib/useMediaQuery";
 import type { AuthUser } from "../features/auth/auth";
 import { UserMenu } from "./UserMenu";
 
