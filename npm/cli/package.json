@@ -1,6 +1,6 @@
 {
   "name": "omo-webchat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "npx wrapper that launches the omo-webchat server binary for your platform and wires up the omo agent.",
   "type": "commonjs",
   "bin": {
