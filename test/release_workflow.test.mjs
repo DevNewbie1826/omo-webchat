@@ -68,9 +68,7 @@ test('PRs and absent/disabled bootstrap publication still validate, but cannot r
       const results = { validate: 'success' };
       const shouldPublish = ref.startsWith('refs/tags/v') && value === 'true';
       expect(enabled(release.jobs.publish, results, context)).toBe(shouldPublish);
-      expect(enabled(release.jobs['image-publish'], results, context)).toBe(shouldPublish);
       results.publish = shouldPublish ? 'success' : 'skipped';
-      results['image-publish'] = shouldPublish ? 'success' : 'skipped';
       expect(enabled(release.jobs['public-native'], results, context)).toBe(shouldPublish);
       results['public-native'] = shouldPublish ? 'success' : 'skipped';
       expect(enabled(release.jobs['github-release'], results, context)).toBe(shouldPublish);
@@ -106,7 +104,6 @@ test('each failed, cancelled or skipped native target blocks the appropriate pub
       const nativeResult = matrix.every((result) => result === 'success') ? 'success' : status;
       expect(enabled(packages.jobs.gate, { build: 'success', native: nativeResult })).toBe(false);
       expect(enabled(release.jobs.publish, { validate: nativeResult }, context)).toBe(false);
-      expect(enabled(release.jobs['image-publish'], { validate: nativeResult }, context)).toBe(false);
       expect(enabled(release.jobs['public-native'], { validate: nativeResult, publish: 'skipped' }, context)).toBe(false);
       expect(enabled(release.jobs['github-release'], { validate: 'success', 'public-native': nativeResult }, context)).toBe(false);
     }
@@ -114,7 +111,6 @@ test('each failed, cancelled or skipped native target blocks the appropriate pub
   for (const status of ['failure', 'cancelled', 'skipped']) {
     expect(enabled(packages.jobs.gate, { build: status, native: 'success' })).toBe(false);
     expect(enabled(release.jobs['public-native'], { validate: 'success', publish: status }, context)).toBe(false);
-    expect(enabled(release.jobs['image-publish'], { validate: status }, context)).toBe(false);
   }
   expect(enabled(packages.jobs.gate, { build: 'success', native: 'success' })).toBe(true);
   for (const flow of [packages, release, native]) for (const job of Object.values(flow.jobs)) {
@@ -148,14 +144,12 @@ test('only the original build packs, and failed-publication retries download its
   expect(upload.with['if-no-files-found']).toBe('error');
   expect(packages.jobs.build.outputs['artifact-id']).toBe('${{ steps.artifacts.outputs.artifact-id }}');
   expect(upload.id).toBe('artifacts');
-  for (const job of [release.jobs.publish, release.jobs['github-release'], release.jobs['image-publish']]) {
+  for (const job of [release.jobs.publish, release.jobs['github-release']]) {
     const [download] = stepsWith(job, 'actions/download-artifact');
     expect(download.with['artifact-ids']).toBe('${{ needs.validate.outputs.artifact-id }}');
     expect(download.with['run-id']).toBeUndefined(); // Includes rerun-failed-jobs, never a new build selection.
     expect(download.with.name).toBeUndefined();
-    if (job !== release.jobs['image-publish']) {
-      expect(stepsWith(job, 'actions/checkout')[0].with.ref).toBe('${{ needs.validate.outputs.source-commit }}');
-    }
+    expect(stepsWith(job, 'actions/checkout')[0].with.ref).toBe('${{ needs.validate.outputs.source-commit }}');
     expect(runs(job)).not.toMatch(/goreleaser|\bpack\s+--out|dist-tag|--dry-run/);
   }
 });
@@ -207,7 +201,6 @@ test('writes are isolated to the two publication jobs; actions read is restricte
   expect(packages.permissions).toEqual({ contents: 'read' });
   expect(native.permissions).toEqual({ contents: 'read', actions: 'read' });
   expect(release.jobs.publish.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
-  expect(release.jobs['image-publish'].permissions).toEqual({ contents: 'read', packages: 'write' });
   expect(release.jobs['github-release'].permissions).toEqual({ contents: 'write' });
   for (const job of [release.jobs.validate, release.jobs['public-native'], packages.jobs.native]) {
     expect(job.permissions).toEqual({ contents: 'read', actions: 'read' });

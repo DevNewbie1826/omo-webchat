@@ -85,14 +85,14 @@ jobs:
         run: |
           node npm/release.mjs pack --out release-artifacts
           cp -R frontend/dist release-artifacts/frontend-dist
-      - name: Build the multi-platform OCI image artifact without publication
+      - name: Check the multi-platform image builds
         env:
           OMO_VERSION: '5.1.4'
         run: |
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
             --build-arg OMO_VERSION="$OMO_VERSION" \
-            --output type=oci,dest=release-artifacts/omo-webchat-image.tar,name=omo-webchat:release \
+            --output type=cacheonly \
             .
       - id: artifacts
         uses: actions/upload-artifact@v4

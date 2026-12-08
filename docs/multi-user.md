@@ -18,7 +18,7 @@ sso-dev signs people in and keeps their identities apart, but every user shares 
 
 ## Deploy with the image
 
-The release workflow publishes a multi-platform image (linux/amd64 and linux/arm64) to GitHub's container registry as `ghcr.io/<owner>/<repo>:<release tag>`, using `scripts/publish-oci-to-ghcr.sh`. To build it yourself instead, run `docker compose -f docker-compose.example.yml build`. That builds `Dockerfile` and tags the result `omo-webchat:dev`. The build argument `OMO_VERSION` picks the omo release installed in the image.
+When release-please cuts a release, `.github/workflows/release-please.yaml` publishes a multi-platform image (linux/amd64 and linux/arm64) to GitHub's container registry as `ghcr.io/<owner>/<repo>:latest` and `:<version>`. To build it yourself instead, run `docker compose -f docker-compose.example.yml build`. That builds `Dockerfile` and tags the result `omo-webchat:dev`. The build argument `OMO_VERSION` picks the omo release installed in the image.
 
 `docker-compose.example.yml` is the starting point. Copy it, then set at least these environment variables:
 
