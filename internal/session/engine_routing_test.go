@@ -96,10 +96,14 @@ func TestEnginePoolRoutingRunsEachChatOnItsOwnersEngine(t *testing.T) {
 	if got := messageText(t, recA); got != "from A" {
 		t.Fatalf("A's chat received %q", got)
 	}
+	recA.await(t, FrameRunDone)
+
 	mustOK(t, sessB.SendPrompt(context.Background(), "hello B", nil))
 	if got := messageText(t, recB); got != "from B" {
 		t.Fatalf("B's chat received %q", got)
 	}
+	recB.await(t, FrameRunDone)
+
 	for _, frame := range recA.drain() {
 		if frame.Kind == FrameMessage {
 			t.Fatalf("B's reply reached A's chat: %#v", frame.Data)
@@ -117,6 +121,7 @@ func TestEnginePoolRoutingRunsEachChatOnItsOwnersEngine(t *testing.T) {
 	if got := messageText(t, recShared); got != "from A" {
 		t.Fatalf("shared chat received %q", got)
 	}
+	recShared.await(t, FrameRunDone)
 	if promptCount(h.a) != 2 || promptCount(h.b) != 1 || promptCount(h.legacy) != 0 {
 		t.Fatalf("prompts A/B/legacy = %d/%d/%d, want 2/1/0", promptCount(h.a), promptCount(h.b), promptCount(h.legacy))
 	}
