@@ -11,6 +11,20 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
 )
 
+func runChatFlight(t *testing.T, h *inPlaceBridgeHarness, chatID string, run func()) {
+	t.Helper()
+	done := make(chan struct{})
+	h.manager.EnqueueChat(chatID, func() {
+		run()
+		close(done)
+	})
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for chat flight for %s", chatID)
+	}
+}
+
 func TestReservedPromptDispatchReentrySendsOneEnvelope(t *testing.T) {
 	h := newInPlaceBridgeHarness(t, "prompt-reserved-reentry")
 	configurePromptIdentity(t, h, "B", true)
@@ -18,6 +32,7 @@ func TestReservedPromptDispatchReentrySendsOneEnvelope(t *testing.T) {
 	conn, frames := h.connect(t)
 	writeClient(t, conn, map[string]any{"type": "chat.create", "wsId": "ws-1", "chatId": "prompt-reserved-reentry"})
 	frames.next(t, "ready")
+	runChatFlight(t, h, "prompt-reserved-reentry", func() {})
 	if _, _, err := queue.Append("prompt-reserved-reentry", sendqueue.Item{
 		Text: "queued text", RequestID: "reserved-reentry", AuthorID: "u-b",
 	}); err != nil {
@@ -36,7 +51,9 @@ func TestReservedPromptDispatchReentrySendsOneEnvelope(t *testing.T) {
 		map[string]any{"type": omorpctest.EventAgentStart},
 		map[string]any{"type": omorpctest.EventAgentSettled, "reason": "end_turn"},
 	)
-	h.bridge.flushHead("prompt-reserved-reentry", sess)
+	runChatFlight(t, h, "prompt-reserved-reentry", func() {
+		h.bridge.flushHead("prompt-reserved-reentry", sess)
+	})
 	if !h.daemon.AwaitRequestCount(omorpc.CmdPrompt, 1, 5*time.Second) {
 		t.Fatal("reserved prompt did not reach the engine")
 	}
@@ -108,6 +125,7 @@ func TestFlushHeadRetriesParkedReservationWithOneEnvelope(t *testing.T) {
 	conn, frames := h.connect(t)
 	writeClient(t, conn, map[string]any{"type": "chat.create", "wsId": "ws-1", "chatId": "prompt-parked-reservation"})
 	frames.next(t, "ready")
+	runChatFlight(t, h, "prompt-parked-reservation", func() {})
 	if _, _, err := queue.Append("prompt-parked-reservation", sendqueue.Item{
 		Text: "queued text", RequestID: "parked-reservation", AuthorID: "u-b",
 	}); err != nil {
@@ -123,7 +141,9 @@ func TestFlushHeadRetriesParkedReservationWithOneEnvelope(t *testing.T) {
 	cancelledContext, cancel := context.WithCancel(t.Context())
 	cancel()
 	h.bridge.cfg.Context = cancelledContext
-	h.bridge.flushHead("prompt-parked-reservation", sess)
+	runChatFlight(t, h, "prompt-parked-reservation", func() {
+		h.bridge.flushHead("prompt-parked-reservation", sess)
+	})
 	if dispatch := queue.Snapshot("prompt-parked-reservation").Dispatching; dispatch == nil ||
 		dispatch.DispatchState != sendqueue.DispatchReserved || dispatch.Text != "queued text" {
 		t.Fatalf("parked reservation = %+v, want reserved raw text after failed checkpoint", dispatch)
@@ -134,7 +154,9 @@ func TestFlushHeadRetriesParkedReservationWithOneEnvelope(t *testing.T) {
 		map[string]any{"type": omorpctest.EventAgentStart},
 		map[string]any{"type": omorpctest.EventAgentSettled, "reason": "end_turn"},
 	)
-	h.bridge.flushHead("prompt-parked-reservation", sess)
+	runChatFlight(t, h, "prompt-parked-reservation", func() {
+		h.bridge.flushHead("prompt-parked-reservation", sess)
+	})
 	if !h.daemon.AwaitRequestCount(omorpc.CmdPrompt, 1, 5*time.Second) {
 		t.Fatal("retried parked prompt did not reach the engine")
 	}
