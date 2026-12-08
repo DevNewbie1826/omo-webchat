@@ -11,17 +11,24 @@ pages and GitHub Releases for the current state of any version.
 
 ## What gets published
 
-Seven npm packages, always at the same version:
+Seven npm packages under the `@constructorfleet` scope, always at the same
+version. This fork cannot use the unscoped `omo-webchat*` names, which belong
+to the upstream project:
 
 | Package | Contents |
 |---|---|
-| `omo-webchat` | Wrapper CLI (`bin: omo-webchat` -> `cli.js`), resolves the platform package |
-| `omo-webchat-darwin-arm64` | Prebuilt server binary, `os: darwin`, `cpu: arm64` |
-| `omo-webchat-darwin-x64` | `os: darwin`, `cpu: x64` |
-| `omo-webchat-linux-x64` | `os: linux`, `cpu: x64` |
-| `omo-webchat-linux-arm64` | `os: linux`, `cpu: arm64` |
-| `omo-webchat-windows-x64` | `os: win32`, `cpu: x64` |
-| `omo-webchat-windows-arm64` | `os: win32`, `cpu: arm64` |
+| `@constructorfleet/omo-webchat` | Wrapper CLI (`bin: omo-webchat` -> `cli.js`), resolves the platform package |
+| `@constructorfleet/omo-webchat-darwin-arm64` | Prebuilt server binary, `os: darwin`, `cpu: arm64` |
+| `@constructorfleet/omo-webchat-darwin-x64` | `os: darwin`, `cpu: x64` |
+| `@constructorfleet/omo-webchat-linux-x64` | `os: linux`, `cpu: x64` |
+| `@constructorfleet/omo-webchat-linux-arm64` | `os: linux`, `cpu: arm64` |
+| `@constructorfleet/omo-webchat-windows-x64` | `os: win32`, `cpu: x64` |
+| `@constructorfleet/omo-webchat-windows-arm64` | `os: win32`, `cpu: arm64` |
+
+The container image is not part of this pipeline:
+`.github/workflows/release-please.yaml` builds and pushes
+`ghcr.io/<owner>/<repo>:latest` and `:<version>` when release-please cuts a
+release.
 
 The wrapper lists the six platform packages in `optionalDependencies` pinned
 to its own version, so npm installs exactly the one matching the consumer's
@@ -123,8 +130,9 @@ GitHub environment, and its contents permission is read. Only the
 `github-release` job holds `contents: write`, and it has no OIDC permission.
 The native jobs and their callers hold `contents: read` and `actions: read`
 for exact-artifact retrieval. Everything else runs with `contents: read`.
-There is no long-lived npm token; npm authentication uses OIDC trusted
-publishing.
+npm authentication uses OIDC trusted publishing. The publish step also passes
+the optional `NPM_TOKEN` secret, which is only for the first publication of
+new packages (see the bootstrap below); npm tries OIDC first.
 
 ## Release tool interfaces
 
@@ -207,20 +215,28 @@ platforms.
 
 Performed once, by the maintainer, before the first public release:
 
-1. Create the seven npm packages with a real release candidate, for example
-   version `0.1.0-rc.1` tagged `v0.1.0-rc.1`, published under `next`. The
-   first publication of each package must establish package ownership under
-   the project's npm account.
-2. In npm, configure a Trusted Publisher for each of the seven packages,
-   pointing at this repository's `.github/workflows/release.yaml` workflow
-   and the `npm-release` environment. The publishing caller is release.yaml;
-   no other workflow may hold trusted-publisher status.
-3. Confirm the `npm-release` GitHub environment exists; the publish job
+1. Create the `constructorfleet` npm organization (or use the existing
+   one), then a granular access token with read and write access to its
+   packages. Store it as the repository secret `NPM_TOKEN`.
+2. Confirm the `npm-release` GitHub environment exists; the publish job
    references it for OIDC.
-4. Set the repository variable `RELEASE_PUBLISH_ENABLED` to `'true'`. Until
+3. Set the repository variable `RELEASE_PUBLISH_ENABLED` to `'true'`. Until
    then, tag runs validate but never publish: the npm, public-native, and
    GitHub publication jobs stay skipped while contracts, build/pack, and the
    six local native consumers still run and produce a validated artifact.
+4. Release once. With no trusted publisher configured yet, the token
+   creates the seven packages.
+5. In npm, configure a Trusted Publisher for each of the seven packages:
+   organization `constructorfleet`, repository `omo-webchat`, workflow
+   `release.yaml`, environment `npm-release`. The publishing caller is
+   release.yaml; no other workflow may hold trusted-publisher status. A new
+   trusted publisher expires unless a publish uses it within two days, so
+   release again soon after.
+6. Delete the `NPM_TOKEN` secret and revoke the token. Optionally set each
+   package's publishing access to require 2FA and disallow tokens.
+
+Trusted publishing requires every package's `repository` field to match this
+repository exactly; `npm/platform/generate.mjs` writes it.
 
 While publication is disabled, or after RC packages exist, the manual
 `native-check.yaml` dispatch above can verify those original artifacts

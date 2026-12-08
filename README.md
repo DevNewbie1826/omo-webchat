@@ -133,11 +133,11 @@ A local web UI for the omo CLI
 Run it with one command, no install needed. Use whichever you prefer.
 
 ```sh
-bunx omo-webchat@latest --password <password> --port 8080 --root <work folder>
+bunx @constructorfleet/omo-webchat@latest --password <password> --port 8080 --root <work folder>
 ```
 
 ```sh
-npx omo-webchat@latest --password <password> --port 8080 --root <work folder>
+npx @constructorfleet/omo-webchat@latest --password <password> --port 8080 --root <work folder>
 ```
 
 Then open `http://127.0.0.1:8080` in your browser and log in with the password you passed to `--password`.
@@ -280,7 +280,7 @@ Running with `bunx`/`npx` above is recommended. To install the binary directly o
 
 ### npm packages and release tags
 
-The npm distribution is one wrapper package (`omo-webchat`) plus six platform binary packages (`omo-webchat-<os>-<arch>`). `optionalDependencies` installs exactly the one matching your platform, at the same version as the wrapper.
+The npm distribution is one wrapper package (`@constructorfleet/omo-webchat`) plus six platform binary packages (`@constructorfleet/omo-webchat-<os>-<arch>`). `optionalDependencies` installs exactly the one matching your platform, at the same version as the wrapper.
 
 Stable versions publish under the `latest` tag; prereleases (for example `0.1.0-rc.1`) publish under `next`. Publication state changes over time, so check the npm package page and GitHub Releases to confirm the version you want is public. See [docs/releasing.md](docs/releasing.md) for the release pipeline and publication procedure.
 

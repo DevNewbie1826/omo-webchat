@@ -46,22 +46,26 @@ function failed(t, result, pattern) {
   t.diagnostic(JSON.stringify({ expectedFailure: result }));
 }
 const options = { timeout: 180_000 };
+// Registries serve a scoped tarball as /@scope/name/-/name-version.tgz, and
+// clients URL-encode scoped package paths, so compare decoded paths.
+const registryTarball = (p) => `/${p.name}/-/${p.name.split('/').at(-1)}-${p.version}.tgz`;
+
 test('real npm publishes all six platforms before wrapper with next; matching resume performs no writes', options, async (t) => {
   const ctx = await setup(t);
   const { ok } = await helpers;
   ok(await publish(ctx));
   assert.deepEqual(ctx.events.map((e) => e.name), ctx.m.packages.map((p) => p.name));
-  assert.equal(ctx.events.at(-1).name, 'omo-webchat');
+  assert.equal(ctx.events.at(-1).name, '@constructorfleet/omo-webchat');
   for (const p of ctx.m.packages) {
     const stored = ctx.registry.packages.get(p.name);
     assert.deepEqual(stored['dist-tags'], { next: p.version });
     assert.equal(stored.versions[p.version].dist.integrity, p.integrity);
   }
   const firstPut = ctx.registry.requests.findIndex((r) => r.method === 'PUT');
-  assert.equal(new Set(ctx.registry.requests.slice(0, firstPut).filter((r) => r.method === 'GET').map((r) => r.path.split('/')[1])).size, 7, 'all remote versions preflight before first write');
+  assert.equal(new Set(ctx.registry.requests.slice(0, firstPut).filter((r) => r.method === 'GET').map((r) => decodeURIComponent(r.path).split('/-/')[0])).size, 7, 'all remote versions preflight before first write');
   for (const p of ctx.m.packages) {
-    const put = ctx.registry.requests.findIndex((r) => r.method === 'PUT' && r.path === `/${p.name}`);
-    const read = ctx.registry.requests.findIndex((r) => r.method === 'GET' && r.path === `/${p.name}/-/${p.file}`);
+    const put = ctx.registry.requests.findIndex((r) => r.method === 'PUT' && decodeURIComponent(r.path) === `/${p.name}`);
+    const read = ctx.registry.requests.findIndex((r) => r.method === 'GET' && decodeURIComponent(r.path) === registryTarball(p));
     const nextPut = ctx.registry.requests.findIndex((r, i) => i > put && r.method === 'PUT');
     assert.ok(read > put && (nextPut === -1 || read < nextPut), 'confirm actual accepted bytes before continuing');
   }
@@ -69,8 +73,8 @@ test('real npm publishes all six platforms before wrapper with next; matching re
   const resumeStart = ctx.registry.requests.length;
   ok(await publish(ctx));
   assert.equal(ctx.events.length, count);
-  assert.deepEqual(ctx.registry.requests.slice(resumeStart).filter((r) => r.path.includes('/-/')).map((r) => r.path),
-    ctx.m.packages.map((p) => `/${p.name}/-/${p.file}`), 'resume must fetch every existing tarball');
+  assert.deepEqual(ctx.registry.requests.slice(resumeStart).filter((r) => r.path.includes('/-/')).map((r) => decodeURIComponent(r.path)),
+    ctx.m.packages.map(registryTarball), 'resume must fetch every existing tarball');
 });
 for (const mode of ['reject', 'disconnect-after-store']) {
   test(`real npm partial ${mode} preserves failure then resumes exact accepted versions`, options, async (t) => {
@@ -79,11 +83,11 @@ for (const mode of ['reject', 'disconnect-after-store']) {
     const [result] = await Promise.all([publish(ctx), observed]);
     failed(t, result, mode === 'reject' ? /E503/ : /ECONNRESET|socket hang up/);
     assert.equal(ctx.registry.packages.size, mode === 'reject' ? 2 : 3);
-    assert.equal(ctx.registry.packages.has('omo-webchat'), false);
+    assert.equal(ctx.registry.packages.has('@constructorfleet/omo-webchat'), false);
     assert.equal(ctx.events.length, 3);
     (await helpers).ok(await publish(ctx));
     assert.equal(ctx.registry.packages.size, 7);
-    assert.equal(ctx.events.at(-1).name, 'omo-webchat');
+    assert.equal(ctx.events.at(-1).name, '@constructorfleet/omo-webchat');
     const stored = ctx.events.filter((e) => e.outcome !== 'reject');
     assert.equal(new Set(stored.map((e) => e.name)).size, stored.length, 'accepted immutable packages must never be republished');
   });
@@ -109,7 +113,7 @@ for (const issue of ['bad last hash', 'bad last bytes', 'bad integrity', 'traver
       const file = path.join(dir, 'package/package.json');
       const payload = JSON.parse(fs.readFileSync(file));
       if (issue === 'payload metadata') payload.version = '9.9.9';
-      else payload.optionalDependencies['omo-webchat-windows-arm64'] = '9.9.9';
+      else payload.optionalDependencies['@constructorfleet/omo-webchat-windows-arm64'] = '9.9.9';
       fs.writeFileSync(file, JSON.stringify(payload));
       const npmCli = ctx.env.RELEASE_NPM_CLI || path.resolve(path.dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js');
       const [packed] = JSON.parse(sync(process.execPath, [npmCli, 'pack', '--json', '--ignore-scripts', '--pack-destination', ctx.out], { cwd: path.join(dir, 'package'), env: ctx.env }));
@@ -249,7 +253,7 @@ for (const phase of ['existing wrapper', 'newly stored platform']) {
       const result = await publish(ctx);
       failed(t, result, issue.includes('URL') ? /Invalid remote tarball URL/ : issue.startsWith('HTTP') ? /Remote tarball HTTP/ : issue === 'wrong bytes' ? /Remote tarball integrity mismatch/ : /fetch failed|terminated/);
       assert.equal(ctx.registry.requests.filter((r) => r.method === 'PUT').length, existing ? 0 : 1);
-      assert.equal(ctx.registry.packages.has('omo-webchat'), existing);
+      assert.equal(ctx.registry.packages.has('@constructorfleet/omo-webchat'), existing);
       assert.equal(tarballs.requests.length, issue.includes('URL') ? 0 : 1);
       assert.ok(tarballs.requests.every((r) => !r.credentials));
     });
@@ -277,7 +281,7 @@ test('input changed during the final remote preflight is rejected before any npm
   const ctx = await setup(t);
   let changed = false;
   ctx.registry.events.on('request', (request) => {
-    if (request.method === 'GET' && request.path === '/omo-webchat') {
+    if (request.method === 'GET' && decodeURIComponent(request.path) === '/@constructorfleet/omo-webchat') {
       fs.appendFileSync(path.join(ctx.out, ctx.m.packages.at(-1).file), 'changed during remote preflight');
       changed = true;
     }
@@ -291,7 +295,7 @@ test('publisher derives platform-first order even if manifest lists wrapper firs
   ctx.m.packages.reverse();
   (await helpers).save(ctx, ctx.m);
   (await helpers).ok(await publish(ctx));
-  assert.equal(ctx.events.at(-1).name, 'omo-webchat');
+  assert.equal(ctx.events.at(-1).name, '@constructorfleet/omo-webchat');
   assert.equal(ctx.events.length, 7);
 });
 test('stable release uses actual npm publish --tag latest', options, async (t) => {
@@ -319,7 +323,7 @@ test('publication confirmation polls through delayed registry visibility', optio
     const to = p + 1 < puts.length ? puts[p + 1].index : ctx.registry.requests.length;
     // Two concealed confirmation reads plus the revealing read per package.
     const reads = ctx.registry.requests.slice(from + 1, to)
-      .filter((r) => r.method === 'GET' && r.path === `/${ctx.m.packages[p].name}`).length;
+      .filter((r) => r.method === 'GET' && decodeURIComponent(r.path) === `/${ctx.m.packages[p].name}`).length;
     assert.equal(reads, 3, `confirmation reads for ${ctx.m.packages[p].name}`);
   }
   const archiveReads = ctx.registry.requests.filter((r) => r.method === 'GET' && r.path.includes('/-/')).length;
@@ -336,5 +340,5 @@ test('publication confirmation outlasts multi-minute registry propagation lag', 
   const { ok } = await helpers;
   ok(await publish(ctx));
   assert.deepEqual(ctx.events.map((e) => e.name), ctx.m.packages.map((p) => p.name));
-  assert.equal(ctx.events.at(-1).name, 'omo-webchat');
+  assert.equal(ctx.events.at(-1).name, '@constructorfleet/omo-webchat');
 });

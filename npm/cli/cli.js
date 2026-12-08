@@ -20,9 +20,9 @@ const path = require('path');
 // Every entry maps to a published platform package; a platform/arch with no
 // package resolves to an actionable error instead of a silent fallback.
 const PLATFORM_PACKAGES = {
-  darwin: { arm64: 'omo-webchat-darwin-arm64', x64: 'omo-webchat-darwin-x64' },
-  linux: { arm64: 'omo-webchat-linux-arm64', x64: 'omo-webchat-linux-x64' },
-  win32: { arm64: 'omo-webchat-windows-arm64', x64: 'omo-webchat-windows-x64' },
+  darwin: { arm64: '@constructorfleet/omo-webchat-darwin-arm64', x64: '@constructorfleet/omo-webchat-darwin-x64' },
+  linux: { arm64: '@constructorfleet/omo-webchat-linux-arm64', x64: '@constructorfleet/omo-webchat-linux-x64' },
+  win32: { arm64: '@constructorfleet/omo-webchat-windows-arm64', x64: '@constructorfleet/omo-webchat-windows-x64' },
 };
 
 const AGENT_HINT = [
