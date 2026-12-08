@@ -56,12 +56,12 @@ export async function readArtifacts(file) {
   assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   assert.match(manifest.sourceCommit, /^[a-f0-9]{40}$/);
   assert.equal(manifest.packages.length, 7, 'exactly seven package tarballs required');
-  const expected = new Set(['omo-webchat', ...TARGETS.map(npmTarget).map((target) => `omo-webchat-${target}`)]);
+  const expected = new Set(['@constructorfleet/omo-webchat', ...TARGETS.map(npmTarget).map((target) => `@constructorfleet/omo-webchat-${target}`)]);
   const artifacts = [];
   for (const record of manifest.packages) {
     assert.ok(expected.delete(record.name), `unexpected/duplicate package ${record.name}`);
     assert.equal(record.version, manifest.version);
-    assert.equal(record.file, `${record.name}-${manifest.version}.tgz`, 'canonical relative tarball path');
+    assert.equal(record.file, `${record.name.replace(/^@/, '').replace('/', '-')}-${manifest.version}.tgz`, 'canonical relative tarball path');
     const tarball = path.resolve(path.dirname(file), record.file);
     const relative = path.relative(await realpath(path.dirname(file)), await realpath(tarball));
     assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative), 'tarball escapes manifest directory');
@@ -71,12 +71,12 @@ export async function readArtifacts(file) {
     const pkg = JSON.parse((await member(tarball, 'package.json')).toString());
     assert.equal(pkg.name, record.name);
     assert.equal(pkg.version, manifest.version);
-    if (record.name === 'omo-webchat') {
-      assert.deepEqual(pkg.optionalDependencies, Object.fromEntries(TARGETS.map(npmTarget).map((target) => [`omo-webchat-${target}`, manifest.version])));
+    if (record.name === '@constructorfleet/omo-webchat') {
+      assert.deepEqual(pkg.optionalDependencies, Object.fromEntries(TARGETS.map(npmTarget).map((target) => [`@constructorfleet/omo-webchat-${target}`, manifest.version])));
       assert.equal(record.platform, undefined);
       assert.equal(pkg.bin['omo-webchat'], 'cli.js');
     } else {
-      const [platform, arch] = record.name.slice('omo-webchat-'.length).split('-');
+      const [platform, arch] = record.name.slice('@constructorfleet/omo-webchat-'.length).split('-');
       const osNode = platform === 'windows' ? 'win32' : platform; // npm name → os token
       assert.deepEqual(record.platform, { os: osNode, cpu: arch }, 'manifest platform metadata');
       assert.deepEqual(pkg.os, [osNode]);
@@ -309,19 +309,19 @@ async function consume({ variant, root, registry, fixture, version, runtime }) {
   // wrapper below runs it under Bun's runtime. It is a scoped installed-
   // wrapper check, NOT proof of the literal `bun x --bun` command on win32.
   if (variant === 'bunx --bun' && process.platform === 'win32') {
-    await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'omo-native-bunx-bun', private: true, dependencies: { 'omo-webchat': version } }) + '\n');
+    await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'omo-native-bunx-bun', private: true, dependencies: { '@constructorfleet/omo-webchat': version } }) + '\n');
     await command([process.execPath, 'install'], { cwd: root, env });
   }
-  const args = [`omo-webchat@${version}`, '--host', '127.0.0.1', '--port', '0', '--root', env.HOME, '--state-dir', path.join(root, 'state')];
+  const args = [`@constructorfleet/omo-webchat@${version}`, '--host', '127.0.0.1', '--port', '0', '--root', env.HOME, '--state-dir', path.join(root, 'state')];
   // The win32 third consumer executes the installed wrapper with Bun directly
-  // (bun.exe <root>/node_modules/omo-webchat/cli.js), not the literal
-  // `bun x --bun omo-webchat@VERSION`; the command receipt shows the actual
+  // (bun.exe <root>/node_modules/@constructorfleet/omo-webchat/cli.js), not the literal
+  // `bun x --bun @constructorfleet/omo-webchat@VERSION`; the command receipt shows the actual
   // invocation. Interruption on win32 is ConPTY terminal close, and unforced
   // completion with an empty process domain proves owned-resource teardown,
   // not application-level graceful shutdown beyond that scope.
   const bunxBunDirect = variant === 'bunx --bun' && process.platform === 'win32';
   const argv = variant === 'npx' ? [runtime.node, runtime.npxCLI, '--yes', ...args]
-    : bunxBunDirect ? [process.execPath, path.join(root, 'node_modules', 'omo-webchat', 'cli.js'), ...args.slice(1)]
+    : bunxBunDirect ? [process.execPath, path.join(root, 'node_modules', '@constructorfleet', 'omo-webchat', 'cli.js'), ...args.slice(1)]
     : [process.execPath, 'x', ...(variant === 'bunx --bun' ? ['--bun'] : []), ...args];
   const events = [], ready = deferred();
   let pending = '', stderr = '';
@@ -410,7 +410,7 @@ export async function runSmoke({ manifest: file, fixture, registry: publicRegist
     }
     if (registry) {
       assert.ok(registry.requests.every((request) => request.method === 'GET' || request.method === 'HEAD'), 'smoke must never publish');
-      for (const name of ['omo-webchat', `omo-webchat-${npmOs(process.platform)}-${process.arch}`]) {
+      for (const name of ['@constructorfleet/omo-webchat', `@constructorfleet/omo-webchat-${npmOs(process.platform)}-${process.arch}`]) {
         assert.ok(registry.requests.some((request) => request.path.includes(`/${name}/-/`) && request.status === 200), `real client must fetch ${name} tarball`);
       }
     }

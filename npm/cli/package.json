@@ -1,5 +1,5 @@
 {
-  "name": "omo-webchat",
+  "name": "@constructorfleet/omo-webchat",
   "version": "0.2.0",
   "description": "npx wrapper that launches the omo-webchat server binary for your platform and wires up the omo agent.",
   "type": "commonjs",
@@ -19,13 +19,13 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "omo-webchat-darwin-arm64": "0.1.0",
-    "omo-webchat-darwin-x64": "0.1.0",
-    "omo-webchat-linux-arm64": "0.1.0",
-    "omo-webchat-linux-x64": "0.1.0",
-    "omo-webchat-windows-arm64": "0.1.0",
-    "omo-webchat-windows-x64": "0.1.0"
+    "@constructorfleet/omo-webchat-darwin-arm64": "0.1.0",
+    "@constructorfleet/omo-webchat-darwin-x64": "0.1.0",
+    "@constructorfleet/omo-webchat-linux-arm64": "0.1.0",
+    "@constructorfleet/omo-webchat-linux-x64": "0.1.0",
+    "@constructorfleet/omo-webchat-windows-arm64": "0.1.0",
+    "@constructorfleet/omo-webchat-windows-x64": "0.1.0"
   },
   "license": "MIT",
-  "repository": "https://github.com/DevNewbie1826/omo-webchat"
+  "repository": "https://github.com/constructorfleet/omo-webchat"
 }

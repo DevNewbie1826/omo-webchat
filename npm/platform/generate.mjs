@@ -12,7 +12,7 @@
  *   binary:      <pkg>/exe/omo-webchat-bin (+ ".exe" on win32)
  *   entrypoint:  <pkg>/index.js exports the absolute binary path, so the
  *                wrapper never hardcodes the filename:
- *                  const bin = require('omo-webchat-darwin-arm64')
+ *                  const bin = require('@constructorfleet/omo-webchat-darwin-arm64')
  *   resolution:  require.resolve('omo-webchat-<os>-<arch>/package.json') also works.
  *
  * NOTE on naming: the binary is deliberately NOT named `omo-webchat` and NOT
@@ -69,7 +69,8 @@ const TARGETS = [
 const BIN_BASE = 'omo-webchat-bin'
 
 const NOTICE_FILES = ['LICENSE', 'THIRD_PARTY_NOTICES.md']
-const REPOSITORY_URL = 'https://github.com/DevNewbie1826/omo-webchat'
+const REPOSITORY_URL = 'https://github.com/constructorfleet/omo-webchat'
+const NPM_PREFIX = '@constructorfleet/omo-webchat'
 
 // ---------------------------------------------------------------------------
 // args
@@ -210,7 +211,7 @@ function writePackage(target, version, produced, notices) {
   for (const notice of NOTICE_FILES) fs.writeFileSync(path.join(pkgDir, notice), notices[notice])
 
   const pkg = {
-    name: `omo-webchat-${target.npmOs ?? target.osNode}-${target.cpuNode}`,
+    name: `${NPM_PREFIX}-${target.npmOs ?? target.osNode}-${target.cpuNode}`,
     version,
     description: `Prebuilt omo-webchat server binary for ${target.osNode}/${target.cpuNode} (Go ${target.goos}/${target.goarch}).`,
     repository: REPOSITORY_URL,
@@ -256,7 +257,7 @@ function updateCliVersion(version, notices) {
   cliManifest.repository = REPOSITORY_URL
   cliManifest.files = [...new Set([...cliManifest.files, ...NOTICE_FILES])]
   for (const target of TARGETS) {
-    const dependency = `omo-webchat-${target.npmOs ?? target.osNode}-${target.cpuNode}`
+    const dependency = `${NPM_PREFIX}-${target.npmOs ?? target.osNode}-${target.cpuNode}`
     cliManifest.optionalDependencies[dependency] = version
   }
   fs.writeFileSync(cliManifestPath, JSON.stringify(cliManifest, null, 2) + '\n')

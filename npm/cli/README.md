@@ -7,8 +7,8 @@ forwards all flags verbatim, and passes the exit code / signals through.
 ## Prerequisites
 
 - **Node 18 or newer** for the `npx` path (this package's `engines` range).
-  Bun users can run `bunx omo-webchat@latest ...` or `bunx --bun
-  omo-webchat@latest ...` instead; no Node installation is required for the
+  Bun users can run `bunx @constructorfleet/omo-webchat@latest ...` or `bunx --bun
+  @constructorfleet/omo-webchat@latest ...` instead; no Node installation is required for the
   pure Bun path. Note: `bunx --bun` was observed to fail to launch the
   wrapper on the tested hosted Windows setup with Bun 1.4.2 (it exits after
   installation without running the package). On that setup prefer `npx` or
@@ -19,11 +19,11 @@ forwards all flags verbatim, and passes the exit code / signals through.
 ## Usage
 
 ```sh
-npx omo-webchat@latest --password <secret> --port <port> --root <root>
+npx @constructorfleet/omo-webchat@latest --password <secret> --port <port> --root <root>
 ```
 
 Stable versions publish under the `latest` dist-tag and prereleases under
-`next`, so `npx omo-webchat@next` selects the newest release candidate.
+`next`, so `npx @constructorfleet/omo-webchat@next` selects the newest release candidate.
 
 Supported server flags: `--host`, `--port`, `--password`, `--root`,
 `--state-dir`, `--provider`, `--daemon`, `--stop`, `--status`
@@ -34,9 +34,9 @@ untouched.
 ## How it works
 
 - `optionalDependencies` pulls in exactly one matching binary package
-  (`omo-webchat-darwin-arm64`, `omo-webchat-darwin-x64`,
-  `omo-webchat-linux-x64`, `omo-webchat-linux-arm64`,
-  `omo-webchat-windows-x64`, `omo-webchat-windows-arm64`) at the **same version**
+  (`@constructorfleet/omo-webchat-darwin-arm64`, `@constructorfleet/omo-webchat-darwin-x64`,
+  `@constructorfleet/omo-webchat-linux-x64`, `@constructorfleet/omo-webchat-linux-arm64`,
+  `@constructorfleet/omo-webchat-windows-x64`, `@constructorfleet/omo-webchat-windows-arm64`) at the **same version**
   as this wrapper. npm skips the ones for other platforms.
 - The shim resolves the platform package via `require.resolve`, loads its
   `index.js` entrypoint to obtain the absolute binary path, and execs it with
@@ -51,7 +51,7 @@ the goreleaser artifact (`omo-webchat_<os>_<arch>.tar.gz` -> `omo-webchat`
 binary) under `exe/omo-webchat-bin`. Its `index.js` exports that binary's
 absolute path. Windows follows the same contract with the goreleaser zip
 (`omo-webchat_windows_<arch>.zip` -> `omo-webchat.exe`) shipped as
-`omo-webchat-windows-<arch>` / `exe/omo-webchat-bin.exe`.
+`@constructorfleet/omo-webchat-windows-<arch>` / `exe/omo-webchat-bin.exe`.
 
 ## Agent resolution (`CHAT_PI_BINARY`)
 
@@ -85,7 +85,7 @@ batch wrappers are rejected; point the variable at the intended entry instead.
 To override everything, point the variable at any agent binary:
 
 ```sh
-CHAT_PI_BINARY=/usr/local/bin/omo npx omo-webchat@latest --password <secret> --port <port> --root <root>
+CHAT_PI_BINARY=/usr/local/bin/omo npx @constructorfleet/omo-webchat@latest --password <secret> --port <port> --root <root>
 ```
 
 ## Enabling bundled omo

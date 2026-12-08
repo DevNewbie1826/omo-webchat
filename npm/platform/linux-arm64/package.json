@@ -1,8 +1,8 @@
 {
-  "name": "omo-webchat-linux-arm64",
+  "name": "@constructorfleet/omo-webchat-linux-arm64",
   "version": "0.1.0",
   "description": "Prebuilt omo-webchat server binary for linux/arm64 (Go linux/arm64).",
-  "repository": "https://github.com/DevNewbie1826/omo-webchat",
+  "repository": "https://github.com/constructorfleet/omo-webchat",
   "license": "MIT",
   "os": [
     "linux"

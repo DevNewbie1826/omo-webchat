@@ -44,7 +44,7 @@ test('resolveBinaryPath consumes platform package entrypoint', (t) => {
   const entrypoint = path.join(packageRoot, 'index.js');
   const expected = path.join(packageRoot, 'exe', 'omo-webchat-bin');
   fs.mkdirSync(path.dirname(expected));
-  fs.writeFileSync(packageJson, JSON.stringify({ name: 'omo-webchat-darwin-arm64', main: 'index.js' }));
+  fs.writeFileSync(packageJson, JSON.stringify({ name: '@constructorfleet/omo-webchat-darwin-arm64', main: 'index.js' }));
   fs.writeFileSync(entrypoint, `module.exports = ${JSON.stringify(expected)};\n`);
   fs.writeFileSync(expected, '#!/bin/sh\n');
   fs.chmodSync(expected, 0o755);
@@ -59,7 +59,7 @@ test('resolveBinaryPath consumes platform package entrypoint', (t) => {
   assert.deepEqual(result, {
     ok: true,
     path: expected,
-    pkgName: 'omo-webchat-darwin-arm64',
+    pkgName: '@constructorfleet/omo-webchat-darwin-arm64',
   });
 });
 
