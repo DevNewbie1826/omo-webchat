@@ -62,7 +62,7 @@ test('real npm publishes all six platforms before wrapper with next; matching re
     assert.equal(stored.versions[p.version].dist.integrity, p.integrity);
   }
   const firstPut = ctx.registry.requests.findIndex((r) => r.method === 'PUT');
-  assert.equal(new Set(ctx.registry.requests.slice(0, firstPut).filter((r) => r.method === 'GET').map((r) => r.path.split('/')[1])).size, 7, 'all remote versions preflight before first write');
+  assert.equal(new Set(ctx.registry.requests.slice(0, firstPut).filter((r) => r.method === 'GET').map((r) => decodeURIComponent(r.path).split('/-/')[0])).size, 7, 'all remote versions preflight before first write');
   for (const p of ctx.m.packages) {
     const put = ctx.registry.requests.findIndex((r) => r.method === 'PUT' && decodeURIComponent(r.path) === `/${p.name}`);
     const read = ctx.registry.requests.findIndex((r) => r.method === 'GET' && decodeURIComponent(r.path) === registryTarball(p));
