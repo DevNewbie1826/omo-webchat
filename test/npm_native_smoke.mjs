@@ -179,7 +179,9 @@ async function checkHTTP(address, assets, password) {
   assert.ok(cookie?.startsWith('th_session='), 'login must issue session cookie');
   result = await httpBytes(base + '/api/auth/check', { headers: { cookie } });
   assert.equal(result.response.status, 200, 'authenticated auth check');
-  assert.deepEqual(JSON.parse(result.bytes), { status: 'ok' });
+  assert.deepEqual(JSON.parse(result.bytes), {
+    status: 'ok', userId: 'local', displayName: 'Local admin', admin: true, mode: 'password', passwordLogin: true,
+  });
   return { assets: receipt, auth: [401, 200, 200] };
 }
 
