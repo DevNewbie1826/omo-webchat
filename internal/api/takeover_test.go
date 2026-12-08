@@ -1,10 +1,11 @@
+//go:build unix || darwin || linux
+
 package api
 
 import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -108,12 +109,6 @@ func sessionForTakeover(t *testing.T, fixture authzFixture, setup takeoverSessio
 		t.Fatal(err)
 	}
 	return content
-}
-
-func takeoverRequest(f authzFixture, userID, chatID string) *httptest.ResponseRecorder {
-	return serveAs(f.server.Handler(), f.tokens[userID], httptest.NewRequest(
-		http.MethodPost, "/api/workspaces/ws-matrix/chats/"+chatID+"/takeover", nil,
-	))
 }
 
 func TestChatTakeoverMovesCursorAndKeepsOriginal(t *testing.T) {

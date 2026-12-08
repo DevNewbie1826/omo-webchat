@@ -1,3 +1,5 @@
+//go:build unix || darwin || linux
+
 package api
 
 import (
@@ -6,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/privproto"
@@ -154,13 +155,5 @@ func TestChatTakeoverCursorConflictRemovesCopy(t *testing.T) {
 	}
 	if _, err := os.Stat(removeArgs.Path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("conflict copy still exists: stat %q = %v", removeArgs.Path, err)
-	}
-}
-
-func TestChatTakeoverRequiresMultiUserMode(t *testing.T) {
-	fixture := newAuthzFixture(t)
-	response := takeoverRequest(fixture, "owner", "chat-owned")
-	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), `"code":"requires_multi_user"`) {
-		t.Fatalf("password-mode takeover = %d %s, want requires_multi_user", response.Code, response.Body.String())
 	}
 }
