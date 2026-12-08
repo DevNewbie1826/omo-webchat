@@ -399,7 +399,20 @@ func TestIntegrationIdleUnloadSilentThenReopen(t *testing.T) {
 // state, and is observed by the manager (Events channel close).
 func TestIntegrationEpochInvalidationMarksSessionsResumable(t *testing.T) {
 	d := newDaemon(t)
-	client := dial(t, d)
+	// The disconnect starts a reconnect that can overlap Restart. On Windows,
+	// Restart rewrites the pipe secret under an exclusive handle, so that
+	// reconnect can hit a transient sharing violation; dial's two-attempt
+	// budget would exhaust on it, and acquire joins that failed reconnect.
+	client, err := omorpc.DialWithConfig(context.Background(), d.SocketPath(), omorpc.Config{
+		EventBuffer:          256,
+		ReconnectInitial:     time.Millisecond,
+		ReconnectMax:         50 * time.Millisecond,
+		ReconnectMaxAttempts: 20,
+	})
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
 	store := newMemStore()
 	chat := testChat{id: "chat-1", cwd: t.TempDir()}
 	mgr := testManager(t, client, store, 64)
