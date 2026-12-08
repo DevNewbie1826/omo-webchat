@@ -117,6 +117,7 @@ func Test_listenSocket_creates_a_0660_socket_owned_by_the_server_group(t *testin
 }
 
 func Test_wrong_peer_uid_is_disconnected_before_any_op(t *testing.T) {
+	requireRoot(t)
 	fx := newFixture(t)
 	fx.server.allowedUID = os.Getuid() + 4242
 	client, stop := fx.serve(t)
@@ -131,6 +132,7 @@ func Test_wrong_peer_uid_is_disconnected_before_any_op(t *testing.T) {
 }
 
 func Test_malformed_frames_are_rejected_on_the_wire(t *testing.T) {
+	requireRoot(t)
 	fx := newFixture(t)
 	client, stop := fx.serve(t)
 	defer stop()

@@ -70,6 +70,7 @@ func Test_applyACL_runs_setfacl_on_the_pinned_descriptor(t *testing.T) {
 }
 
 func Test_applyACL_rejects_escapes_and_symlinks_without_running_setfacl(t *testing.T) {
+	requireRoot(t)
 	fx := newFixture(t)
 	secret := filepath.Join(fx.outside, "secret")
 	os.WriteFile(secret, []byte("x"), 0o600)
@@ -101,6 +102,7 @@ func Test_applyACL_rejects_escapes_and_symlinks_without_running_setfacl(t *testi
 }
 
 func Test_applyACL_recursive_pins_every_entry_and_skips_symlinks_and_rpc(t *testing.T) {
+	requireRoot(t)
 	fx := newFixture(t)
 	proj := filepath.Join(fx.root, "proj")
 	os.MkdirAll(filepath.Join(proj, "sub"), 0o755)
