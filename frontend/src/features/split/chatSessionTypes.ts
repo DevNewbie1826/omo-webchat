@@ -57,6 +57,8 @@ export interface QueueSlotItem {
 
 /** One engine-queued message mirrored from the engine's public RPC state. */
 export interface QueueEngineItem {
+  readonly authorId?: string;
+  readonly authorName?: string;
   readonly text: string;
   readonly mode: "followUp" | "steer";
 }

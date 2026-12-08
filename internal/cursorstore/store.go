@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DevNewbie1826/omo-webchat/internal/dirsync"
+	"github.com/DevNewbie1826/omo-webchat/internal/atomicfile"
 )
 
 var (
@@ -47,8 +47,8 @@ const (
 	NameSourceAuto = "auto"
 	NameSourceUser = "user"
 
-	// SessionProvenanceAdopted is persisted only after a session has been
-	// copied into the store's owned session directory and verified.
+	// SessionProvenanceAdopted is persisted only after a session is copied
+	// into a trusted owned sessions directory.
 	SessionProvenanceAdopted = "adopted-copy"
 	// SessionProvenanceInPlace marks an original session selected from the
 	// workspace-scoped disk catalog and validated before it was persisted.
@@ -71,6 +71,8 @@ type Workspace struct {
 type Chat struct {
 	ID               string `json:"id"`
 	WorkspaceID      string `json:"workspaceId"`
+	CreatedBy        string `json:"createdBy,omitempty"`
+	EngineOwner      string `json:"engineOwner,omitempty"` // multi-user takeover owner; empty means CreatedBy
 	CWD              string `json:"cwd"`
 	SessionFile      string `json:"sessionFile,omitempty"`
 	DurableSessionID string `json:"durableSessionId,omitempty"`
@@ -128,21 +130,6 @@ func (s *Store) StateDir() string { return filepath.Dir(s.path) }
 // provenance. Files are direct children so path validation is unambiguous.
 func (s *Store) OwnedSessionDir() string { return filepath.Join(s.StateDir(), "adopted") }
 
-// IsOwnedSession reports whether chat carries adopted-copy provenance and its
-// session file is a direct child of ownedDir. The path check prevents a forged
-// or stale marker from granting ownership to an external file.
-func IsOwnedSession(chat Chat, ownedDir string) bool {
-	if chat.SessionProvenance != SessionProvenanceAdopted || chat.SessionFile == "" {
-		return false
-	}
-	ownedDir, err := filepath.Abs(filepath.Clean(ownedDir))
-	if err != nil {
-		return false
-	}
-	sessionFile, err := filepath.Abs(filepath.Clean(chat.SessionFile))
-	return err == nil && filepath.Dir(sessionFile) == ownedDir
-}
-
 // IsInPlaceSession reports whether chat carries the marker installed by the
 // workspace-scoped in-place-open endpoint. Absolute paths are required so a
 // later process working-directory change cannot redirect provider writes.
@@ -192,52 +179,8 @@ func OpenWithClock(path string, clock Clock) (*Store, error) {
 // target, then fsync the directory. Mode is 0600. On failure the in-memory
 // state is left untouched, so no partial state is ever observable.
 func (s *Store) flushLocked(candidate State) error {
-	persistErr := func(op string, err error) error {
-		return fmt.Errorf("%w: %s: %w", ErrPersistence, op, err)
-	}
-	raw, err := json.MarshalIndent(candidate, "", "  ")
-	if err != nil {
-		return persistErr("encoding state", err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".cursorstore-*")
-	if err != nil {
-		return persistErr("creating temp file", err)
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName) // no-op after successful rename
-	closeOnFailure := func(op string, opErr error) error {
-		if closeErr := tmp.Close(); closeErr != nil {
-			return persistErr(op, errors.Join(opErr, fmt.Errorf("closing temp file: %w", closeErr)))
-		}
-		return persistErr(op, opErr)
-	}
-	if _, err := tmp.Write(raw); err != nil {
-		return closeOnFailure("writing temp file", err)
-	}
-	if err := tmp.Chmod(0o600); err != nil {
-		return closeOnFailure("setting temp file mode", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return closeOnFailure("syncing temp file", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return persistErr("closing temp file", err)
-	}
-	if err := os.Rename(tmpName, s.path); err != nil {
-		return persistErr("replacing state file", err)
-	}
-	dir, err := os.Open(filepath.Dir(s.path))
-	if err != nil {
-		return persistErr("opening state directory", err)
-	}
-	if err := dirsync.Handle(dir); err != nil {
-		if closeErr := dir.Close(); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("closing state directory: %w", closeErr))
-		}
-		return persistErr("syncing state directory", err)
-	}
-	if err := dir.Close(); err != nil {
-		return persistErr("closing state directory", err)
+	if err := atomicfile.WriteJSON(s.path, candidate, 0o600); err != nil {
+		return fmt.Errorf("%w: %w", ErrPersistence, err)
 	}
 	s.data = candidate
 	return nil
@@ -506,20 +449,6 @@ func newerDurableClaim(candidate, current Chat) bool {
 		return candidate.CreatedAt > current.CreatedAt
 	}
 	return candidate.ID < current.ID
-}
-
-// GetChatForOpen returns only identities safe to pass to the provider. Empty
-// session files create a new provider session; non-empty legacy or
-// unknown-provenance paths require migration first.
-func (s *Store) GetChatForOpen(id string) (Chat, error) {
-	c, err := s.GetChat(id)
-	if err != nil {
-		return Chat{}, err
-	}
-	if c.SessionFile != "" && !IsOwnedSession(c, s.OwnedSessionDir()) && !IsInPlaceSession(c) && !IsNativeSession(c) {
-		return Chat{}, fmt.Errorf("%w: chat %q", ErrAdoptionRequired, id)
-	}
-	return c, nil
 }
 
 // ListChats returns launchable chats belonging to workspaceID in MRU order.

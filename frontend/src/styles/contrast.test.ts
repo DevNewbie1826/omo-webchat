@@ -599,7 +599,6 @@ describe("token contrast contracts (WCAG 2.1)", () => {
   // list cannot silently rot. Readable prose, including expanded reasoning,
   // is not metadata and is not listed.
   const FAINT_METADATA_ALLOWLIST: Readonly<Record<string, string>> = {
-    ".th-login-foot": "login footer hint line",
     ".th-input::placeholder": "input placeholder hint",
     ".th-activity-bar-sep": "activity bar middot separator glyph",
     ".th-activity-resize::after": "activity panel resize grip pill (non-text affordance, >=3:1 at rest)",
@@ -611,7 +610,6 @@ describe("token contrast contracts (WCAG 2.1)", () => {
     ".th-tool-chevron": "tool record disclosure chevron icon",
     ".th-tool-sep": "tool record separator glyph",
     ".th-tool-caption": "tool record caption (timings/metadata)",
-    ".th-picker-pane-title": "new-chat pane label",
   };
 
   type FaintUsage = {
@@ -705,7 +703,6 @@ describe("token contrast contracts (WCAG 2.1)", () => {
       [
         ".th-tree-source { color: var(--th-faint); }",
         ".th-tree-chevron { border: 1px solid var(--th-faint); }",
-        ".th-login-foot { color: var( --th-faint ); }",
         ".th-input::placeholder { color: var(--th-faint, currentColor); }",
       ].join("\n"),
       "metadata.css",
@@ -713,7 +710,6 @@ describe("token contrast contracts (WCAG 2.1)", () => {
     expect(usages.map((usage) => usage.selector)).toEqual([
       ".th-tree-source",
       ".th-tree-chevron",
-      ".th-login-foot",
       ".th-input::placeholder",
     ]);
     expect(faintUsageViolations(usages)).toEqual([]);
@@ -736,6 +732,7 @@ describe("token contrast contracts (WCAG 2.1)", () => {
       ["session-tree.css", ".th-tree-more:disabled", "--th-disabled-fg", "--th-disabled-bg"],
       ["new-chat-dialog.css", ".th-provider-card:has(input:disabled)", "--th-disabled-fg", "--th-disabled-bg"],
       ["settings-menu.css", ".th-settings-size-btn:disabled", "--th-disabled-fg", "--th-disabled-bg"],
+      ["split-view.css", ".th-picker-pane-item:disabled", "--th-disabled-fg", "--th-disabled-bg"],
     ] as const;
     const failures: string[] = [];
     for (const [file, selector, expectedFg, expectedBg] of componentPairs) {

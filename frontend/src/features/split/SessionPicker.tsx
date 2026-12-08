@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { PresenceHero } from "../../components/PresenceHero";
 import type { Workspace, WorkspaceSession } from "../workspace/workspace";
+import { PROJECT_PERMISSIONS } from "../workspace/projectPermissions";
 import type { WorkspaceSessionPaging } from "../workspace/useWorkspaces";
 import { sessionOpenAttemptKey, useSessionOpenAttempts } from "../workspace/useSessionOpenAttempts";
 
@@ -21,6 +22,8 @@ export function SessionPicker({ workspaces, sessionLists, sessionPages, onEnsure
   const [selectedWorkspace, setSelectedWorkspace] = useState("");
   const workspace = workspaces.find(ws => ws.id === selectedWorkspace) ?? workspaces[0];
   const workspaceID = workspace?.id ?? "";
+  const canForceOpen = workspace !== undefined && PROJECT_PERMISSIONS[workspace.role ?? "owner"].manageProject;
+  const canCreateChat = workspace === undefined || PROJECT_PERMISSIONS[workspace.role ?? "owner"].createChat;
   const paging = sessionPages.get(workspaceID);
   const rows = sessionLists.get(workspaceID) ?? [];
   const { attempts, open } = useSessionOpenAttempts(onOpenSession);
@@ -56,10 +59,12 @@ export function SessionPicker({ workspaces, sessionLists, sessionPages, onEnsure
                 {(status === "failed" || status === "session-active") && (
                   <div role="status">
                     {t(status === "failed" ? "sidebar.tm.openFailed" : "sidebar.tm.sessionActive")}
-                    <button type="button" className={`th-btn th-btn--ghost ${status === "failed" ? "th-picker-retry-open" : "th-picker-force-open"}`}
-                      onClick={() => void open(workspace, entry)}>
-                      {t(status === "failed" ? "common.retry" : "sidebar.tm.forceOpen")}
-                    </button>
+                    {status === "failed" || canForceOpen ? (
+                      <button type="button" className={`th-btn th-btn--ghost ${status === "failed" ? "th-picker-retry-open" : "th-picker-force-open"}`}
+                        onClick={() => void open(workspace, entry)}>
+                        {t(status === "failed" ? "common.retry" : "sidebar.tm.forceOpen")}
+                      </button>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -80,10 +85,12 @@ export function SessionPicker({ workspaces, sessionLists, sessionPages, onEnsure
           {t(paging.loading ? "sidebar.ws.moreLoading" : "sidebar.ws.more")}
         </button>
       )}
-      <div className="th-picker-pane-create">
-        <button type="button" className="th-btn th-btn--primary" disabled={!workspaceID}
-          onClick={() => onNewChat(workspaceID)}>{t("split.pickNew")}</button>
-      </div>
+      {canCreateChat ? (
+        <div className="th-picker-pane-create">
+          <button type="button" className="th-btn th-btn--primary" disabled={!workspaceID}
+            onClick={() => onNewChat(workspaceID)}>{t("split.pickNew")}</button>
+        </div>
+      ) : null}
     </div>
   );
 }

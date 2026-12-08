@@ -29,6 +29,9 @@ func (m *Manager) epochCurrentLocked(token omorpc.EpochToken) bool {
 	if m.cfg.Client != nil && m.cfg.Client.EpochCurrent(token) {
 		return true
 	}
+	if m.engineForEpochLocked(token) != m.cfg.Client {
+		return true
+	}
 	c := m.attachClients[token]
 	return c != nil && c.EpochCurrent(token)
 }
@@ -140,17 +143,19 @@ func (m *Manager) ingestClientEvent(client *omorpc.Client, token omorpc.EpochTok
 	if ev == nil || ev.SessionID == "" || !client.EpochCurrent(token) {
 		return
 	}
-	if client == m.cfg.Client {
-		m.mu.Lock()
+	m.mu.Lock()
+	_, perUser := m.engines[client]
+	dedicated := false
+	if client == m.cfg.Client || perUser {
 		if ev.Type == "session_closed" {
 			delete(m.mainAttachedResiduals, retiringRoute{route: ev.SessionID, epoch: token})
 		}
-		s := m.byRoute[ev.SessionID]
-		dedicated := s != nil && s.client != m.cfg.Client
-		m.mu.Unlock()
-		if dedicated {
-			return
-		}
+		s := m.byRoute[m.routeKeyLocked(client, ev.SessionID)]
+		dedicated = s != nil && s.client != client
+	}
+	m.mu.Unlock()
+	if dedicated {
+		return
 	}
 	if !m.beginEpochIngestion(token) {
 		return

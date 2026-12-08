@@ -235,7 +235,8 @@
   line-height: var(--th-type-secondary-line);
   letter-spacing: var(--th-type-secondary-tracking);
   color: var(--th-text-dim);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -248,7 +249,7 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .th-tree-label-head {
@@ -256,12 +257,14 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .th-tree-label-tail {
   flex: none;
   /* The tail starts with the word separator (" 12"); a flex item collapses
      leading whitespace, which would render "workspace12". */
+  min-width: 0;
   white-space: pre;
 }
 
@@ -294,6 +297,22 @@
 
 .th-tree-workspace-activation .th-tree-label-text {
   flex: 1;
+}
+
+.th-project-role {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 var(--th-space-1);
+  border-radius: var(--th-radius-pill);
+  background: var(--th-active);
+  color: var(--th-muted);
+  font-size: var(--th-type-secondary-size);
+  font-weight: var(--th-weight-emphasize);
+  line-height: var(--th-type-secondary-line);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .th-tree--touch .th-tree-workspace > .th-tree-node {
@@ -445,14 +464,15 @@
   display: flex;
   align-items: center;
   gap: var(--th-space-2);
-  min-height: var(--th-space-11);
+  min-height: var(--th-space-12);
   padding: 0 var(--th-space-3);
   border-radius: var(--th-radius);
   color: var(--th-text-dim);
   font-size: var(--th-type-secondary-size);
   line-height: var(--th-type-secondary-line);
   letter-spacing: var(--th-type-secondary-tracking);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: start;
 }
 
@@ -461,9 +481,42 @@
   color: var(--th-text);
 }
 
+.th-tree-overflow-item:active {
+  background: var(--th-active);
+  color: var(--th-text);
+}
+
 .th-tree-overflow-item--danger:hover {
   color: var(--th-error);
   background: var(--th-error-bg);
+}
+
+.th-tree-overflow-item--danger:active {
+  color: var(--th-error);
+  background: var(--th-error-bg);
+}
+
+.th-tree-overflow-title {
+  margin: var(--th-space-4) var(--th-space-4) var(--th-space-2);
+  color: var(--th-text);
+  font-size: var(--th-type-title-size);
+  line-height: var(--th-type-title-line);
+  letter-spacing: var(--th-type-title-tracking);
+}
+
+.th-tree-overflow-sheet {
+  position: static;
+  gap: var(--th-space-1);
+  padding: var(--th-space-2) var(--th-space-4) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
+.th-tree-overflow-sheet .th-tree-overflow-item {
+  width: 100%;
 }
 
 .th-tree--touch .th-tree-actions {

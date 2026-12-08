@@ -202,6 +202,9 @@ type Manager struct {
 	invalidatedEpochs     map[omorpc.EpochToken]struct{}
 	epochIngestions       map[omorpc.EpochToken]int
 	attachClients         map[omorpc.EpochToken]*omorpc.Client
+	engines               map[*omorpc.Client]string // per-user engine clients with an event loop -> route-key tag; never the default Client
+	engineTags            uint64
+	chatEngines           map[string]*omorpc.Client // engine each chat was last acquired on
 	mainAttachedResiduals map[retiringRoute]struct{}
 	retiringByChat        map[string]map[retiringRoute]struct{}
 	retiringFIFO          []retiringRecord
@@ -291,6 +294,8 @@ func NewManager(cfg Config) *Manager {
 	shutdownCtx, shutdownCancel := context.WithCancel(context.Background())
 	m := &Manager{cfg: cfg, instanceID: rand.Text(), nidGeneration: time.Now().UnixNano(), byChat: make(map[string]*Session), byRoute: make(map[string]*Session), routeCleanup: make(map[string]chan struct{}), operationOwners: make(map[string]*sendOperationOwner), byDurableEpoch: make(map[omorpc.EpochToken]map[string]*durableEpochBinding), durableToChat: make(map[string]string), invalidatedEpochs: make(map[omorpc.EpochToken]struct{}), epochIngestions: make(map[omorpc.EpochToken]int), retiringByChat: make(map[string]map[retiringRoute]struct{}), slotGeneration: make(map[string]uint64), done: make(chan struct{}), shutdownCtx: shutdownCtx, shutdownCancel: shutdownCancel, openCleanupExpired: make(chan struct{}, 64), retiredRoutes: make(map[retiringRoute]struct{}), noticeJournals: make(map[string]*noticeJournal), pendingOpen: make(map[string]chan struct{}), openSlots: make(chan struct{}, cfg.DetachedOpenLimit), openSettled: make(chan struct{}), overviewCache: make(map[string]*overviewCacheEntry), overviewCurrent: make(map[string]Summary), overviewSubscribers: make(map[uint64]*overviewSubscriber)}
 	m.attachClients = make(map[omorpc.EpochToken]*omorpc.Client)
+	m.engines = make(map[*omorpc.Client]string)
+	m.chatEngines = make(map[string]*omorpc.Client)
 	m.mainAttachedResiduals = make(map[retiringRoute]struct{})
 	m.retirement = newResidencyLRU[struct{}](maxIdentityTombstones)
 	m.retiredDurable = m.retirement.values
@@ -301,7 +306,7 @@ func NewManager(cfg Config) *Manager {
 	if cfg.Client != nil {
 		m.eventWG.Add(1)
 		go m.eventLoop()
-		m.observeEpochChanges()
+		m.observeEpochChanges(cfg.Client)
 	}
 	return m
 }
@@ -309,15 +314,22 @@ func NewManager(cfg Config) *Manager {
 // InstanceID identifies this manager for its lifetime.
 func (m *Manager) InstanceID() string { return m.instanceID }
 
-func (m *Manager) eventLoop() {
+func (m *Manager) eventLoop() { m.engineEventLoop(m.cfg.Client, nil) }
+
+// engineEventLoop ingests one engine client's events until the manager
+// closes or the engine is retired.
+func (m *Manager) engineEventLoop(client *omorpc.Client, retired <-chan struct{}) {
 	defer m.eventWG.Done()
 	backoff := time.Millisecond
 	for {
-		token, ch := m.cfg.Client.CurrentEpoch()
+		token, ch := client.CurrentEpoch()
 		m.invalidateDisconnectedEpochs()
 		m.observeEpoch(token)
 		select {
 		case <-m.done:
+			return
+		case <-retired:
+			m.retireEngine(client)
 			return
 		case ev, ok := <-ch:
 			if !ok {
@@ -332,6 +344,10 @@ func (m *Manager) eventLoop() {
 				case <-m.done:
 					timer.Stop()
 					return
+				case <-retired:
+					timer.Stop()
+					m.retireEngine(client)
+					return
 				case <-timer.C:
 				}
 				backoff *= 2
@@ -341,7 +357,7 @@ func (m *Manager) eventLoop() {
 				continue
 			}
 			backoff = time.Millisecond
-			m.ingestClientEvent(m.cfg.Client, token, ev)
+			m.ingestClientEvent(client, token, ev)
 		}
 	}
 }
@@ -351,13 +367,13 @@ func (m *Manager) eventLoop() {
 // request) still reaches the recovery path. Loss triggers one proactive
 // reconnect flight; establishment reconciles the tracked sessions the loss
 // orphaned.
-func (m *Manager) observeEpochChanges() {
-	m.cfg.Client.SetEpochChangeObserver(func(prev, next omorpc.EpochToken) {
+func (m *Manager) observeEpochChanges(client *omorpc.Client) {
+	client.SetEpochChangeObserver(func(prev, next omorpc.EpochToken) {
 		if next != (omorpc.EpochToken{}) {
 			m.scheduleSessionReconciliation()
 			return
 		}
-		m.triggerProactiveReconnect(prev)
+		m.triggerProactiveReconnect(client, prev)
 	})
 }
 
@@ -461,7 +477,7 @@ func (m *Manager) enqueueReconciliation(chatID string, stale *Session) {
 // resumable once the event observer reconciles the loss; a manager with
 // nothing to recover stays passive and lets the next request drive
 // reconnection.
-func (m *Manager) triggerProactiveReconnect(lost omorpc.EpochToken) {
+func (m *Manager) triggerProactiveReconnect(client *omorpc.Client, lost omorpc.EpochToken) {
 	if lost == (omorpc.EpochToken{}) {
 		return
 	}
@@ -502,7 +518,7 @@ func (m *Manager) triggerProactiveReconnect(lost omorpc.EpochToken) {
 		defer m.cleanupWG.Done()
 		// One flight per loss; the client's single-flight reconnect bounds
 		// the dial budget, and manager shutdown cancels the wait.
-		if err := m.cfg.Client.EnsureConnected(m.shutdownCtx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := client.EnsureConnected(m.shutdownCtx); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("proactive transport recovery failed", "error", err)
 			// Establish the loss publication barrier first, even if the event
 			// observer has not drained this epoch yet. Terminal failure must
@@ -591,8 +607,8 @@ func (m *Manager) detachEpoch(token omorpc.EpochToken) []*Session {
 	for _, s := range m.byChat {
 		if s.epoch == token {
 			all = append(all, s)
-			if m.byRoute[s.routingID] == s {
-				delete(m.byRoute, s.routingID)
+			if m.byRoute[s.routeKey()] == s {
+				delete(m.byRoute, s.routeKey())
 			}
 		}
 	}
@@ -634,7 +650,8 @@ func (m *Manager) observeEpoch(token omorpc.EpochToken) {
 	}
 	m.mu.Lock()
 	for invalidated := range m.invalidatedEpochs {
-		if invalidated != token && m.epochIngestions[invalidated] == 0 {
+		// Another engine's live epoch keeps its marker until that engine moves on.
+		if invalidated != token && m.epochIngestions[invalidated] == 0 && m.engineForEpochLocked(invalidated) == m.cfg.Client {
 			delete(m.invalidatedEpochs, invalidated)
 		}
 	}
@@ -690,7 +707,7 @@ func (m *Manager) bindIdentityLocked(s *Session) {
 // Epoch invalidation removes that route before touching Session lifecycle state,
 // so a stale invalidation-side publication cannot clear permanent retirement.
 func (m *Manager) activateIdentityLocked(s *Session) {
-	if m.byChat[s.chatID] == s && m.byRoute[s.routingID] == s {
+	if m.byChat[s.chatID] == s && m.byRoute[s.routeKey()] == s {
 		if _, invalidated := m.invalidatedEpochs[s.epoch]; !invalidated {
 			m.retirement.Delete(s.durableID)
 			if entry := m.overviewCache[s.durableID]; entry != nil {
@@ -838,8 +855,8 @@ func (m *Manager) retireSessionIdentityLocked(s *Session, bumpGeneration bool) {
 			m.bumpSlotGenerationLocked(s.chatID)
 		}
 	}
-	if m.byRoute[s.routingID] == s {
-		delete(m.byRoute, s.routingID)
+	if m.byRoute[s.routeKey()] == s {
+		delete(m.byRoute, s.routeKey())
 		m.syncOverviewEvidenceLocked(s.durableID)
 	}
 	m.tombstoneSessionIdentityLocked(s)
@@ -860,6 +877,7 @@ func (m *Manager) RetireIdentity(chatID string, durableIDs ...string) {
 		}
 	}
 	delete(m.operationOwners, chatID)
+	delete(m.chatEngines, chatID)
 	journal := m.noticeJournals[chatID]
 	if journal == nil {
 		journal = &noticeJournal{dir: m.cfg.NoticeDir, chatID: chatID, loaded: true, retired: true}
@@ -1199,6 +1217,11 @@ func (m *Manager) acquire(ctx context.Context, chat ChatRef, sub Subscriber, ini
 	if resumeOnly && !resumed {
 		return nil, false, nil, ErrNoDurableCursor
 	}
+	engine, err := m.engineFor(ctx, chatID)
+	if err != nil {
+		return nil, false, nil, err
+	}
+	defer engine.release()
 	var data omorpc.OpenSessionData
 	var epoch omorpc.EpochToken
 	var openErr error
@@ -1221,7 +1244,8 @@ func (m *Manager) acquire(ctx context.Context, chat ChatRef, sub Subscriber, ini
 		}
 	}()
 	attached := false
-	if cur.AutoEnrolled && resumed {
+	// Enrolled external sessions are discovered on the default engine only.
+	if cur.AutoEnrolled && resumed && engine.Client == m.cfg.Client {
 		data, epoch, attached, openErr = m.attachEnrolled(ctx, cur)
 		if openErr != nil {
 			return nil, false, nil, openErr
@@ -1323,6 +1347,7 @@ func (m *Manager) acquire(ctx context.Context, chat ChatRef, sub Subscriber, ini
 		name = providerName
 	}
 	s := newSession(m, chatID, chat.CWD(), data, resumed, epoch, name, cur.NameSource)
+	s.client, s.engine, s.engineTag = engine.Client, engine.Client, m.engineTag(engine.Client)
 	if attachClient != nil {
 		s.client, s.attachClient, s.attachStop = attachClient, attachClient, make(chan struct{})
 		attachSession = s
@@ -1408,19 +1433,19 @@ func (m *Manager) acquire(ctx context.Context, chat ChatRef, sub Subscriber, ini
 		if _, invalidated := m.invalidatedEpochs[epoch]; invalidated {
 			epochLive = false
 		}
-		_, cleanupInFlight := m.routeCleanup[data.SessionID]
+		_, cleanupInFlight := m.routeCleanup[s.routeKey()]
 		_, retiredRoute := m.retiredRoutes[retiringRoute{route: data.SessionID, epoch: epoch}]
 		if valid && epochLive && !cleanupInFlight && !retiredRoute {
 			sendOwnerAdopted = true
-			if existing != nil && m.byRoute[existing.routingID] == existing {
-				delete(m.byRoute, existing.routingID)
+			if existing != nil && m.byRoute[existing.routeKey()] == existing {
+				delete(m.byRoute, existing.routeKey())
 			}
 			m.byChat[chatID] = s
 			if existing != nil && existing.durableID != s.durableID {
 				m.syncOverviewEvidenceLocked(existing.durableID)
 				m.syncRetirementResidencyLocked(existing.durableID)
 			}
-			m.byRoute[data.SessionID] = s
+			m.byRoute[s.routeKey()] = s
 			overviewSnapshot, overviewSubscribers = m.mergeOverviewIntoSessionLocked(s)
 		}
 		deliverOverview(overviewSubscribers, overviewSnapshot)
@@ -1485,12 +1510,12 @@ func (m *Manager) acquire(ctx context.Context, chat ChatRef, sub Subscriber, ini
 	if _, invalidated := m.invalidatedEpochs[epoch]; invalidated {
 		epochLive = false
 	}
-	_, cleanupInFlight := m.routeCleanup[data.SessionID]
+	_, cleanupInFlight := m.routeCleanup[s.routeKey()]
 	_, retiredRoute := m.retiredRoutes[retiringRoute{route: data.SessionID, epoch: epoch}]
 	if valid {
 		sendOwnerAdopted = true
-		if existing != nil && m.byRoute[existing.routingID] == existing {
-			delete(m.byRoute, existing.routingID)
+		if existing != nil && m.byRoute[existing.routeKey()] == existing {
+			delete(m.byRoute, existing.routeKey())
 		}
 		m.byChat[chatID] = s
 		if existing != nil && existing.durableID != s.durableID {
@@ -1498,7 +1523,7 @@ func (m *Manager) acquire(ctx context.Context, chat ChatRef, sub Subscriber, ini
 			m.syncRetirementResidencyLocked(existing.durableID)
 		}
 		if epochLive && !cleanupInFlight && !retiredRoute {
-			m.byRoute[data.SessionID] = s
+			m.byRoute[s.routeKey()] = s
 			overviewSnapshot, overviewSubscribers = m.mergeOverviewIntoSessionLocked(s)
 		} else {
 			delete(m.overviewCurrent, chatID)
@@ -1611,41 +1636,44 @@ func definitiveResumeFailure(err error) bool {
 	return !errors.Is(err, omorpc.ErrDisconnected) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 }
 
-// beginFallbackCleanup fences publication of route while a dead-epoch close
-// is sent on the current connection. Ownership inspection and marker creation
-// share one critical section, so a colliding open cannot publish between them.
-func (m *Manager) beginFallbackCleanup(owner *Session, route string) (chan struct{}, bool) {
-	if route == "" {
+// beginFallbackCleanup fences publication of owner's route while a dead-epoch
+// close is sent on the current connection. Ownership inspection and marker
+// creation share one critical section, so a colliding open cannot publish
+// between them.
+func (m *Manager) beginFallbackCleanup(owner *Session) (chan struct{}, bool) {
+	if owner.routingID == "" {
 		return nil, false
 	}
+	key := owner.routeKey()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if holder := m.byRoute[route]; holder != nil && holder != owner {
+	if holder := m.byRoute[key]; holder != nil && holder != owner {
 		return nil, false
 	}
-	if _, cleaning := m.routeCleanup[route]; cleaning {
+	if _, cleaning := m.routeCleanup[key]; cleaning {
 		return nil, false
 	}
 	done := make(chan struct{})
-	m.routeCleanup[route] = done
+	m.routeCleanup[key] = done
 	return done, true
 }
 
-func (m *Manager) endRouteCleanup(route string, expected chan struct{}) {
+func (m *Manager) endRouteCleanup(key string, expected chan struct{}) {
 	m.mu.Lock()
-	if done := m.routeCleanup[route]; done == expected {
-		delete(m.routeCleanup, route)
+	if done := m.routeCleanup[key]; done == expected {
+		delete(m.routeCleanup, key)
 		close(done)
 	}
 	m.mu.Unlock()
 }
 
 // RouteCleanupDone returns a channel that closes when the active fallback
-// cleanup for route definitively settles. It is already closed when route has
-// no active cleanup marker.
-func (m *Manager) RouteCleanupDone(route string) <-chan struct{} {
+// cleanup for a route key (Session.RouteCleanupDone supplies its own)
+// definitively settles. It is already closed when the key has no active
+// cleanup marker.
+func (m *Manager) RouteCleanupDone(key string) <-chan struct{} {
 	m.mu.Lock()
-	done := m.routeCleanup[route]
+	done := m.routeCleanup[key]
 	m.mu.Unlock()
 	if done != nil {
 		return done
@@ -1675,7 +1703,8 @@ func (m *Manager) RouteCleanupDone(route string) <-chan struct{} {
 func (m *Manager) beginRecoveryClose(chatID, route string, epoch omorpc.EpochToken) (chan struct{}, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed || m.byRoute[route] != nil {
+	key := m.routeKeyLocked(m.engineForEpochLocked(epoch), route)
+	if m.closed || m.byRoute[key] != nil {
 		return nil, false
 	}
 	if _, residual := m.mainAttachedResiduals[retiringRoute{route: route, epoch: epoch}]; residual {
@@ -1693,7 +1722,7 @@ func (m *Manager) beginRecoveryClose(chatID, route string, epoch omorpc.EpochTok
 		// published, so there is nothing left to protect against.
 		return nil, false
 	}
-	if _, cleaning := m.routeCleanup[route]; cleaning {
+	if _, cleaning := m.routeCleanup[key]; cleaning {
 		return nil, false
 	}
 	if !m.rememberRetiredRouteLocked(retiringRoute{route: route, epoch: epoch}) {
@@ -1703,7 +1732,7 @@ func (m *Manager) beginRecoveryClose(chatID, route string, epoch omorpc.EpochTok
 		return nil, false
 	}
 	done := make(chan struct{})
-	m.routeCleanup[route] = done
+	m.routeCleanup[key] = done
 	m.rememberRetiringLocked(chatID, retiringRoute{route: route, epoch: epoch})
 	return done, true
 }
@@ -1721,7 +1750,7 @@ func (m *Manager) closeRetiringRoute(chatID string, retiring retiringRoute) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), m.cfg.CloseTimeout)
 	defer cancel()
-	_, _, err := m.cfg.Client.CallInEpochToken(ctx, retiring.epoch, omorpc.CloseSession{SessionID: retiring.route})
+	_, _, err := m.clientForEpoch(retiring.epoch).CallInEpochToken(ctx, retiring.epoch, omorpc.CloseSession{SessionID: retiring.route})
 	if definitiveCloseFailure(err) || errors.Is(err, omorpc.ErrEpochMismatch) {
 		m.mu.Lock()
 		m.removeRetiringLocked(chatID, retiring)
@@ -1800,7 +1829,7 @@ func (m *Manager) drainRetiring(ctx context.Context, chatID string) error {
 			m.mu.Unlock()
 			continue
 		}
-		_, _, err := m.cfg.Client.CallInEpochToken(ctx, route.epoch, omorpc.CloseSession{SessionID: route.route})
+		_, _, err := m.clientForEpoch(route.epoch).CallInEpochToken(ctx, route.epoch, omorpc.CloseSession{SessionID: route.route})
 		if definitiveCloseFailure(err) || errors.Is(err, omorpc.ErrEpochMismatch) {
 			m.mu.Lock()
 			m.removeRetiringLocked(chatID, route)
@@ -1961,7 +1990,7 @@ func (m *Manager) openCall(ctx context.Context, chatID, cwd, path string, marker
 	var epoch omorpc.EpochToken
 	for attempt := 0; attempt < m.cfg.RetryAttempts; attempt++ {
 		completion := make(chan openResult, 1)
-		err := m.cfg.Client.CallDetached(ctx, cmd, func(resp *omorpc.Response, responseEpoch omorpc.EpochToken, err error) {
+		err := m.engineForChat(chatID).CallDetached(ctx, cmd, func(resp *omorpc.Response, responseEpoch omorpc.EpochToken, err error) {
 			completion <- openResult{epoch: responseEpoch, err: err, response: resp}
 		})
 		var resp *omorpc.Response
@@ -2119,7 +2148,8 @@ func (r staleRoute) durablePath() string {
 // refuses the close entirely.
 func (m *Manager) reconcileStaleRoutes(chatID, path string) {
 	ctx, cancel := context.WithTimeout(context.Background(), m.cfg.CloseTimeout)
-	resp, epoch, err := m.cfg.Client.CallInEpoch(ctx, omorpc.ListSessions{})
+	client := m.engineForChat(chatID)
+	resp, epoch, err := client.CallInEpoch(ctx, omorpc.ListSessions{})
 	cancel()
 	if err != nil || resp == nil || !resp.Success || len(resp.Data) == 0 {
 		slog.Warn("open recovery could not list provider routes; stale routes on the targeted path may persist", "chat_id", chatID, "session_path", path, "error", err)
@@ -2137,7 +2167,8 @@ func (m *Manager) reconcileStaleRoutes(chatID, path string) {
 			continue
 		}
 		m.mu.Lock()
-		owned := m.byRoute[route.SessionID] != nil
+		key := m.routeKeyLocked(client, route.SessionID)
+		owned := m.byRoute[key] != nil
 		closed := m.closed
 		m.mu.Unlock()
 		if owned {
@@ -2160,7 +2191,7 @@ func (m *Manager) reconcileStaleRoutes(chatID, path string) {
 			continue
 		}
 		m.closeRetiringRoute(chatID, retiringRoute{route: route.SessionID, epoch: epoch})
-		m.endRouteCleanup(route.SessionID, cleanup)
+		m.endRouteCleanup(key, cleanup)
 	}
 }
 
@@ -2212,11 +2243,26 @@ func (m *Manager) Get(chatID string) (*Session, bool) {
 	return s, ok
 }
 
+// Live reports whether chatID has a published provider route on a current
+// epoch that an acquisition would join as-is, without opening, resuming or
+// replacing a route.
+func (m *Manager) Live(chatID string) bool {
+	m.mu.Lock()
+	s := m.byChat[chatID]
+	published := s != nil && m.byRoute[s.routeKey()] == s && m.epochCurrentLocked(s.epoch)
+	if published {
+		_, invalidated := m.invalidatedEpochs[s.epoch]
+		published = !invalidated
+	}
+	m.mu.Unlock()
+	return published && s.acquisitionError() == nil
+}
+
 func (m *Manager) LiveSummaries() []Summary {
 	m.mu.Lock()
 	all := make([]*Session, 0, len(m.byChat))
 	for _, s := range m.byChat {
-		if m.byRoute[s.routingID] == s {
+		if m.byRoute[s.routeKey()] == s {
 			all = append(all, s)
 		}
 	}
@@ -2229,7 +2275,7 @@ func (m *Manager) LiveSummaries() []Summary {
 		if !s.closed && !s.closing && !s.resumable {
 			sum := s.summaryLocked()
 			m.mu.Lock()
-			if m.byRoute[s.routingID] == s {
+			if m.byRoute[s.routeKey()] == s {
 				sum = m.projectOverviewLocked(sum)
 				if sum.ChatID != "" {
 					m.syncBoundOverviewRevisionLocked(s, sum)

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 	"github.com/DevNewbie1826/omo-webchat/internal/rpcwatch"
@@ -52,7 +53,9 @@ func liveEnrollmentFixture(t *testing.T) (*Server, *cursorstore.Store, *liveEnro
 func enrollmentLiveRows(t *testing.T, s *Server) []liveSessionResponse {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	s.handleListLiveSessions(rec, httptest.NewRequest(http.MethodGet, "/api/sessions/live", nil))
+	request := httptest.NewRequest(http.MethodGet, "/api/sessions/live", nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), auth.Principal{UserID: "local", Admin: true}))
+	s.handleListLiveSessions(rec, request)
 	var body liveSessionsResponse
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
 		t.Fatalf("live REST = %d %s", rec.Code, rec.Body.String())

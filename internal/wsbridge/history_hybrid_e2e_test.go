@@ -109,7 +109,7 @@ func newHistoryBridgeHarness(t *testing.T, historyTimeout time.Duration) *histor
 	mgr := session.NewManager(session.Config{Client: client, Store: &historyCursorStore{CursorStore: (*CursorStore)(store)}})
 	t.Cleanup(func() { _ = mgr.CloseAll(context.Background()) })
 	h := New(Config{
-		Manager: mgr, Store: store, ServerVersion: client.ServerVersion(),
+		Manager: mgr, Store: store, ServerVersion: client.ServerVersion(), Principal: LocalAdminForTests, Authorize: AllowAllForTests,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		WriteTimeout: historyE2ETestBudget / 6, HistoryTimeout: historyTimeout,
 	})

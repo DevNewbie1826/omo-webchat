@@ -178,8 +178,8 @@ describe("contract requirements pinned by fixtures", () => {
 });
 
 describe("wire-name mapping (bridge-owned, v1 continuity)", () => {
-  it("maps all 22 v2 FrameKinds onto known server wire types", () => {
-    expect(Object.keys(FrameKindToWireName).length).toBe(22);
+  it("maps all 24 v2 FrameKinds onto known server wire types", () => {
+    expect(Object.keys(FrameKindToWireName).length).toBe(24);
     expect(FrameKindToWireName["approval.resolved"]).toBe("approval.resolved");
     expect(FrameKindToWireName["questions.snapshot"]).toBe("questions.snapshot");
     expect(FrameKindToWireName["message.delta"]).toBe("messageDelta");

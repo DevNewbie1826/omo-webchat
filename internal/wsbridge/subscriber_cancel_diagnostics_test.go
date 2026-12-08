@@ -22,7 +22,7 @@ func TestSubscriberCancelRecordsActualWriteFailure(t *testing.T) {
 			log := &subscriberBehaviorLog{}
 			writer := &connection{
 				socket: server.socket,
-				bridge: &Handler{cfg: Config{Logger: slog.New(slog.NewJSONHandler(log, nil)), WriteTimeout: time.Second}},
+				bridge: &Handler{cfg: Config{Logger: slog.New(slog.NewJSONHandler(log, nil)), WriteTimeout: time.Second, Principal: LocalAdminForTests, Authorize: AllowAllForTests}},
 				chatID: "cancel-cause", sess: &session.Session{}, bindingGeneration: 1,
 			}
 			sub := newSubscriber(writer)

@@ -328,9 +328,9 @@ export function createChatFrameHandler(bindings: ChatFrameHandlerBindings): (fra
       }
       case "entry.appended": {
         const messages = bindings.messagesRef.current;
-        const index = messages.findIndex(message => message.id === undefined && message.role === frame.role
+        const index = frame.textPrefix.length === 0 ? -1 : messages.findIndex(message => message.id === undefined && message.role === frame.role
           && Array.from((message.blocks ?? []).filter(block => block.kind === "text")
-            .map(block => block.text ?? "").join("")).slice(0, 128).join("") === frame.textPrefix);
+            .map(block => block.text ?? "").join("")).slice(0, Array.from(frame.textPrefix).length).join("") === frame.textPrefix);
         const message = messages[index];
         if (!message) return;
         const canonical = messages.find(row => row.id === frame.id);

@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -35,6 +36,10 @@ type overviewUpdate struct {
 
 type overviewSubscriber struct {
 	onSnapshot func(Summary, bool)
+	visible    func(Summary) bool
+	// lostHidden carries an overflow flag from a filtered-out update to the
+	// next visible one. Only run touches it.
+	lostHidden bool
 	allLive    bool
 	sessionIDs map[string]struct{}
 	queue      chan overviewUpdate
@@ -54,7 +59,12 @@ func (s *overviewSubscriber) run() {
 		case <-s.stop:
 			return
 		case update := <-s.queue:
-			s.onSnapshot(update.summary, update.overflow)
+			if !s.visible(update.summary) {
+				s.lostHidden = s.lostHidden || update.overflow
+				continue
+			}
+			s.onSnapshot(update.summary, update.overflow || s.lostHidden)
+			s.lostHidden = false
 		}
 	}
 }
@@ -63,15 +73,22 @@ func (s *overviewSubscriber) run() {
 // its filtered initial snapshot. Delivery is serialized per observer through
 // a bounded latest-value queue, so subscriber code never runs on the manager
 // event loop. overflow reports loss at this manager hand-off queue.
-func (m *Manager) SubscribeActivity(allLive bool, sessionIDs []string, onSnapshot func(Summary, bool)) ([]Summary, func()) {
+//
+// visible decides, for the initial snapshot and every update, whether the
+// observer may see a summary; a nil visible shows nothing. It is called
+// without any manager lock held, so it may consult other stores.
+func (m *Manager) SubscribeActivity(allLive bool, sessionIDs []string, visible func(Summary) bool, onSnapshot func(Summary, bool)) ([]Summary, func()) {
 	if onSnapshot == nil {
 		return nil, func() {}
+	}
+	if visible == nil {
+		visible = func(Summary) bool { return false }
 	}
 	ids := make(map[string]struct{}, len(sessionIDs))
 	for _, id := range sessionIDs {
 		ids[id] = struct{}{}
 	}
-	sub := &overviewSubscriber{onSnapshot: onSnapshot, allLive: allLive, sessionIDs: ids, queue: make(chan overviewUpdate, overviewSubscriberQueue), stop: make(chan struct{})}
+	sub := &overviewSubscriber{onSnapshot: onSnapshot, visible: visible, allLive: allLive, sessionIDs: ids, queue: make(chan overviewUpdate, overviewSubscriberQueue), stop: make(chan struct{})}
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
@@ -93,6 +110,7 @@ func (m *Manager) SubscribeActivity(allLive bool, sessionIDs []string, onSnapsho
 	m.overviewSubscribers[id] = sub
 	m.mu.Unlock()
 
+	initial = slices.DeleteFunc(initial, func(snapshot Summary) bool { return !visible(snapshot) })
 	for i := range initial {
 		initial[i] = cloneSummary(initial[i])
 	}
@@ -115,7 +133,7 @@ func (m *Manager) SubscribeActivity(allLive bool, sessionIDs []string, onSnapsho
 
 // SubscribeOverview registers an observer for all subsequent snapshots.
 func (m *Manager) SubscribeOverview(onSnapshot func(Summary)) func() {
-	_, unsubscribe := m.SubscribeActivity(true, nil, func(snapshot Summary, _ bool) { onSnapshot(snapshot) })
+	_, unsubscribe := m.SubscribeActivity(true, nil, func(Summary) bool { return true }, func(snapshot Summary, _ bool) { onSnapshot(snapshot) })
 	return unsubscribe
 }
 
@@ -220,7 +238,7 @@ func (m *Manager) notifySessionOverviewUpdateLocked(s *Session, activityOnly boo
 	// Route removal is the epoch invalidation barrier. Because the caller holds
 	// lifecycleMu, this check and publication preserve the global lock order and
 	// cannot race a completed detach back into overviewCurrent.
-	registered := m.byRoute[s.routingID] == s
+	registered := m.byRoute[s.routeKey()] == s
 	if _, dead := m.invalidatedEpochs[s.epoch]; dead {
 		registered = false
 	}
@@ -296,7 +314,7 @@ func (m *Manager) ingestEpochEvent(epoch omorpc.EpochToken, ev *omorpc.Event) (*
 	if durableID, _, _, ok := decodeOverviewEvent(ev); ok && m.deletingDurable[durableID] != 0 {
 		return nil, Summary{}, nil
 	}
-	if s := m.byRoute[ev.SessionID]; s != nil && s.epoch == epoch {
+	if s := m.byRoute[m.routeKeyLocked(m.engineForEpochLocked(epoch), ev.SessionID)]; s != nil && s.epoch == epoch {
 		return s, Summary{}, nil
 	}
 	if durableID, _, _, ok := decodeOverviewEvent(ev); ok {
@@ -375,7 +393,7 @@ func (m *Manager) ApplyChatTitle(chatID, _ string) {
 		return
 	}
 	owner := m.byChat[chatID]
-	if owner != nil && m.byRoute[owner.routingID] == owner {
+	if owner != nil && m.byRoute[owner.routeKey()] == owner {
 		return
 	}
 	for durableID := range m.overviewCache {

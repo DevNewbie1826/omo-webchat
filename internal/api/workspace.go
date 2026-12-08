@@ -5,11 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
-	"path/filepath"
-	"sort"
 	"strings"
 
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
 )
 
 type createWorkspaceRequest struct {
@@ -19,99 +19,85 @@ type createWorkspaceRequest struct {
 type renameRequest struct {
 	Name string `json:"name"`
 }
-type chatResponse struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	NameSource  string `json:"nameSource,omitempty"`
-	WsID        string `json:"wsId"`
-	CWD         string `json:"cwd"`
-	PiSessionID string `json:"piSessionId,omitempty"`
-	Provider    string `json:"provider"`
-	CreatedAt   int64  `json:"createdAt"`
-	LastUsedAt  int64  `json:"lastUsedAt,omitempty"`
-}
-type workspaceResponse struct {
-	ID    string         `json:"id"`
-	Name  string         `json:"name"`
-	Path  string         `json:"path"`
-	Chats []chatResponse `json:"chats"`
+
+func (s *Server) projectReady(wsID string) bool {
+	if s.cfg == nil || !s.cfg.MultiUser || s.identities == nil {
+		return true
+	}
+	settings, ok := s.identities.ProjectSettings(wsID)
+	return ok && settings.Provisioning == identity.ProjectProvisioningReady
 }
 
-func projectChat(c cursorstore.Chat) chatResponse {
-	identity := c.SessionFile
-	if identity == "" {
-		identity = c.DurableSessionID
-	}
-	createdAt := cursorstore.RecencyMillis(cursorstore.Chat{CreatedAt: c.CreatedAt})
-	lastUsedAt := cursorstore.RecencyMillis(cursorstore.Chat{LastUsedAt: c.LastUsedAt})
-	return chatResponse{ID: c.ID, Name: c.Name, NameSource: c.NameSource, WsID: c.WorkspaceID, CWD: c.CWD, PiSessionID: identity, Provider: "omo", CreatedAt: createdAt, LastUsedAt: lastUsedAt}
-}
-func (s *Server) projectWorkspace(ws cursorstore.Workspace) workspaceResponse {
-	rows := s.cursors.ListChats(ws.ID)
-	sort.SliceStable(rows, func(i, j int) bool {
-		ai, aj := cursorstore.RecencyMillis(rows[i]), cursorstore.RecencyMillis(rows[j])
-		if ai != aj {
-			return ai > aj
-		}
-		return rows[i].ID < rows[j].ID
+func (s *Server) writeProjectProvisioning(w http.ResponseWriter) {
+	writeJSON(w, http.StatusConflict, map[string]string{
+		"error": "project provisioning is incomplete",
+		"code":  "project_provisioning",
 	})
-	chats := make([]chatResponse, len(rows))
-	for i, c := range rows {
-		chats[i] = projectChat(c)
-	}
-	return workspaceResponse{ID: ws.ID, Name: ws.Name, Path: ws.Path, Chats: chats}
 }
-func (s *Server) handleListWorkspaces(w http.ResponseWriter, _ *http.Request) {
+
+func (s *Server) handleRetryProjectProvisioning(w http.ResponseWriter, r *http.Request) {
+	ws := projectFrom(r.Context()).workspace
+	if s.cfg == nil || !s.cfg.MultiUser {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "requires_multi_user", "code": "requires_multi_user"})
+		return
+	}
+	if err := s.projectLifecycle.Retry(r.Context(), ws); err != nil {
+		s.logger.Error("retrying project provisioning", "workspaceId", ws.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "failed to start project provisioning")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, s.projectWorkspaceFor(ws, "", projectFrom(r.Context()).role))
+}
+
+func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
+	s.adoptionMu.Lock()
+	defer s.adoptionMu.Unlock()
 	rows := s.cursors.ListWorkspaces()
-	out := make([]workspaceResponse, len(rows))
-	for i, ws := range rows {
-		out[i] = s.projectWorkspace(ws)
+	visible := s.visibleProjects(r)
+	principal, _ := auth.PrincipalFrom(r.Context())
+	out := make([]workspaceResponse, 0, len(rows))
+	for _, ws := range rows {
+		role, ok := visible[ws.ID]
+		if !ok {
+			continue
+		}
+		out = append(out, s.projectWorkspaceFor(ws, principal.UserID, role))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 func newID(prefix string) (string, error) {
-	b := make([]byte, 4)
+	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
 	return prefix + hex.EncodeToString(b), nil
 }
-func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
-	var req createWorkspaceRequest
-	if decodeJSON(r, &req) != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		writeError(w, http.StatusBadRequest, "name is required")
-		return
-	}
-	path, err := s.resolvePath(req.Path)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	id, err := newID("ws-")
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	ws := cursorstore.Workspace{ID: id, Name: name, Path: path}
-	if err = s.cursors.SaveWorkspace(ws); err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, s.projectWorkspace(ws))
-}
 func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("wsId")
+	ws := projectFrom(r.Context()).workspace
+	if ws.ID == "" {
+		var err error
+		ws, err = s.cursors.GetWorkspace(id)
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+	}
 
 	// Serialize the complete stop-first transaction with chat opens. Metadata
 	// must remain available until every provider route has reached a definitive
 	// close outcome, so a transient stop failure can be retried safely.
+	s.adoptionMu.Lock()
+	defer s.adoptionMu.Unlock()
 	s.chatLifecycleMu.Lock()
-	defer s.chatLifecycleMu.Unlock()
+	chatLifecycleLocked := true
+	unlockChatLifecycle := func() {
+		if chatLifecycleLocked {
+			s.chatLifecycleMu.Unlock()
+			chatLifecycleLocked = false
+		}
+	}
+	defer unlockChatLifecycle()
 	chats := s.workspaceLifecycleChats(id)
 	for _, c := range chats {
 		s.chatDeleting[c.ID] = true
@@ -167,6 +153,17 @@ func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clearDeleting()
+	unlockChatLifecycle()
+	if s.identities != nil {
+		if err := s.identities.DeleteProject(id); err != nil {
+			s.logger.Error("deleting project identity records failed", "workspaceId", id, "err", err)
+		}
+	}
+	if s.projectLifecycle != nil {
+		if err := s.projectLifecycle.Deleted(r.Context(), ws); err != nil {
+			s.logger.Error("deleting project lifecycle failed", "workspaceId", id, "err", err)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -192,28 +189,7 @@ func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.projectWorkspace(ws))
+	principal, _ := auth.PrincipalFrom(r.Context())
+	response := s.projectWorkspaceFor(ws, principal.UserID, projectFrom(r.Context()).role)
+	writeJSON(w, http.StatusOK, response)
 }
-func (s *Server) resolvePath(p string) (string, error) {
-	if strings.TrimSpace(p) == "" {
-		return s.cfg.Root, nil
-	}
-	cleaned := filepath.Clean(p)
-	if !filepath.IsAbs(cleaned) {
-		cleaned = filepath.Join(s.cfg.Root, cleaned)
-	}
-	resolved, err := filepath.EvalSymlinks(cleaned)
-	if err != nil {
-		return "", err
-	}
-	if resolved != s.cfg.Root && !strings.HasPrefix(resolved, s.cfg.Root+string(filepath.Separator)) {
-		return "", errOutsideRoot
-	}
-	return resolved, nil
-}
-
-var errOutsideRoot = &pathError{msg: "path is outside the allowed root"}
-
-type pathError struct{ msg string }
-
-func (e *pathError) Error() string { return e.msg }

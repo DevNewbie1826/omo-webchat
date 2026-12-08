@@ -125,7 +125,7 @@ func TestEvictedOutcomeCorrectsOverviewSubscription(t *testing.T) {
 	h.m.byRoute[h.s.routingID] = h.s
 	h.m.mu.Unlock()
 	updates := make(chan Summary, 8)
-	_, unsubscribe := h.m.SubscribeActivity(true, nil, func(s Summary, _ bool) { updates <- s })
+	_, unsubscribe := h.m.SubscribeActivity(true, nil, allVisible, func(s Summary, _ bool) { updates <- s })
 	defer unsubscribe()
 	h.emit(t, activitySnapshotOrder[0], taskOrderingSnapshot(evictedOutcomeTasks()...))
 	h.emit(t, activitySnapshotOrder[1], dagOrderingSnapshot(evictedOutcomeRun()))

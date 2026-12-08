@@ -90,7 +90,7 @@ func TestDagRunCountsHistoricalReconstruction(t *testing.T) {
 		writeActivityStoreJSON(t, filepath.Join(base, "dag", "runs", "a.json"), run("hist-running", "running"))
 		writeActivityStoreJSON(t, filepath.Join(base, "dag", "runs", "b.json"), run("hist-completed", "completed"))
 		writeActivityStoreJSON(t, filepath.Join(base, "dag", "runs", "c.json"), run("hist-cancelled", "cancelled"))
-		activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+		activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func TestDagRunCountsHistoricalReconstruction(t *testing.T) {
 				"nodes": []any{map[string]any{"id": "node", "taskId": "task-" + id, "state": "running"}},
 			})
 		}
-		activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+		activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 		if err != nil {
 			t.Fatal(err)
 		}

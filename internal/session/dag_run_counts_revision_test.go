@@ -185,7 +185,7 @@ func TestDagRunCountsRevisionMembershipOrdering(t *testing.T) {
 								"nodes": []any{map[string]any{"id": "node", "state": row["status"]}},
 							})
 						}
-						activity, err := ReadHistoricalActivity(t.Context(), cwd, h.s.durableID)
+						activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, h.s.durableID))
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -244,7 +244,7 @@ func TestDagRunCountsRevisionKnownEmpty(t *testing.T) {
 	assertDagRunCounts(t, summary.DagDigest, 0, 0, "known empty digest")
 	_, frame := recorder.await(t, FrameExtensionEvent)
 	assertDagRunCounts(t, frame.Data.(map[string]any)["data"], 0, 0, "known empty live")
-	activity, err := ReadHistoricalActivity(t.Context(), t.TempDir(), "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope(t.TempDir(), t.TempDir(), "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}

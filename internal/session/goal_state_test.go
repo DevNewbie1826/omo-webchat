@@ -56,7 +56,7 @@ func TestReadGoalStateProjectsActiveDocument(t *testing.T) {
 			"lastStartedAt": 1788430891
 		}
 	}`)
-	goal, err := ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+	goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestReadGoalStateProjectsBlockedAndCompleteDocuments(t *testing.T) {
 			"blockedAt": 200
 		}
 	}`)
-	goal, err := ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+	goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 	if err != nil || goal == nil {
 		t.Fatalf("goal = %+v, err = %v", goal, err)
 	}
@@ -107,7 +107,7 @@ func TestReadGoalStateProjectsBlockedAndCompleteDocuments(t *testing.T) {
 			"completedAt": 250
 		}
 	}`)
-	goal, err = ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+	goal, err = ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 	if err != nil || goal == nil {
 		t.Fatalf("goal = %+v, err = %v", goal, err)
 	}
@@ -118,12 +118,12 @@ func TestReadGoalStateProjectsBlockedAndCompleteDocuments(t *testing.T) {
 
 func TestReadGoalStateMissingYieldsNilNotError(t *testing.T) {
 	agentDir, cwd := t.TempDir(), t.TempDir()
-	goal, err := ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+	goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 	if err != nil || goal != nil {
 		t.Fatalf("missing goal = (%+v, %v)", goal, err)
 	}
 	// A chat without a durable session id has no goal surface at all.
-	if goal, err := ReadGoalState(t.Context(), agentDir, cwd, ""); err != nil || goal != nil {
+	if goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, "")); err != nil || goal != nil {
 		t.Fatalf("empty session id = (%+v, %v)", goal, err)
 	}
 }
@@ -133,7 +133,7 @@ func TestReadGoalStateCorruptOversizedSymlinkMiskeyedYieldNil(t *testing.T) {
 
 	t.Run("corrupt json", func(t *testing.T) {
 		writeGoalDoc(t, agentDir, cwd, goalSessionID, `{"version": 1, "goal": {`)
-		goal, err := ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+		goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 		if err != nil || goal != nil {
 			t.Fatalf("corrupt goal = (%+v, %v)", goal, err)
 		}
@@ -141,7 +141,7 @@ func TestReadGoalStateCorruptOversizedSymlinkMiskeyedYieldNil(t *testing.T) {
 
 	t.Run("oversized file", func(t *testing.T) {
 		writeGoalDoc(t, agentDir, cwd, goalSessionID, `{"goal":{"threadId":"x","objective":"`+string(make([]byte, maxGoalStateBytes+16))+`"}}`)
-		goal, err := ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+		goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 		if err != nil || goal != nil {
 			t.Fatalf("oversized goal = (%+v, %v)", goal, err)
 		}
@@ -158,7 +158,7 @@ func TestReadGoalStateCorruptOversizedSymlinkMiskeyedYieldNil(t *testing.T) {
 			t.Fatal(err)
 		}
 		testfs.Symlink(t, external, filepath.Join(dir, goalSessionID+".json"))
-		goal, err := ReadGoalState(t.Context(), agentDir, symCwd, goalSessionID)
+		goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, symCwd, goalSessionID))
 		if err != nil || goal != nil {
 			t.Fatalf("symlinked goal = (%+v, %v)", goal, err)
 		}
@@ -166,7 +166,7 @@ func TestReadGoalStateCorruptOversizedSymlinkMiskeyedYieldNil(t *testing.T) {
 
 	t.Run("miskeyed threadId", func(t *testing.T) {
 		writeGoalDoc(t, agentDir, cwd, goalSessionID, `{"goal":{"threadId":"another-session","objective":"someone else","status":"active"}}`)
-		goal, err := ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+		goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 		if err != nil || goal != nil {
 			t.Fatalf("miskeyed goal = (%+v, %v)", goal, err)
 		}
@@ -211,7 +211,7 @@ func TestReadGoalStateTruncatesLongObjectives(t *testing.T) {
 		long[i] = 'a'
 	}
 	writeGoalDoc(t, agentDir, cwd, goalSessionID, `{"goal":{"threadId":"`+goalSessionID+`","objective":"`+string(long)+`","status":"active"}}`)
-	goal, err := ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+	goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 	if err != nil || goal == nil {
 		t.Fatalf("goal = %+v, err = %v", goal, err)
 	}
@@ -228,7 +228,7 @@ func TestReadGoalStateTruncatesWithoutSplittingUTF8(t *testing.T) {
 		runes += "골"
 	}
 	writeGoalDoc(t, agentDir, cwd, goalSessionID, `{"goal":{"threadId":"`+goalSessionID+`","objective":"`+runes+`","status":"active"}}`)
-	goal, err := ReadGoalState(t.Context(), agentDir, cwd, goalSessionID)
+	goal, err := ReadGoalState(t.Context(), testAgentDirScope(agentDir, cwd, goalSessionID))
 	if err != nil || goal == nil {
 		t.Fatalf("goal = %+v, err = %v", goal, err)
 	}
@@ -242,7 +242,7 @@ func TestReadGoalStateHonorsContextCancellation(t *testing.T) {
 	writeGoalDoc(t, agentDir, cwd, goalSessionID, `{"goal":{"threadId":"`+goalSessionID+`","objective":"x","status":"active"}}`)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := ReadGoalState(ctx, agentDir, cwd, goalSessionID); err == nil {
+	if _, err := ReadGoalState(ctx, testAgentDirScope(agentDir, cwd, goalSessionID)); err == nil {
 		t.Fatal("cancelled context returned nil error")
 	}
 }
@@ -287,29 +287,3 @@ func TestEqualGoalStateComparesAllProjectedFields(t *testing.T) {
 }
 
 func ptrInt64(v int64) *int64 { return &v }
-
-func TestCodingAgentDirHonorsLegacyAlias(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	def := filepath.Join(home, ".omo", "agent")
-	piDir := filepath.Join(t.TempDir(), "pi-agent")
-
-	t.Run("only PI_", func(t *testing.T) {
-		t.Setenv("OMO_CODING_AGENT_DIR", "")
-		t.Setenv("SENPI_CODING_AGENT_DIR", "")
-		t.Setenv("PI_CODING_AGENT_DIR", piDir)
-		if got := CodingAgentDir(); got != piDir {
-			t.Fatalf("CodingAgentDir() = %q, want %q", got, piDir)
-		}
-	})
-	t.Run("none", func(t *testing.T) {
-		t.Setenv("OMO_CODING_AGENT_DIR", "")
-		t.Setenv("SENPI_CODING_AGENT_DIR", "")
-		t.Setenv("PI_CODING_AGENT_DIR", "")
-		if got := CodingAgentDir(); got != def {
-			t.Fatalf("CodingAgentDir() = %q, want %q", got, def)
-		}
-	})
-}

@@ -49,7 +49,7 @@ func TestManagerCachesUnboundActivityForLiveOverview(t *testing.T) {
 	if len(live) != 1 || live[0].ChatID != "child-durable" || len(live[0].ActivityPair.Task) == 0 {
 		t.Fatalf("live summaries = %+v", live)
 	}
-	initial, unsubscribeExplicit := mgr.SubscribeActivity(false, []string{"child-durable"}, func(Summary, bool) {})
+	initial, unsubscribeExplicit := mgr.SubscribeActivity(false, []string{"child-durable"}, allVisible, func(Summary, bool) {})
 	defer unsubscribeExplicit()
 	if len(initial) != 1 || initial[0].ChatID != "child-durable" {
 		t.Fatalf("explicit subscription initial snapshot = %+v", initial)
@@ -76,10 +76,10 @@ func TestManagerAcquireRemapsOverviewAndRoutesRetiredHandleByDurableID(t *testin
 	}
 
 	explicit := make(chan Summary, 2)
-	_, unsubscribeExplicit := mgr.SubscribeActivity(false, []string{chatID}, func(snapshot Summary, _ bool) { explicit <- snapshot })
+	_, unsubscribeExplicit := mgr.SubscribeActivity(false, []string{chatID}, allVisible, func(snapshot Summary, _ bool) { explicit <- snapshot })
 	defer unsubscribeExplicit()
 	provisionalExplicit := make(chan Summary, 2)
-	_, unsubscribeProvisional := mgr.SubscribeActivity(false, []string{durableID}, func(snapshot Summary, _ bool) { provisionalExplicit <- snapshot })
+	_, unsubscribeProvisional := mgr.SubscribeActivity(false, []string{durableID}, allVisible, func(snapshot Summary, _ bool) { provisionalExplicit <- snapshot })
 	defer unsubscribeProvisional()
 	sess, _, _ := acquire(t, mgr, testChat{id: chatID, cwd: t.TempDir()}, nil)
 	if sess.ID() != durableID {
@@ -389,7 +389,7 @@ func TestExplicitActivitySubscriptionFiltersBeforeManagerQueue(t *testing.T) {
 	publishOverviewForTest(mgr, Summary{ChatID: "other"})
 
 	delivered := make(chan Summary, 1)
-	initial, unsubscribe := mgr.SubscribeActivity(false, []string{"selected"}, func(snapshot Summary, _ bool) {
+	initial, unsubscribe := mgr.SubscribeActivity(false, []string{"selected"}, allVisible, func(snapshot Summary, _ bool) {
 		delivered <- snapshot
 	})
 	defer unsubscribe()
@@ -412,7 +412,7 @@ func TestActivityManagerQueuePropagatesOverflow(t *testing.T) {
 	release := make(chan struct{})
 	overflowed := make(chan struct{}, 1)
 	var once sync.Once
-	_, unsubscribe := mgr.SubscribeActivity(true, nil, func(_ Summary, overflow bool) {
+	_, unsubscribe := mgr.SubscribeActivity(true, nil, allVisible, func(_ Summary, overflow bool) {
 		once.Do(func() {
 			close(started)
 			<-release

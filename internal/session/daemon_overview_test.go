@@ -104,7 +104,7 @@ func TestDaemonOverviewDiskExactCounts(t *testing.T) {
 		}
 	}
 	read := func() *HistoricalActivity {
-		activity, err := ReadHistoricalActivity(t.Context(), cwd, "daemon-durable")
+		activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "daemon-durable"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +160,7 @@ func TestDaemonOverviewDiskDAGCounts(t *testing.T) {
 			map[string]any{"id": "anonymous-node", "state": "running"},
 		},
 	})
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "daemon-durable")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "daemon-durable"))
 	if err != nil {
 		t.Fatal(err)
 	}

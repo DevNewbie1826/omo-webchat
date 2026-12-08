@@ -99,6 +99,13 @@
   background: var(--th-send-hover);
 }
 
+.th-chat-input .th-chat-send-btn:disabled,
+.th-chat-input .th-chat-send-btn:disabled:hover {
+  background: var(--th-disabled-bg);
+  color: var(--th-disabled-fg);
+  cursor: not-allowed;
+}
+
 .th-chat-input .th-btn--danger {
   background: var(--th-error);
   color: var(--th-error-fg);

@@ -153,28 +153,6 @@ type Notification interface {
 	notification()
 }
 
-// GetProtocolInfo is the handshake command; the reply's data payload is a
-// ProtocolInfo.
-type GetProtocolInfo struct{}
-
-func (GetProtocolInfo) commandName() string { return CmdGetProtocolInfo }
-
-// SetClientInfo is the client handshake record: it tells the engine the
-// caller's render width and capability list. On the multi-session daemon
-// path this is how client capabilities travel — a connection's capability
-// set starts empty there, and this session-less record is the only way a
-// connecting client populates it. Sessions the connection opens afterward
-// inherit exactly this list, so the record must precede the first
-// open_session of the connection. Capabilities REPLACE any earlier view
-// for the connection, so every capability the client relies on must be in
-// every record.
-type SetClientInfo struct {
-	Width        int      `json:"width"`
-	Capabilities []string `json:"capabilities"`
-}
-
-func (SetClientInfo) commandName() string { return CmdSetClientInfo }
-
 // OpenSession opens a fresh session rooted at CWD or, when SessionPath is
 // set, resumes the session stored at that file (durable id = file UUID).
 // Observed engine contract: CWD is always sent when known, including on
@@ -380,7 +358,7 @@ func NormalizeQuestionAnswers(answers *map[string]wscontract.QuestionAnswer) *ma
 // sent unchanged — never replaced with a client correlation id. Send it
 // with EncodeNotification.
 type ExtensionUIResponse struct {
-	SessionID string                     `json:"sessionId"`
+	SessionID string                     `json:"sessionId,omitempty"`
 	ID        string                     `json:"id"`
 	Value     json.RawMessage            `json:"value,omitempty"`
 	Answers   *map[string]QuestionAnswer `json:"answers,omitempty"`
@@ -419,14 +397,6 @@ type ClearQueue struct {
 }
 
 func (ClearQueue) commandName() string { return CmdClearQueue }
-
-// ProtocolInfo is the data payload of the get_protocol_info response.
-type ProtocolInfo struct {
-	ProtocolVersion int      `json:"protocolVersion"`
-	ServerVersion   string   `json:"serverVersion"`
-	Capabilities    []string `json:"capabilities"`
-	Mode            string   `json:"mode"`
-}
 
 // SessionState mirrors the durable state inside open_session's data payload.
 // SessionID is the durable UUID stored in SessionFile — distinct from the

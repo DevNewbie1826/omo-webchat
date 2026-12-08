@@ -1,3 +1,4 @@
+// allow: SIZE_OK - startup and teardown share one ordered lifecycle scope.
 package api
 
 import (
@@ -14,13 +15,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DevNewbie1826/omo-webchat/internal/accounts"
 	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
+	"github.com/DevNewbie1826/omo-webchat/internal/engines"
+	"github.com/DevNewbie1826/omo-webchat/internal/identity"
+	"github.com/DevNewbie1826/omo-webchat/internal/oidc"
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
+	"github.com/DevNewbie1826/omo-webchat/internal/privhelper"
 	"github.com/DevNewbie1826/omo-webchat/internal/sendqueue"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wscontract"
 )
 
 var (
@@ -280,6 +287,10 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 			return fmt.Errorf("resolving state directory: %w", err)
 		}
 	}
+	legacyImportReport, err := prepareLegacyImport(stateDir, cfg)
+	if err != nil {
+		return fmt.Errorf("preparing legacy install import: %w", err)
+	}
 	recoveryDaemons := recoveryDaemonLifecycle{logger: logger}
 	ensureCfg := runEnsureConfig(cfg, stateDir)
 	restartBudget, err := omorpc.RestartBudget(ensureCfg)
@@ -320,27 +331,159 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	if err != nil {
 		return fmt.Errorf("opening cursor store: %w", err)
 	}
-	queue, err := sendqueue.Load(filepath.Join(stateDir, "queue-v1.json"))
+	identities, err := openIdentityStore(filepath.Join(stateDir, "identity-v1.json"), cursors)
+	if err != nil {
+		return fmt.Errorf("opening identity store: %w", err)
+	}
+	var sharedRuntime *sharedCredentialRuntime
+	if cfg.MultiUser {
+		sharedRuntime, err = startSharedCredentialRuntime(stateDir, identities, logger)
+		if err != nil {
+			return fmt.Errorf("starting shared credential proxy: %w", err)
+		}
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), daemonStopTimeout)
+			defer cancel()
+			if err := sharedRuntime.Close(shutdownCtx); err != nil {
+				logger.Error("closing shared credential proxy", "err", err)
+			}
+		}()
+	}
+	var (
+		manager        *session.Manager
+		queue          *sendqueue.Store
+		engineFor      func(context.Context, string) (session.Engine, error)
+		enginePool     *engines.Pool
+		accountManager *accounts.Manager
+		supervisor     privhelper.Client
+	)
+	var apiServer *Server
+	var userAccounts UserAccounts
+	var resourceController ResourceController
+	var resourceRestarter ResourceRestarter
+	var projectLifecycleHook projectLifecycle
+	if cfg.MultiUser {
+		supervisor = privhelper.NewClient(cfg.SupervisorSocket)
+		defer func() {
+			if err := supervisor.Close(); err != nil {
+				logger.Error("closing account supervisor client", "err", err)
+			}
+		}()
+		accountConfig := *cfg
+		accountConfig.StateDir = stateDir
+		accountManager, err = accounts.New(identities, supervisor, &accountConfig, logger)
+		if err != nil {
+			return fmt.Errorf("configuring multi-user accounts: %w", err)
+		}
+		accountManager.SetSharedProviderResolver(sharedProviderResolver(sharedRuntime.proxy, logger))
+		if err := accountManager.Startup(ctx); err != nil {
+			return fmt.Errorf("re-materializing multi-user accounts: %w", err)
+		}
+		userAccounts = accountManagerHook{manager: accountManager, identities: identities}
+		resourceController = accountManager
+		var stopEngines func()
+		engineFor, enginePool, stopEngines = startUserEngines(ctx, cfg, userEngineDeps{
+			accounts: accountManager, supervisor: supervisor, identities: identities, cursors: cursors,
+			sharedCredentials: sharedRuntime.store, logger: logger,
+			active: func(client *omorpc.Client) bool { return manager.EngineActive(client, queue.HasBacklog) },
+			engineChanged: func(userID string, engine *engines.Engine) {
+				if apiServer != nil {
+					apiServer.engineChanged(userID, engine)
+				}
+			},
+		})
+		resourceRestarter = enginePool
+		projectLifecycleHook, err = (projectLifecycleRuntime{
+			context: ctx, accounts: accountManager, enginePool: enginePool, cursors: cursors, identities: identities,
+		}).start()
+		if err != nil {
+			return err
+		}
+		defer stopEngines()
+	}
+	queue, err = sendqueue.Load(filepath.Join(stateDir, "queue-v1.json"))
 	if err != nil {
 		return fmt.Errorf("opening send queue: %w", err)
 	}
-	manager := session.NewManager(session.Config{
-		Client: ensured.Client, Store: (*wsbridge.CursorStore)(cursors), NoticeDir: filepath.Join(cursors.StateDir(), "notices"),
+	manager = session.NewManager(session.Config{
+		Client: ensured.Client, EngineFor: engineFor, Store: (*wsbridge.CursorStore)(cursors), NoticeDir: filepath.Join(cursors.StateDir(), "notices"),
 		DialAttach: func(ctx context.Context) (*omorpc.Client, error) {
 			return omorpc.DialWithConfig(ctx, ensured.Client.SocketPath(), omorpc.Config{NoReconnect: true, EventBuffer: 1024})
 		},
 	})
-	var apiServer *Server
-	bridge := wsbridge.New(wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
+	var bridge *wsbridge.Handler
+	var providerLogins *ProviderLoginManager
+	if cfg.MultiUser {
+		providerLogins = NewProviderLoginManager(ctx, ProviderLoginManagerConfig{
+			Acquire: providerEngineAcquirer(enginePool, identities),
+			Broadcast: func(userID string, frame wscontract.ServerFrame) {
+				if bridge != nil {
+					bridge.BroadcastProviderFrame(userID, frame)
+				}
+			},
+			Recompose: func(changeCtx context.Context, userID string) error {
+				if err := accountManager.ComposeSettings(changeCtx, userID); err != nil {
+					return err
+				}
+				_, _, err := enginePool.RequestRestart(changeCtx, userID)
+				return err
+			},
+		})
+	}
+	var providerAnswer func(context.Context, wsbridge.ProviderPromptAnswer) error
+	if providerLogins != nil {
+		providerAnswer = providerLogins.Answer
+	}
+	bridge = newRunWebSocketBridge(func() *Server { return apiServer }, identities, wsbridge.Config{Context: ctx, Manager: manager, Store: cursors, SendQueue: queue, MultiUser: cfg.MultiUser, ServerVersionFunc: ensured.Client.ServerVersion, Logger: logger,
+		ProviderAnswer: providerAnswer,
+		AgentDirFor: func(chat cursorstore.Chat) (string, error) {
+			if apiServer == nil {
+				return "", errors.New("API server is not initialized")
+			}
+			return apiServer.agentDirForChat(chat)
+		},
 		PrepareChatVersion: func(c context.Context, wsID, chatID string) (uint64, error) {
 			return apiServer.prepareChatVersion(c, wsID, chatID)
 		},
-		ChatVersion: func(id string) uint64 { return apiServer.chatLifecycleVersion(id) }})
-	sessions := auth.NewSessionStore(ctx, cfg.Password, logger)
-	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger)
-	stopWatcher := apiServer.startRPCWatcher(ensured.Client)
+		PrepareProjectOpen: func(c context.Context, request wsbridge.ProjectOpenRequest) error {
+			return apiServer.prepareProjectChatOpen(c, request)
+		},
+		ChatVersion: func(id string) uint64 { return apiServer.chatLifecycleVersion(id) },
+		PublicURL:   cfg.PublicURL,
+	})
+	var sessionOptions []auth.Option
+	if cfg.OIDCIssuer != "" {
+		sessionOptions = append(sessionOptions, auth.WithAbsoluteCap(auth.SessionAbsoluteCap))
+	}
+	sessions := auth.NewSessionStore(ctx, cfg.Password, logger, sessionOptions...)
+	closeRevokedSockets(cfg, sessions, bridge)
+	authorizer := identity.NewAuthorizer(identities, func(projectID string) bool {
+		_, err := cursors.GetWorkspace(projectID)
+		return err == nil
+	})
+	options := []Option{
+		WithIdentity(identities, authorizer), WithLegacyImportReport(legacyImportReport),
+		WithUserAccounts(userAccounts), WithEnginePool(enginePool), WithSupervisor(supervisor),
+		WithResourceController(resourceController, resourceRestarter), WithProjectLifecycle(projectLifecycleHook),
+	}
+	if sharedRuntime != nil {
+		options = append(options, WithSharedCredentials(sharedRuntime.store))
+	}
+	if providerLogins != nil {
+		options = append(options, WithProviderLoginManager(providerLogins))
+	}
+	apiServer = New(ctx, cfg, cursors, sessions, manager, bridge, logger, options...)
+	stopWatcher := apiServer.configureEngineRuntime(cfg, enginePool, engineRestartRuntime{
+		budget: restartBudget, restart: engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget), watcher: ensured.Client,
+	})
 	defer stopWatcher()
 	apiServer.queue = queue
+	if cfg.OIDCIssuer != "" {
+		if apiServer.oidc, err = newOIDCLogin(cfg, logger, oidc.Clock{}); err != nil {
+			return fmt.Errorf("configuring OIDC sign-in: %w", err)
+		}
+		go apiServer.oidc.rp.Run(ctx)
+	}
 	// The restart sequence never calls Stop: closing the shared client is
 	// terminal for every chat. Owned supervisor groups are stopped; an engine
 	// serving this server's socket is also retired by process group when its
@@ -348,13 +491,18 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	// confirms the retiring group is gone before a successor may spawn on the
 	// same client. Restart refuses with ErrDaemonNotOwned if the successor is
 	// not owned by this server.
-	apiServer.restartEngine = engineRestarterWithBudget(&recoveryDaemons, ensured.Client, restartBudget)
-
 	var cleanup sync.Once
 	cleanupAll := func() {
 		cleanup.Do(func() {
 			cancelRun()
 			stopWatcher()
+			if providerLogins != nil {
+				providerCtx, cancelProvider := context.WithTimeout(context.Background(), daemonStopTimeout)
+				if err := providerLogins.Shutdown(providerCtx); err != nil {
+					logger.Error("closing provider login flows", "err", err)
+				}
+				cancelProvider()
+			}
 			bridge.CloseConnections()
 			managerCtx, cancelManager := context.WithTimeout(context.Background(), 5*time.Second)
 			if e := manager.CloseAll(managerCtx); e != nil {
@@ -391,4 +539,26 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		return fmt.Errorf("http server: %w", err)
 	}
 	return nil
+}
+
+func openIdentityStore(path string, cursors *cursorstore.Store) (*identity.Store, error) {
+	_, statErr := os.Stat(path)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		return nil, fmt.Errorf("inspecting %s: %w", path, statErr)
+	}
+	store, err := identity.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if errors.Is(statErr, os.ErrNotExist) {
+		workspaces := cursors.ListWorkspaces()
+		projectIDs := make([]string, 0, len(workspaces))
+		for _, workspace := range workspaces {
+			projectIDs = append(projectIDs, workspace.ID)
+		}
+		if err := store.BootstrapLocalAdmin(projectIDs, cursors.GetLayout()); err != nil {
+			return nil, fmt.Errorf("bootstrapping %s: %w", path, err)
+		}
+	}
+	return store, nil
 }

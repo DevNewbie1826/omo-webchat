@@ -1,8 +1,9 @@
-import { ApiError, apiJson, apiVoid, qs } from "../../lib/api";
+import { ApiError, apiJson, apiResponse, apiVoid, qs } from "../../lib/api";
 import { isRecord } from "../../lib/chatWsParseFields";
 import { parseDagDigest, parseTaskDigest, type DagDigest, type TaskDigest } from "./activityDigest";
 
 export type ChatProvider = "omo";
+export type WorkspaceRole = "owner" | "editor" | "follower";
 
 export interface ProviderStatus {
   readonly id: ChatProvider;
@@ -20,6 +21,10 @@ export interface Terminal {
   readonly id: string;
   readonly name: string;
   readonly provider: ChatProvider;
+  readonly canDelete?: boolean;
+  /** Effective user account that runs messages for this chat. */
+  readonly engineOwner?: string;
+  readonly engineOwnerName?: string;
 }
 
 export interface ChatSessionRef {
@@ -28,6 +33,12 @@ export interface ChatSessionRef {
   readonly wsId: string;
   readonly cwd: string;
   readonly provider: ChatProvider;
+  readonly engineOwner?: string;
+  readonly engineOwnerName?: string;
+  readonly role?: WorkspaceRole;
+  readonly onAccessRemoved?: () => void;
+  readonly followersCanReadFiles?: boolean;
+  readonly onRoleChange?: (role: WorkspaceRole) => void;
 }
 
 export interface Workspace {
@@ -35,6 +46,16 @@ export interface Workspace {
   readonly name: string;
   readonly path: string;
   readonly chats: readonly Terminal[];
+  /** Enabled users with effective access to this project. */
+  readonly participants?: readonly WorkspaceParticipant[];
+  readonly role?: WorkspaceRole;
+  readonly accessRemoved?: boolean;
+  readonly followersCanReadFiles?: boolean;
+}
+
+export interface WorkspaceParticipant {
+  readonly id: string;
+  readonly name: string;
 }
 
 /** One entry of GET /api/sessions/live: a live session plus its latest raw
@@ -124,15 +145,17 @@ export function mergeWorkspaceSessions(items: readonly WorkspaceSession[]): read
 
 /** Explicit App activation only; not a transport bind or preparation request. */
 export async function touchWorkspaceSession(wsId: string, chatId: string): Promise<number> {
-  const response = await apiJson<unknown>(
+  const response = await apiResponse(
     `/api/workspaces/${encodeURIComponent(wsId)}/chats/${encodeURIComponent(chatId)}/touch`,
     { method: "POST" },
   );
-  if (typeof response !== "object" || response === null || !("recencyMs" in response)
-    || typeof response.recencyMs !== "number" || !Number.isSafeInteger(response.recencyMs) || response.recencyMs < 0) {
-    throw new ApiError(200, "Invalid session recency response", response);
+  if (response.status === 204) return 0;
+  const body: unknown = await response.json();
+  if (typeof body !== "object" || body === null || !("recencyMs" in body)
+    || typeof body.recencyMs !== "number" || !Number.isSafeInteger(body.recencyMs) || body.recencyMs < 0) {
+    throw new ApiError(response.status, "Invalid session recency response", body);
   }
-  return response.recencyMs;
+  return body.recencyMs;
 }
 
 /**
@@ -233,4 +256,20 @@ export async function renameWorkspace(id: string, name: string): Promise<Workspa
     method: "PATCH",
     body: { name },
   });
+}
+
+export interface ChatTakeoverResult {
+  readonly id: string;
+  readonly engineOwner: string;
+}
+
+export async function takeOverChat(wsId: string, chatId: string): Promise<ChatTakeoverResult> {
+  const path = `/api/workspaces/${encodeURIComponent(wsId)}/chats/${encodeURIComponent(chatId)}/takeover`;
+  const result: unknown = await apiJson<unknown>(path, { method: "POST" });
+  if (!isRecord(result)
+    || typeof result["id"] !== "string" || result["id"].length === 0
+    || typeof result["engineOwner"] !== "string" || result["engineOwner"].length === 0) {
+    throw new ApiError(200, "Invalid chat takeover response", result);
+  }
+  return { id: result["id"], engineOwner: result["engineOwner"] };
 }

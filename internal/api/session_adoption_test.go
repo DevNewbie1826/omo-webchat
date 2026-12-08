@@ -27,6 +27,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc/omorpctest"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge/testsupport"
 )
 
 func writeAdoptableDiskSession(t *testing.T, agentDir, cwd, id, name string) string {
@@ -72,7 +73,7 @@ func adoptWorkspaceSession(t *testing.T, s *Server, wsID string, body any) *http
 	r := httptest.NewRequest(http.MethodPost, "/api/workspaces/"+wsID+"/sessions/adopt", bytes.NewReader(raw))
 	r.SetPathValue("wsId", wsID)
 	w := httptest.NewRecorder()
-	s.handleAdoptWorkspaceSession(w, r)
+	guardedRoute(t, s, "POST /api/workspaces/{wsId}/sessions/adopt")(w, r)
 	return w
 }
 
@@ -156,7 +157,7 @@ func TestLegacyChatCreateRequiresAdoptionBeforeProviderOpen(t *testing.T) {
 	sessionStore := auth.NewSessionStore(t.Context(), "pw", logger)
 	var server *Server
 	bridge := wsbridge.New(wsbridge.Config{
-		Context: t.Context(), Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger,
+		Context: t.Context(), Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, Principal: testsupport.LocalAdminForTests, Authorize: testsupport.AllowAllForTests,
 		PrepareChatVersion: func(ctx context.Context, wsID, chatID string) (uint64, error) {
 			return server.prepareChatVersion(ctx, wsID, chatID)
 		},
@@ -173,7 +174,7 @@ func TestLegacyChatCreateRequiresAdoptionBeforeProviderOpen(t *testing.T) {
 		daemon.Stop()
 	})
 
-	token, err := sessionStore.Create(t.Context())
+	token, err := sessionStore.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +236,7 @@ func TestAdoptionHTTPToBridgePreservesOriginalThroughCompletedTurn(t *testing.T)
 	sessionStore := auth.NewSessionStore(t.Context(), "pw", logger)
 	var server *Server
 	bridge := wsbridge.New(wsbridge.Config{
-		Context: t.Context(), Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger,
+		Context: t.Context(), Manager: manager, Store: store, ServerVersion: client.ServerVersion(), Logger: logger, Principal: testsupport.LocalAdminForTests, Authorize: testsupport.AllowAllForTests,
 		PrepareChatVersion: func(ctx context.Context, wsID, chatID string) (uint64, error) {
 			return server.prepareChatVersion(ctx, wsID, chatID)
 		},
@@ -252,7 +253,7 @@ func TestAdoptionHTTPToBridgePreservesOriginalThroughCompletedTurn(t *testing.T)
 		daemon.Stop()
 	})
 
-	token, err := sessionStore.Create(t.Context())
+	token, err := sessionStore.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -983,7 +984,10 @@ func TestAdoptExistingChatReturnsProvenanceDestinationAfterTurnAppend(t *testing
 	agentDir := t.TempDir()
 	t.Setenv("OMO_CODING_AGENT_DIR", agentDir)
 	sourcePath := writeAdoptableDiskSession(t, agentDir, ws.Path, "durable-existing-drift", "")
-	source, ok := findDiskSession(ws.Path, "durable-existing-drift", sourcePath)
+	source, ok, err := findDiskSession(agentDir, ws.Path, "durable-existing-drift", sourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok {
 		t.Fatal("source missing from disk catalog")
 	}

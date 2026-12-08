@@ -116,13 +116,18 @@ describe("FileEditor close request handling", () => {
     vi.restoreAllMocks();
   });
 
-  function renderEditor(onClose: () => void, requestClose?: { readonly id: number; readonly target: "browser" }): void {
+  function renderEditor(
+    onClose: () => void,
+    requestClose?: { readonly id: number; readonly target: "browser" },
+    readOnly = false,
+  ): void {
     act(() => {
       root.render(
         <I18nContext.Provider value={i18n}>
           <FileEditor
             path="/work/file.txt"
             name="file.txt"
+            readOnly={readOnly}
             onClose={onClose}
             notify={() => undefined}
             {...(requestClose ? { requestClose } : {})}
@@ -187,5 +192,30 @@ describe("FileEditor close request handling", () => {
       save?.click();
     });
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not write a dirty buffer after access changes to read-only", async () => {
+    const onClose = vi.fn();
+    vi.mocked(fsWrite).mockClear();
+    renderEditor(onClose);
+    await act(async () => undefined);
+
+    const editable = container.querySelector<HTMLTextAreaElement>(".th-editor-area");
+    if (!editable) throw new Error("File editor textarea is missing");
+    act(() => setEditorValue(editable, "changed"));
+
+    renderEditor(onClose, undefined, true);
+    await act(async () => undefined);
+
+    const readOnlyEditor = container.querySelector<HTMLTextAreaElement>(".th-editor-area");
+    if (!readOnlyEditor) throw new Error("Read-only file editor textarea is missing");
+    expect(readOnlyEditor.readOnly).toBe(true);
+    expect(container.querySelector(".th-editor-dirty")).not.toBeNull();
+    expect(container.querySelector(".th-editor-save")).toBeNull();
+
+    await act(async () => {
+      readOnlyEditor.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }));
+    });
+    expect(fsWrite).not.toHaveBeenCalled();
   });
 });

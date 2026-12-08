@@ -1,4 +1,5 @@
-// Package auth implements password login, session tokens, and brute-force protection.
+// Package auth implements password login, user-bound session tokens, request
+// principals, and brute-force protection.
 package auth
 
 import (
@@ -9,15 +10,23 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 )
 
 const (
-	// CookieName is the session cookie name.
+	// CookieName is the session cookie name when the public URL is not https.
 	CookieName = "th_session"
+	// SecureCookieName is the session cookie name behind an https public URL:
+	// the __Host- prefix makes browsers require Secure, Path=/ and no Domain.
+	SecureCookieName = "__Host-th_session"
 	// SessionTTL is the sliding lifetime of a session token.
 	SessionTTL = 24 * time.Hour
+	// SessionAbsoluteCap is the lifetime ceiling of a session token in sso-dev
+	// and multi-user modes: activity renews the sliding TTL but never extends a
+	// token past this age. Password-only mode keeps the sliding-only lifetime.
+	SessionAbsoluteCap = 30 * 24 * time.Hour
 
 	tokenBytes  = 32
 	maxFailures = 10
@@ -29,6 +38,8 @@ const (
 )
 
 type session struct {
+	userID    string
+	createdAt time.Time
 	expiresAt time.Time
 }
 
@@ -38,76 +49,180 @@ type failureRecord struct {
 	bannedUntil    time.Time
 }
 
-// SessionStore issues and validates session tokens, and tracks login failures per IP.
+// Option configures a SessionStore.
+type Option func(*storeOptions)
+
+type storeOptions struct {
+	absoluteCap time.Duration
+}
+
+// WithAbsoluteCap limits every token to at most d after creation, even while it
+// is actively used. sso-dev and multi-user modes pass SessionAbsoluteCap;
+// password-only mode passes nothing and keeps the sliding-only lifetime.
+func WithAbsoluteCap(d time.Duration) Option {
+	return func(o *storeOptions) {
+		o.absoluteCap = d
+	}
+}
+
+// SessionStore issues and validates session tokens bound to a user, and tracks
+// login failures per IP.
 type SessionStore struct {
 	passwordHash [sha256.Size]byte
-	logger       *slog.Logger
-	now          func() time.Time
+	// passwordSet is false in SSO deployments started without --password:
+	// the hash of "" would otherwise accept an empty submission.
+	passwordSet bool
+	logger      *slog.Logger
+	now         func() time.Time
+	absoluteCap time.Duration
 
 	mu       sync.Mutex
 	sessions map[string]session
+	byUser   map[string]map[string]struct{}
 	failures map[string]*failureRecord
+	onRevoke []func(tokens []string, userID string)
 }
 
 // NewSessionStore creates a store for the given access password and starts a
 // janitor goroutine that stops when ctx is cancelled.
-func NewSessionStore(ctx context.Context, password string, logger *slog.Logger) *SessionStore {
-	return newSessionStore(ctx, password, logger, time.Now)
+func NewSessionStore(ctx context.Context, password string, logger *slog.Logger, opts ...Option) *SessionStore {
+	return newSessionStore(ctx, password, logger, time.Now, opts...)
 }
 
-func newSessionStore(ctx context.Context, password string, logger *slog.Logger, now func() time.Time) *SessionStore {
+func newSessionStore(ctx context.Context, password string, logger *slog.Logger, now func() time.Time, opts ...Option) *SessionStore {
+	var options storeOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&options)
+		}
+	}
 	s := &SessionStore{
 		passwordHash: sha256.Sum256([]byte(password)),
+		passwordSet:  password != "",
 		logger:       logger,
 		now:          now,
+		absoluteCap:  options.absoluteCap,
 		sessions:     make(map[string]session),
+		byUser:       make(map[string]map[string]struct{}),
 		failures:     make(map[string]*failureRecord),
 	}
 	go s.janitor(ctx)
 	return s
 }
 
-// Create issues a new random token valid for SessionTTL.
-func (s *SessionStore) Create(ctx context.Context) (string, error) {
+// Create issues a new random token bound to userID and valid for SessionTTL.
+func (s *SessionStore) Create(ctx context.Context, userID string) (string, error) {
 	raw := make([]byte, tokenBytes)
 	if _, err := rand.Read(raw); err != nil {
 		return "", fmt.Errorf("generating session token: %w", err)
 	}
 	token := hex.EncodeToString(raw)
 	s.mu.Lock()
-	s.sessions[token] = session{expiresAt: s.now().Add(SessionTTL)}
+	now := s.now()
+	s.sessions[token] = session{userID: userID, createdAt: now, expiresAt: now.Add(SessionTTL)}
+	if s.byUser[userID] == nil {
+		s.byUser[userID] = make(map[string]struct{})
+	}
+	s.byUser[userID][token] = struct{}{}
 	s.mu.Unlock()
 	return token, nil
 }
 
-// Validate reports whether token is live and extends its TTL (sliding expiry).
-func (s *SessionStore) Validate(token string) bool {
+// Validate reports whether token is live and extends its sliding TTL. It
+// returns the user the token is bound to and rejects tokens past the configured
+// absolute cap.
+func (s *SessionStore) Validate(token string) (userID string, ok bool) {
 	if token == "" {
-		return false
+		return "", false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess, ok := s.sessions[token]
-	if !ok || s.now().After(sess.expiresAt) {
-		delete(s.sessions, token)
-		return false
+	if !ok {
+		return "", false
 	}
-	sess.expiresAt = s.now().Add(SessionTTL)
+	now := s.now()
+	if now.After(sess.expiresAt) || s.pastAbsoluteCap(sess, now) {
+		s.forgetLocked(token, sess.userID)
+		return "", false
+	}
+	sess.expiresAt = now.Add(SessionTTL)
 	s.sessions[token] = sess
-	return true
+	return sess.userID, true
 }
 
-// Revoke invalidates a token.
+func (s *SessionStore) pastAbsoluteCap(sess session, now time.Time) bool {
+	return s.absoluteCap > 0 && now.After(sess.createdAt.Add(s.absoluteCap))
+}
+
+func (s *SessionStore) forgetLocked(token, userID string) {
+	delete(s.sessions, token)
+	if tokens := s.byUser[userID]; tokens != nil {
+		delete(tokens, token)
+		if len(tokens) == 0 {
+			delete(s.byUser, userID)
+		}
+	}
+}
+
+// Revoke invalidates a token and notifies the OnRevoke hooks once.
 func (s *SessionStore) Revoke(token string) {
 	s.mu.Lock()
-	delete(s.sessions, token)
+	sess, ok := s.sessions[token]
+	if !ok {
+		s.mu.Unlock()
+		return
+	}
+	s.forgetLocked(token, sess.userID)
+	hooks := slices.Clone(s.onRevoke)
 	s.mu.Unlock()
+	notifyRevoked(hooks, []string{token}, sess.userID)
+}
+
+// RevokeUser invalidates every token bound to userID, returns them sorted, and
+// notifies the OnRevoke hooks once with the whole batch.
+func (s *SessionStore) RevokeUser(userID string) []string {
+	s.mu.Lock()
+	tokens := make([]string, 0, len(s.byUser[userID]))
+	for token := range s.byUser[userID] {
+		tokens = append(tokens, token)
+		delete(s.sessions, token)
+	}
+	delete(s.byUser, userID)
+	hooks := slices.Clone(s.onRevoke)
+	s.mu.Unlock()
+	if len(tokens) == 0 {
+		return tokens
+	}
+	slices.Sort(tokens)
+	notifyRevoked(hooks, tokens, userID)
+	return tokens
+}
+
+// OnRevoke registers a hook that runs after tokens are revoked, outside the
+// store lock and in registration order.
+func (s *SessionStore) OnRevoke(hook func(tokens []string, userID string)) {
+	if hook == nil {
+		return
+	}
+	s.mu.Lock()
+	s.onRevoke = append(s.onRevoke, hook)
+	s.mu.Unlock()
+}
+
+func notifyRevoked(hooks []func(tokens []string, userID string), tokens []string, userID string) {
+	for _, hook := range hooks {
+		hook(slices.Clone(tokens), userID)
+	}
 }
 
 // Authenticate atomically checks the ban state and records the result of one
 // password attempt. It returns whether the password was accepted and whether
 // the IP was already banned.
 func (s *SessionStore) Authenticate(ip, candidate string) (authenticated, banned bool) {
+	if !s.passwordSet {
+		return false, false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -165,8 +280,8 @@ func (s *SessionStore) purgeExpired() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for token, sess := range s.sessions {
-		if now.After(sess.expiresAt) {
-			delete(s.sessions, token)
+		if now.After(sess.expiresAt) || s.pastAbsoluteCap(sess, now) {
+			s.forgetLocked(token, sess.userID)
 		}
 	}
 	for ip, rec := range s.failures {

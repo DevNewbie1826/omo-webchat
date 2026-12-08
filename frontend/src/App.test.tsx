@@ -159,4 +159,69 @@ describe("App unauthorized handling", () => {
     expect(container.querySelector(".th-login")).not.toBeNull();
     expect(container.querySelector('[data-testid="sidebar"]')).toBeNull();
   });
+
+  it("keeps the checked identity in App state and passes it to the Sidebar", async () => {
+    emptyState.checkAuth.mockResolvedValue({
+      userId: "u-ada",
+      displayName: "Ada Lovelace",
+      admin: false,
+      mode: "sso-dev",
+    });
+
+    await renderIntoRoot(root, <App />);
+
+    const sidebar = container.querySelector('[data-testid="sidebar"]');
+    expect(sidebar?.getAttribute("data-user-id")).toBe("u-ada");
+    expect(sidebar?.getAttribute("data-user-name")).toBe("Ada Lovelace");
+  });
+});
+
+describe("App invite route", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    ({ container, root } = prepareAppEmptyState());
+  });
+
+  afterEach(() => {
+    teardownAppEmptyState({ container, root });
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("keeps the invitation path and token through the signed-out SSO route", async () => {
+    emptyState.checkAuth.mockResolvedValue(null);
+    emptyState.getAuthMethods.mockResolvedValue({ oidc: true, password: false });
+    window.history.replaceState(null, "", "/invite/link-token");
+    await renderIntoRoot(root, <App />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const sso = container.querySelector<HTMLAnchorElement>(".th-login-sso");
+    expect(sso).not.toBeNull();
+    const url = new URL(sso?.href ?? "", window.location.origin);
+    expect(url.searchParams.get("return_to")).toBe("/invite/link-token");
+    expect(url.searchParams.get("invite")).toBe("link-token");
+  });
+
+  it("routes a signed-in app visit through invitation redemption", async () => {
+    emptyState.apiJson.mockImplementation(async (path: string) => {
+      if (path === "/api/invites/redeem") return { projectId: "project-1", role: "editor" };
+      return [];
+    });
+    window.history.replaceState(null, "", "/invite/link-token");
+    await renderIntoRoot(root, <App />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(emptyState.apiJson).toHaveBeenCalledWith(
+      "/api/invites/redeem",
+      expect.objectContaining({ method: "POST", body: { token: "link-token" } }),
+    );
+    expect(container.textContent).toContain("Project access added as Editor.");
+  });
 });

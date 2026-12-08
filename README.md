@@ -262,6 +262,12 @@ own, without an update, when the engine has been running for a long time.
 
 Binds to loopback (`127.0.0.1`) by default and has no in-process TLS — put a TLS reverse proxy in front when binding off loopback. Session tokens are memory-only, so a restart requires a new login.
 
+## Multi-user mode
+
+A team can share one server. People sign in through your OpenID Connect provider and each gets their own Linux account, home directory and omo engine inside a single container. Projects and teams share work through owner, editor and follower roles. Multi-user mode runs on Linux, from the container image, and needs a TLS reverse proxy in front.
+
+The [multi-user guide](docs/multi-user.md) covers deployment with `docker-compose.example.yml`, identity provider setup, roles, the threat model, and importing an existing single-user install.
+
 ## Other install options
 
 Running with `bunx`/`npx` above is recommended. To install the binary directly or build from source, see below.

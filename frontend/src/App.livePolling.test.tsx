@@ -124,7 +124,12 @@ describe("App live-session polling", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    vi.mocked(checkAuth).mockResolvedValue(true);
+    vi.mocked(checkAuth).mockResolvedValue({
+      userId: "local",
+      displayName: "Local admin",
+      admin: true,
+      mode: "password",
+    });
     vi.mocked(apiJson).mockImplementation(async (path: string, options?: RequestOptions) => {
       if (path === "/api/sessions/live") {
         const base = deferred<{ readonly sessions: readonly string[] }>();

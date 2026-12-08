@@ -16,6 +16,10 @@ const (
 )
 
 func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
+	if pickerRestricted(r.Context()) {
+		s.handlePickerBrowse(w, r)
+		return
+	}
 	dir, err := s.resolvePath(r.URL.Query().Get("path"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

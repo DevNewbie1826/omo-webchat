@@ -30,7 +30,7 @@ func openWorkspaceSession(t *testing.T, server *Server, wsID string, body any) *
 	r := httptest.NewRequest(http.MethodPost, "/api/workspaces/"+wsID+"/sessions/open", bytes.NewReader(raw))
 	r.SetPathValue("wsId", wsID)
 	w := httptest.NewRecorder()
-	server.handleOpenWorkspaceSession(w, r)
+	guardedRoute(t, server, "POST /api/workspaces/{wsId}/sessions/open")(w, r)
 	return w
 }
 

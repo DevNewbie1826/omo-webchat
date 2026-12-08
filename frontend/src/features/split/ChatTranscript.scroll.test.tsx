@@ -30,8 +30,10 @@ it("ends virtualizer scroll intent at native scrollend before another owner rece
   try {
     act(() => root.render(<ChatTranscript items={[]} streaming="" thinking="" toolCalls={{}}
       doneReason={null} error="" restoreVersion={0} focused={false} historyLoaded />));
+    const scrollport = container.querySelector<HTMLDivElement>(".th-chat-scrollport");
     const body = container.querySelector<HTMLDivElement>(".th-chat-body");
-    if (!body) throw new Error("missing transcript scroll owner");
+    if (!scrollport || !body) throw new Error("missing transcript scroll region");
+    expect(scrollport).toBe(body);
     Object.defineProperties(body, {
       scrollTop: { configurable: true, writable: true, value: 300 },
       scrollHeight: { configurable: true, value: 2000 },

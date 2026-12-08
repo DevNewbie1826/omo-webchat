@@ -25,12 +25,20 @@
   align-items: center;
   gap: var(--th-space-1);
   padding: 0 var(--th-space-2);
-  font-size: var(--th-type-micro-size);
+  font-size: var(--th-type-secondary-size);
   font-weight: var(--th-weight-emphasize);
-  line-height: var(--th-type-micro-line);
-  letter-spacing: var(--th-type-micro-tracking);
+  line-height: var(--th-type-secondary-line);
+  letter-spacing: var(--th-type-secondary-tracking);
   color: var(--th-muted);
   white-space: nowrap;
+}
+
+.th-empty .th-home-live-label {
+  font-size: var(--th-type-secondary-size);
+  line-height: var(--th-type-secondary-line);
+  letter-spacing: var(--th-type-secondary-tracking);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Same soft count pill as the sidebar's .th-sidebar-live-count. */

@@ -123,7 +123,7 @@ func TestHandleMakeDirMapsMissingParentToNotFound(t *testing.T) {
 func TestMkdirRouteCreatesDirectoryWhenAuthenticated(t *testing.T) {
 	s, _, ws := newChatCreateTestServer(t)
 	s.cfg.Root = ws.Path
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatalf("creating session: %v", err)
 	}

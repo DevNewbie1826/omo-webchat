@@ -45,7 +45,7 @@ func TestChatActivityEndpointIsProtectedCatalogScopedAndStageEightShaped(t *test
 		t.Fatalf("unauthorized status = %d", unauthorized.Code)
 	}
 
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestChatActivityLargeShelfReturnsBoundedSingleSnapshots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestChatActivityTreatsOptionalStoreFilesAsAbsent(t *testing.T) {
 	if err := store.SaveChat(chat); err != nil {
 		t.Fatal(err)
 	}
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestChatActivityTreatsOptionalStoreFilesAsAbsent(t *testing.T) {
 
 func TestChatActivityRejectsUnconfinedCatalogPaths(t *testing.T) {
 	server, store, ws := newChatCreateTestServer(t)
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestChatActivityTreatsGlobMetacharactersLiterally(t *testing.T) {
 	if err := store.SaveChat(chat); err != nil {
 		t.Fatal(err)
 	}
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

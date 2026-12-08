@@ -309,12 +309,12 @@ describe("root view-transition timing", () => {
     expect(body).toContain("animation-timing-function: var(--th-ease-out)");
   });
 
-  it("keeps the universal reduced-motion policy and zeroes the root pseudos", () => {
+  it("keeps the universal opacity policy and times the root fades", () => {
     const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]+)\}\s*$/)?.[1] ?? "";
-    expect(reduced).toContain("animation: none !important");
-    expect(reduced).toContain("transition: none !important");
+    expect(reduced).not.toContain("animation: none !important");
+    expect(reduced).toContain("transition-property: opacity, color, background-color, border-color, box-shadow, fill, stroke !important");
     expect(reduced).toContain("::view-transition-old(root)");
     expect(reduced).toContain("::view-transition-new(root)");
-    expect(reduced).toMatch(/animation-duration:\s*0s\s*!important/);
+    expect(reduced).toMatch(/animation-duration:\s*var\(--th-dur-fast\)\s*!important/);
   });
 });

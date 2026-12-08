@@ -1,0 +1,106 @@
+.th-modal#th-resources-dialog {
+  width: min(900px, calc(100vw - 2 * var(--th-space-4)));
+  max-width: 900px;
+  height: min(800px, calc(var(--th-vh-unit, 1dvh) * 100 - var(--th-space-6) - var(--th-space-6)));
+}
+
+.th-resources {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  max-height: inherit;
+  flex-direction: column;
+}
+
+.th-resources-header {
+  flex: none;
+  padding: var(--th-space-6) var(--th-space-12) var(--th-space-3) var(--th-space-6);
+}
+
+.th-resources-header h2 {
+  margin: 0;
+  color: var(--th-text);
+  font-size: var(--th-type-display-size);
+  font-weight: var(--th-weight-emphasize);
+  line-height: var(--th-type-title-line);
+  letter-spacing: var(--th-type-title-tracking);
+  overflow-wrap: anywhere;
+}
+
+.th-resources-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--th-space-2);
+  overflow-x: auto;
+  margin-top: var(--th-space-4);
+  padding: 0 0 var(--th-space-2);
+  border-bottom: 1px solid var(--th-border);
+  scrollbar-width: thin;
+}
+
+.th-resources-tab {
+  display: flex;
+  min-width: max-content;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--th-space-2);
+  padding: var(--th-space-2) var(--th-space-3);
+  border: 0;
+  border-radius: var(--th-radius-sm);
+  background: transparent;
+  color: var(--th-text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+
+.th-resources-tab[aria-selected="true"] {
+  background: var(--th-active);
+  color: var(--th-text);
+  font-weight: var(--th-weight-emphasize);
+}
+
+.th-resources-role {
+  color: var(--th-muted);
+  font-size: var(--th-type-secondary-size);
+  font-weight: var(--th-weight-read);
+}
+
+.th-resources-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--th-space-3);
+  overflow-y: auto;
+  padding: 0 var(--th-space-6) var(--th-space-6);
+  scrollbar-color: var(--th-muted) var(--th-surface-overlay);
+  scrollbar-width: thin;
+}
+
+.th-resources-body > [role="tabpanel"] {
+  min-width: 0;
+}
+
+.th-resources-body > [role="tabpanel"][hidden] {
+  display: none;
+}
+
+.th-resource-scope-panel {
+  min-width: 0;
+}
+
+.th-resource-npm-form {
+  padding-top: var(--th-space-3);
+  border-top: 1px solid var(--th-border);
+}
+
+@media (max-width: 600px) {
+  .th-resources-header {
+    padding-left: var(--th-space-4);
+  }
+
+  .th-resources-body {
+    padding-right: var(--th-space-4);
+    padding-left: var(--th-space-4);
+  }
+}

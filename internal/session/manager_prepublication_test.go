@@ -95,7 +95,7 @@ func TestPR197AcquirePreservesPrepublicationActivity(t *testing.T) {
 				t.Fatal("test did not replace durable identity")
 			}
 			barrier := make(chan Summary, 1)
-			_, unsubscribe := mgr.SubscribeActivity(false, []string{"ingestion-barrier"}, func(s Summary, _ bool) { barrier <- s })
+			_, unsubscribe := mgr.SubscribeActivity(false, []string{"ingestion-barrier"}, allVisible, func(s Summary, _ bool) { barrier <- s })
 			defer unsubscribe()
 			emitUnboundActivity(d, durableID, activitySnapshotOrder[0], map[string]any{
 				"tasks": []any{map[string]any{"task_id": "before-publication", "status": "running"}},
@@ -125,7 +125,7 @@ func TestPR197AcquirePreservesPrepublicationActivity(t *testing.T) {
 			if !pending || retired || !ok || summary.TaskDigest == nil || len(summary.TaskDigest.Tasks) != 1 {
 				t.Errorf("prepublication activity lost: cached=%v retired=%v summary=%+v", pending, retired, summary)
 			}
-			initial, stop := mgr.SubscribeActivity(false, []string{chat.id}, func(Summary, bool) {})
+			initial, stop := mgr.SubscribeActivity(false, []string{chat.id}, allVisible, func(Summary, bool) {})
 			stop()
 			if len(initial) != 1 || initial[0].DurableSessionID != durableID || initial[0].TaskDigest == nil || len(initial[0].TaskDigest.Tasks) != 1 {
 				t.Fatalf("replacement WS initial rows = %+v", initial)

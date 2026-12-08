@@ -8,6 +8,7 @@ import type {
 	ChatServerFrame,
 	CommandEntry,
 } from "../../lib/chatWs";
+import type { AccessChangedFrame } from "../../lib/contract/types_gen";
 import type { ChatSessionRef } from "../workspace/workspace";
 import { ChatComposer } from "./ChatComposer";
 import { ChatPane } from "./ChatPane";
@@ -147,18 +148,30 @@ export function renderChatPane(
 	root: Root,
 	session: ChatSessionRef = chatSession,
 	i18nValue: I18nValue = i18n,
-): { deliver: (frame: ChatServerFrame) => void; sent: ChatClientFrame[] } {
+): {
+  deliver: (frame: ChatServerFrame) => void;
+  deliverAccessChanged: (frame: AccessChangedFrame) => void;
+  sent: ChatClientFrame[];
+  closeCount: () => number;
+  paneCloseCount: () => number;
+} {
 	let deliver: ((frame: ChatServerFrame) => void) | undefined;
+  let deliverAccessChanged: ((frame: AccessChangedFrame) => void) | undefined;
 	const sent: ChatClientFrame[] = [];
+	let closeCount = 0;
+	let paneCloseCount = 0;
 	const connect: ChatConnector = (handlers) => {
 		deliver = handlers.onFrame;
+    deliverAccessChanged = handlers.onAccessChanged;
 		handlers.onOpen?.();
 		return {
 			send: vi.fn((frame: ChatClientFrame) => {
 				sent.push(frame);
 				return true;
 			}),
-			close: vi.fn(),
+			close: vi.fn(() => {
+				closeCount += 1;
+			}),
 		};
 	};
 	act(() => {
@@ -170,7 +183,7 @@ export function renderChatPane(
 					splitEnabled={false}
 					onFocus={() => undefined}
 					onSplit={() => undefined}
-					onClose={() => undefined}
+					onClose={() => { paneCloseCount += 1; }}
 					onOpenSidebar={() => undefined}
 					connect={connect}
 					notify={() => undefined}
@@ -178,7 +191,13 @@ export function renderChatPane(
 			</I18nContext.Provider>,
 		);
 	});
-	return { deliver: (frame) => deliver?.(frame), sent };
+  return {
+    deliver: (frame) => deliver?.(frame),
+    deliverAccessChanged: (frame) => deliverAccessChanged?.(frame),
+    sent,
+    closeCount: () => closeCount,
+    paneCloseCount: () => paneCloseCount,
+  };
 }
 
 export function renderTwoChatComposers(

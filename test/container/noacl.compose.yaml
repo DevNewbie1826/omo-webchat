@@ -1,0 +1,33 @@
+services:
+  webchat:
+    image: omo-webchat:row37-noacl
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      TH_PASSWORD: ${TEST_PASSWORD}
+      TH_PUBLIC_URL: http://127.0.0.1:28180
+      TH_OIDC_ISSUER: http://fakeidp:9999
+      TH_OIDC_CLIENT_ID: row37-client
+      TH_OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      TH_ROOT: /projects
+      TH_STATE_DIR: /var/lib/omo-webchat
+      TH_HOMES_DIR: /home/omo
+      TH_SUPERVISOR_SOCKET: /run/omo-webchat/supervisor.sock
+      TH_UID_RANGE: 20000-59999
+    command: ["--admin-emails", "row37-admin@example.test", "--registration", "open"]
+    volumes:
+      - state:/var/lib/omo-webchat
+      - homes:/home/omo
+      - projects:/projects
+
+volumes:
+  state:
+  homes:
+  # ramfs has no xattr support, so POSIX ACLs cannot be applied to /projects.
+  projects:
+    driver: local
+    driver_opts:
+      type: ramfs
+      device: ramfs

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
+import { ApiError } from "../../lib/api";
+import { isRecord } from "../../lib/chatWsParseFields";
 import { ModalDialog } from "../../components/ModalDialog";
 import { IconAlert } from "../../components/icons";
 import { createWorkspace } from "./workspace";
@@ -24,7 +26,9 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
   const [nameTouched, setNameTouched] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
-  const picker = useFolderPicker(open);
+  const [folderChanged, setFolderChanged] = useState(false);
+  const [discardPending, setDiscardPending] = useState(false);
+  const picker = useFolderPicker(open, () => setFolderChanged(true));
   const creatingRef = useRef(false);
   const createGeneration = useRef(0);
 
@@ -35,6 +39,8 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
       setStep(1);
       setName("");
       setNameTouched(false);
+      setFolderChanged(false);
+      setDiscardPending(false);
       creatingRef.current = false;
       setCreating(false);
       setError("");
@@ -44,11 +50,24 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
     creatingRef.current = false;
   }, [open]);
 
-  const closeWizard = useCallback((): void => {
+  const finishClose = useCallback((): void => {
     createGeneration.current += 1;
     creatingRef.current = false;
     onClose();
   }, [onClose]);
+
+  const closeWizard = useCallback((): void => {
+    if (creatingRef.current) return;
+    if (discardPending) {
+      setDiscardPending(false);
+      return;
+    }
+    if (name.length > 0 || step > 1 || folderChanged) {
+      setDiscardPending(true);
+      return;
+    }
+    finishClose();
+  }, [discardPending, finishClose, folderChanged, name, step]);
 
   const create = async (): Promise<void> => {
     const path = picker.selected;
@@ -61,10 +80,13 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
       const ws = await createWorkspace(name.trim(), path);
       if (generation !== createGeneration.current) return;
       onCreated(ws);
-      closeWizard();
+      finishClose();
     } catch (err) {
       if (generation !== createGeneration.current) return;
-      setError(err instanceof Error ? err.message : t("wizard.createError"));
+      const responseCode = err instanceof ApiError && isRecord(err.body) ? err.body["code"] : undefined;
+      setError(responseCode === "path_overlap"
+        ? t("wizard.pathOverlapError")
+        : `${t("wizard.createError")} ${t("wizard.createErrorNext")}`);
     } finally {
       if (generation === createGeneration.current) {
         creatingRef.current = false;
@@ -79,12 +101,32 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
     setStep(2);
   };
   return (
-    <ModalDialog open={open} onClose={closeWizard} labelledBy="th-wizard-title" closeLabel={t("common.close")}>
+    <ModalDialog
+      open={open}
+      onClose={closeWizard}
+      labelledBy={discardPending ? "th-wizard-discard-title" : "th-wizard-title"}
+      closeLabel={t("common.close")}
+    >
+      {discardPending ? (
+        <div className="th-confirm">
+          <h2 id="th-wizard-discard-title" className="th-confirm-title">{t("wizard.discardTitle")}</h2>
+          <p className="th-confirm-message">{t("wizard.discardMessage")}</p>
+          <div className="th-confirm-actions">
+            <button type="button" className="th-btn th-btn--ghost th-wizard-discard-cancel" onClick={() => setDiscardPending(false)}>
+              {t("wizard.cancel")}
+            </button>
+            <button type="button" className="th-btn th-btn--danger th-wizard-discard-confirm" onClick={finishClose}>
+              {t("wizard.discardConfirm")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
       <WorkspaceWizardHeader step={step} />
 
       <div className="th-wizard-body">
         {error.length > 0 && (
-          <div className="th-alert th-alert--error" role="alert" style={{ marginBottom: 14 }}>
+          <div className="th-alert th-alert--error" role="alert" style={{ marginBottom: "var(--th-space-4)" }}>
             <IconAlert size={15} />
             <span>{error}</span>
           </div>
@@ -106,7 +148,7 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
       </div>
 
       <div className="th-wizard-foot">
-        <button type="button" className="th-btn th-btn--ghost" onClick={closeWizard}>
+        <button type="button" className="th-btn th-btn--ghost" disabled={creating} onClick={closeWizard}>
           {t("wizard.cancel")}
         </button>
         <div className="th-wizard-foot-spacer" />
@@ -146,6 +188,8 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
           </button>
         )}
       </div>
+        </>
+      )}
     </ModalDialog>
   );
 }
@@ -165,7 +209,7 @@ export interface FolderPickerState {
   readonly reload: () => void;
 }
 
-function useFolderPicker(active: boolean): FolderPickerState {
+function useFolderPicker(active: boolean, onNavigate: () => void): FolderPickerState {
   const { t } = useT();
   const [data, setData] = useState<FsBrowse | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -205,7 +249,10 @@ function useFolderPicker(active: boolean): FolderPickerState {
     };
   }, [active, selected, tick, t]);
 
-  const navigate = useCallback((path: string) => setSelected(path), []);
+  const navigate = useCallback((path: string) => {
+    onNavigate();
+    setSelected(path);
+  }, [onNavigate]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   return { data, selected, loading, error, navigate, reload };

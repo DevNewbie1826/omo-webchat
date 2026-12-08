@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/DevNewbie1826/omo-webchat/internal/fileid"
 	"github.com/DevNewbie1826/omo-webchat/internal/fileio"
-	"github.com/DevNewbie1826/omo-webchat/internal/omorpc"
 )
 
 const (
@@ -53,14 +53,6 @@ type storedGoalState struct {
 	} `json:"goal"`
 }
 
-// CodingAgentDir resolves the coding-agent state directory via omorpc.CodingAgentDir.
-// Observed engine behavior - an explicit directory wins over the default,
-// several legacy variable spellings are read with first defined winning,
-// default is ~/.omo/agent.
-func CodingAgentDir() string {
-	return omorpc.CodingAgentDir()
-}
-
 // SessionDirNameForCwd encodes an absolute working directory the way omo
 // names per-cwd folders under <agentDir>/sessions/: remove one leading slash,
 // replace slashes, backslashes and colons with "-", then wrap with "--".
@@ -94,11 +86,14 @@ func GoalStatePath(agentDir, cwd, sessionID string) (string, bool) {
 // oversized, corrupt, concurrently replaced, or miskeyed files yield
 // (nil, nil): the goal is optional chrome, never an error surface. Only
 // context cancellation is reported as an error.
-func ReadGoalState(ctx context.Context, agentDir, cwd, sessionID string) (*GoalState, error) {
-	goal, _, err := ReadGoalStateSnapshot(ctx, agentDir, cwd, sessionID)
+func ReadGoalState(ctx context.Context, scope AgentDirScope) (*GoalState, error) {
+	goal, _, err := ReadGoalStateSnapshot(ctx, scope)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
+		}
+		if errors.Is(err, os.ErrPermission) {
+			return nil, err
 		}
 		return nil, nil
 	}
@@ -111,11 +106,11 @@ var errGoalStateTransient = errors.New("goal state changed while being read")
 // document that could not be read stably. On success, info identifies the
 // exact file version that produced goal; info is nil only when the path is
 // absent. A valid document with no projectable goal returns (nil, info, nil).
-func ReadGoalStateSnapshot(ctx context.Context, agentDir, cwd, sessionID string) (*GoalState, os.FileInfo, error) {
+func ReadGoalStateSnapshot(ctx context.Context, scope AgentDirScope) (*GoalState, os.FileInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	path, ok := GoalStatePath(agentDir, cwd, sessionID)
+	path, ok := GoalStatePath(scope.AgentDir, scope.CWD, scope.DurableSessionID)
 	if !ok {
 		return nil, nil, nil
 	}
@@ -123,7 +118,10 @@ func ReadGoalStateSnapshot(ctx context.Context, agentDir, cwd, sessionID string)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
 	}
-	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() > maxGoalStateBytes {
+	if err != nil {
+		return nil, nil, fmt.Errorf("stat goal state: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() > maxGoalStateBytes {
 		return nil, nil, errGoalStateTransient
 	}
 	var stored storedGoalState
@@ -134,7 +132,7 @@ func ReadGoalStateSnapshot(ctx context.Context, agentDir, cwd, sessionID string)
 		}
 		return nil, nil, errGoalStateTransient
 	}
-	if stored.Goal == nil || stored.Goal.ThreadID != sessionID || stored.Goal.Objective == "" {
+	if stored.Goal == nil || stored.Goal.ThreadID != scope.DurableSessionID || stored.Goal.Objective == "" {
 		return nil, stableInfo, nil
 	}
 	objective, truncated := truncateObjective(stored.Goal.Objective)

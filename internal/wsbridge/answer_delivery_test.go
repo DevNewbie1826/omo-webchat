@@ -82,7 +82,7 @@ func newAnswerDeliveryHarness(t *testing.T) *inPlaceBridgeHarness {
 		t.Fatal(err)
 	}
 	manager := session.NewManager(session.Config{Client: client, Store: (*CursorStore)(store)})
-	bridge := New(Config{Manager: manager, Store: store})
+	bridge := New(Config{Manager: manager, Store: store, Principal: LocalAdminForTests, Authorize: AllowAllForTests})
 	server := httptest.NewServer(bridge)
 	t.Cleanup(func() { server.Close(); _ = manager.CloseAll(context.Background()); _ = client.Close() })
 	return &inPlaceBridgeHarness{store: store, manager: manager, bridge: bridge, server: server}

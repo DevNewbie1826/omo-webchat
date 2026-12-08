@@ -1,3 +1,8 @@
+if (import.meta.env.DEV && import.meta.env["VITE_DISABLE_REACT_DEVTOOLS"] !== "1") {
+  void import("react-grab");
+  void import("react-scan");
+}
+
 import { createRoot } from "react-dom/client";
 import { AppRoot } from "./AppRoot";
 /* Pretendard Variable (SIL OFL 1.1, vendored under src/fonts/pretendard):
@@ -27,6 +32,7 @@ import "./styles/login.css";
 import "./styles/confirm-dialog.css";
 import "./styles/new-chat-dialog.css";
 import "./styles/chat-pane.css";
+import "./styles/project-access.css";
 import "./styles/chat-transcript.css";
 import "./styles/chat-composer.css";
 import "./styles/tool-card.css";
@@ -34,6 +40,7 @@ import "./styles/approval-dock.css";
 import "./styles/question-window.css";
 import "./styles/ask-user.css";
 import "./styles/activity-shelf.css";
+import "./styles/mobile-type.css";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {

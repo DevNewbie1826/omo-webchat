@@ -51,7 +51,7 @@ func TestDagCompleteCancelledEmptyCatalog(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err := ReadDagCatalog(ctx, cwd, "parent")
+	_, err := ReadDagCatalog(ctx, testAgentDirScope("", cwd, "parent"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled read error=%v want context.Canceled", err)
 	}

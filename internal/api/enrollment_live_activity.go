@@ -10,6 +10,10 @@ import (
 
 // Disk I/O runs on the watcher goroutine, never under the manager mutex.
 func (s *Server) applyEnrollmentLive(ctx context.Context, snapshot []rpcwatch.Session) {
+	s.applyEnrollmentLiveOwned(ctx, snapshot, nil)
+}
+
+func (s *Server) applyEnrollmentLiveOwned(ctx context.Context, snapshot []rpcwatch.Session, owners map[string]string) {
 	if s.manager == nil {
 		return
 	}
@@ -24,6 +28,9 @@ func (s *Server) applyEnrollmentLive(ctx context.Context, snapshot []rpcwatch.Se
 		s.chatLifecycleMu.Lock()
 		chat, resolved := s.cursors.ChatForDurable(live.DurableSessionID)
 		eligible := resolved && !s.chatDeleting[chat.ID] && !s.cursors.EnrollmentDeleted(live.DurableSessionID)
+		if owner := owners[live.DurableSessionID]; eligible && owner != "" {
+			eligible = chat.EngineOwner == owner || chat.CreatedBy == owner
+		}
 		s.chatLifecycleMu.Unlock()
 		if !eligible {
 			continue
@@ -31,7 +38,15 @@ func (s *Server) applyEnrollmentLive(ctx context.Context, snapshot []rpcwatch.Se
 		next := session.DaemonSession{DurableSessionID: live.DurableSessionID, Status: live.Status}
 		if !bound[chat.ID] && !bound[live.DurableSessionID] {
 			readCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			activity, err := session.ReadHistoricalActivity(readCtx, chat.CWD, live.DurableSessionID)
+			agentDir, err := s.agentDirForChat(chat)
+			if err != nil {
+				s.logger.Debug("resolving daemon activity owner directory", "chat_id", chat.ID, "err", err)
+				cancel()
+				continue
+			}
+			activity, err := session.ReadHistoricalActivity(readCtx, session.AgentDirScope{
+				AgentDir: agentDir, CWD: chat.CWD, DurableSessionID: live.DurableSessionID,
+			})
 			cancel()
 			if err == nil {
 				next.Activity = &activity

@@ -46,7 +46,7 @@ func writeDagCatalogRun(t *testing.T, cwd, filename, runID, updatedAt string) {
 
 func dagCatalogRunIDs(t *testing.T, cwd string) []string {
 	t.Helper()
-	entries, err := ReadDagCatalog(t.Context(), cwd, "parent")
+	entries, err := ReadDagCatalog(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatalf("ReadDagCatalog: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestReadDagCatalogMissingUpdatedAtSortsLast(t *testing.T) {
 }
 
 func TestReadDagCatalogEmptyStoreIsEmpty(t *testing.T) {
-	entries, err := ReadDagCatalog(t.Context(), t.TempDir(), "parent")
+	entries, err := ReadDagCatalog(t.Context(), testAgentDirScope(t.TempDir(), t.TempDir(), "parent"))
 	if err != nil {
 		t.Fatalf("absent store error=%v", err)
 	}

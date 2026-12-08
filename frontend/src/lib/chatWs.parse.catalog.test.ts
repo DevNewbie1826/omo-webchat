@@ -82,6 +82,63 @@ describe("parseChatServerFrame", () => {
     expect(parseChatServerFrame({ ...base, historyComplete: "yes" })).toBeNull();
   });
 
+  it("extracts a leading user attribution envelope and strips it from displayed text", () => {
+    const frame = parseChatServerFrame({
+      type: "entries",
+      sessionId: "c1",
+      entries: [{
+        type: "message",
+        id: "entry-1",
+        message: { role: "user", content: "⟦from:B|u-b⟧\nhello", timestamp: 1 },
+      }],
+      final: true,
+    });
+    expect(frame).toMatchObject({
+      type: "entries",
+      entries: [{
+      authorId: "u-b",
+      authorName: "B",
+      message: { role: "user", content: "hello" },
+      }],
+    });
+  });
+
+  it("leaves user entries without a leading attribution envelope unchanged", () => {
+    const frame = parseChatServerFrame({
+      type: "entries",
+      sessionId: "c1",
+      entries: [{
+        type: "message",
+        id: "entry-2",
+        authorId: "forged-user",
+        authorName: "Forged",
+        message: { role: "user", content: "hello ⟦from:B|u-b⟧", timestamp: 1 },
+      }],
+      final: true,
+    });
+    expect(frame).toEqual({
+      type: "entries",
+      sessionId: "c1",
+      final: true,
+      entries: [{
+      type: "message",
+      id: "entry-2",
+      message: { role: "user", content: "hello ⟦from:B|u-b⟧", timestamp: 1 },
+      }],
+    });
+  });
+
+  it("preserves a queued author's identity from queue frames", () => {
+    const frame = parseChatServerFrame({
+      type: "queue",
+      sessionId: "c1",
+      revision: 1,
+      items: [{ id: "q1", text: "queued", hasImage: false, createdAt: 1, authorId: "u-b" }],
+      engine: { pendingMessageCount: 0, ordered: [] },
+    });
+    expect(frame).toMatchObject({ type: "queue", items: [{ authorId: "u-b" }] });
+  });
+
   it("keeps the real Omo command fields (syntax, sourceInfo) and drops location", () => {
     const frame = parseChatServerFrame({
       type: "commands",

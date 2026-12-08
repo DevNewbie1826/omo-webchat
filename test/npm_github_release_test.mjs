@@ -56,6 +56,11 @@ async function setup(t) {
 }
 test('GitHub draft holds exact assets until complete; accepted disconnect resumes without replacing bytes', { timeout: 120_000 }, async (t) => {
   const { ctx, state, m, deliver } = await setup(t);
+  assert.deepEqual(m.githubReleaseAssets.map((asset) => path.basename(asset.file)), [
+    'omo-webchat_supervisor_linux_amd64.tar.gz',
+    'omo-webchat_supervisor_linux_arm64.tar.gz',
+  ]);
+  assert.equal(m.packages.length, 7);
   state.failure = 3;
   await assert.rejects(deliver(), /fetch failed/);
   assert.equal(state.release.draft, true);
@@ -63,9 +68,9 @@ test('GitHub draft holds exact assets until complete; accepted disconnect resume
   await deliver();
   assert.equal(state.release.draft, false);
   assert.equal(state.release.prerelease, true);
-  assert.equal(state.release.assets.length, 9);
+  assert.equal(state.release.assets.length, 11);
   for (const asset of state.release.assets) {
-    const record = m.archives.find((a) => path.basename(a.file) === asset.name);
+    const record = [...m.archives, ...m.githubReleaseAssets].find((a) => path.basename(a.file) === asset.name);
     assert.deepEqual(state.bytes.get(asset.id), await fs.readFile(path.join(ctx.out, record.file)));
   }
   const writes = state.requests.filter((r) => r.method !== 'GET').length;
@@ -75,7 +80,7 @@ test('GitHub draft holds exact assets until complete; accepted disconnect resume
 test('GitHub last existing asset byte mismatch prevents all writes', { timeout: 120_000 }, async (t) => {
   const { state, deliver } = await setup(t);
   await deliver();
-  state.bytes.set(9, Buffer.from('different immutable bytes'));
+  state.bytes.set(state.release.assets.at(-1).id, Buffer.from('different immutable bytes'));
   state.requests.length = 0;
   await assert.rejects(deliver(), /asset integrity mismatch/);
   assert.equal(state.requests.some((r) => r.method !== 'GET'), false);

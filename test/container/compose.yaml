@@ -1,0 +1,88 @@
+services:
+  webchat:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: "no"
+    ports:
+      - "127.0.0.1:28180:8080"
+      - "127.0.0.1:28199:18799"
+    environment:
+      TH_PASSWORD: ${TEST_PASSWORD}
+      TH_PUBLIC_URL: http://127.0.0.1:28180
+      TH_OIDC_ISSUER: http://fakeidp:9999
+      TH_OIDC_CLIENT_ID: row37-client
+      TH_OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      TH_ROOT: /projects
+      TH_STATE_DIR: /var/lib/omo-webchat
+      TH_HOMES_DIR: /home/omo
+      TH_SUPERVISOR_SOCKET: /run/omo-webchat/supervisor.sock
+      TH_UID_RANGE: 20000-59999
+    command: ["--admin-emails", "row37-admin@example.test", "--registration", "open", "--engine-idle", "5m"]
+    volumes:
+      - state:/var/lib/omo-webchat
+      - homes:/home/omo
+      - projects:/projects
+      - ../spike/rpc-probe.mjs:/row37/rpc-probe.mjs:ro
+      - ./hold-fifo.mjs:/row37/hold-fifo.mjs:ro
+      - ./wait-state.mjs:/row37/wait-state.mjs:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=0755
+      - /var/tmp:rw,noexec,nosuid,nodev,mode=0755
+      - /run/lock:rw,noexec,nosuid,nodev,mode=0755
+      - /dev/shm:rw,noexec,nosuid,nodev,mode=0755
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "Promise.all([fetch('http://127.0.0.1:8080/api/auth/methods'), fetch('http://127.0.0.1:8080/api/auth/oidc/login', { redirect: 'manual' })]).then(async ([m, l]) => { const methods = await m.json(); process.exit(m.ok && methods.oidc === true && l.status === 302 ? 0 : 1); }).catch(() => process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 5s
+    depends_on:
+      fakeidp:
+        condition: service_healthy
+
+  fakeidp:
+    build:
+      context: ../..
+      dockerfile: test/container/fakeidp.Dockerfile
+    restart: "no"
+    ports:
+      - "127.0.0.1:28181:9999"
+    environment:
+      FAKEIDP_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:9999/.well-known/openid-configuration').then(async r => { const body = await r.json(); process.exit(r.ok && body.issuer === 'http://fakeidp:9999' ? 0 : 1); }).catch(() => process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 2s
+
+  fake-model:
+    build:
+      context: ../..
+      dockerfile: test/fakemodel/Dockerfile
+    network_mode: "service:webchat"
+    restart: "no"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:18799/__health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 2s
+
+volumes:
+  state:
+  homes:
+  projects:

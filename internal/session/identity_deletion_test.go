@@ -65,7 +65,7 @@ func TestPR197DeletionFencesActivityAfterMetadataRemoval(t *testing.T) {
 			if after := ingest("deleted-durable"); after.ChatID != "" {
 				t.Errorf("deleted durable resurrected after retirement: %+v", after)
 			}
-			initial, stop := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+			initial, stop := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 			stop()
 			for _, rows := range [][]Summary{initial, mgr.LiveSummaries()} {
 				for _, row := range rows {

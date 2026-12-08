@@ -208,7 +208,7 @@ func restartInPlaceBridge(t *testing.T, prior *inPlaceBridgeHarness, queue *send
 		t.Fatal(err)
 	}
 	manager := session.NewManager(session.Config{Client: client, Store: (*CursorStore)(prior.store), RetryBackoff: time.Millisecond})
-	bridge := New(Config{Manager: manager, Store: prior.store, SendQueue: queue})
+	bridge := New(Config{Manager: manager, Store: prior.store, SendQueue: queue, Principal: LocalAdminForTests, Authorize: AllowAllForTests})
 	server := httptest.NewServer(bridge)
 	h := &inPlaceBridgeHarness{daemon: prior.daemon, store: prior.store, manager: manager, bridge: bridge, server: server, path: prior.path}
 	t.Cleanup(func() {

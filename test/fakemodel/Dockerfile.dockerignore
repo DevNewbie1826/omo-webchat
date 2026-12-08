@@ -1,0 +1,4 @@
+**
+!test
+!test/fakemodel
+!test/fakemodel/fake-model.mjs

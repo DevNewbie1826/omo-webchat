@@ -214,6 +214,22 @@ describe("QueuePanel", () => {
     expect(engineRows[0]?.querySelectorAll("button")).toHaveLength(0);
   });
 
+  it("shows engine queue attribution beside clean queued text", () => {
+    render({
+      engine: engineOf(1, [{
+        text: "engine queued text",
+        mode: "steer",
+        authorId: "u-alice",
+        authorName: "Alice",
+      }]),
+    });
+    act(() => header()?.click());
+
+    const text = container.querySelector<HTMLElement>(".th-queue-row--engine .th-queue-text");
+    expect(text?.textContent).toBe("Alice: engine queued text");
+    expect(text?.getAttribute("title")).toBe("Alice: engine queued text");
+  });
+
   it("shows the complete parked steer original in the expanded engine row", () => {
     // The status strip's inspect dialog is retired: the expanded queue panel
     // is the record, so a long parked steer must read in full there. jsdom

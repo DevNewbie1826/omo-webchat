@@ -19,7 +19,7 @@ func systemUpdateRequest(t *testing.T, s *Server, ctx context.Context, body stri
 	r := httptest.NewRequest(http.MethodPost, "/api/system/update", strings.NewReader(body)).WithContext(ctx)
 	r.Header.Set("Content-Type", "application/json")
 	if authenticated {
-		token, err := s.sessions.Create(t.Context())
+		token, err := s.sessions.Create(t.Context(), "local")
 		if err != nil {
 			t.Fatal(err)
 		}

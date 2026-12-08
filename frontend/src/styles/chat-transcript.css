@@ -3,18 +3,7 @@
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  /* Keep one tool target inspectable in a fixed-band deficit. The existing
-     auxiliary shell scrolls this minimum slot along with the shelves. */
   min-height: var(--th-space-12);
-  overflow: clip;
-}
-
-.th-chat-body {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  padding: var(--th-space-5) 0;
   overflow-x: hidden;
   overflow-y: auto;
   overflow-anchor: none;
@@ -22,13 +11,22 @@
   scrollbar-gutter: stable both-edges;
 }
 
-.th-chat-body::-webkit-scrollbar {
+.th-chat-scrollport::-webkit-scrollbar {
   width: 6px;
 }
 
-.th-chat-body::-webkit-scrollbar-thumb {
+.th-chat-scrollport::-webkit-scrollbar-thumb {
   border-radius: 3px;
   background: var(--th-border-strong);
+}
+
+.th-chat-transcript-content {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: var(--th-space-5) 0;
+  overflow: visible;
 }
 
 .th-chat-content,
@@ -147,8 +145,41 @@
   justify-content: flex-end;
 }
 
+.th-chat-row--user.th-chat-row--attributed {
+  flex-wrap: wrap;
+}
+
 .th-chat-row--assistant {
   justify-content: flex-start;
+}
+
+.th-chat-author-chip {
+  display: flex;
+  flex: 0 0 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--th-space-1);
+  margin-bottom: var(--th-space-1);
+  color: var(--th-muted);
+  font-size: var(--th-type-secondary-size);
+  line-height: var(--th-type-secondary-line);
+  user-select: none;
+}
+
+.th-chat-author-icon {
+  display: inline-flex;
+}
+
+.th-chat-author-name {
+  overflow-wrap: anywhere;
+}
+
+.th-chat-author-status--former {
+  padding: 0 var(--th-space-1);
+  border-radius: var(--th-radius-pill);
+  background: var(--th-warning-bg);
+  color: var(--th-warning);
 }
 
 /* Server advisories render as distinct bordered system blocks inside the
@@ -551,7 +582,7 @@
    rows beneath it recede rather than being hard-clipped. The 44px hit area
    and the wide inline-end placement above stay untouched. */
 @container chat-pane (max-width: 600px) {
-  .th-chat-scrollport:has(> .th-chat-scroll-bottom) > .th-chat-body {
+   .th-chat-scrollport:has(> .th-chat-scroll-bottom) > .th-chat-transcript-content {
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--th-space-11) - var(--th-space-4)), transparent);
     mask-image: linear-gradient(to bottom, #000 calc(100% - var(--th-space-11) - var(--th-space-4)), transparent);
   }

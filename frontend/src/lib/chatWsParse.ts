@@ -2,11 +2,13 @@ import type { ChatServerFrame } from "./chatWs";
 import { parseFallbackApprovalFrame } from "./chatWsParseFallback";
 import type { EntryAppendedFrame } from "./chatWs";
 import { parseConversationFrame } from "./chatWsParseConversation";
-import { isRecord, optString, reqString, sanitizeJson } from "./chatWsParseFields";
+import { parseAttributionText } from "./chatWsParseAttribution";
+import { isRecord, optString, optStringArray, reqBoolean, reqString, sanitizeJson } from "./chatWsParseFields";
 import { parseLifecycleFrame } from "./chatWsParseLifecycle";
 import { parseSessionFrame } from "./chatWsParseSession";
 import { parseTodoFrame } from "./chatWsParseTodo";
 import { parseServerFrame, SERVER_FRAME_TYPES } from "./contract/types_gen";
+import type { ProviderLoginFrame, ProviderPromptFrame } from "./contract/types_gen";
 
 export { sanitizeJson } from "./chatWsParseFields";
 
@@ -28,8 +30,18 @@ export { sanitizeJson } from "./chatWsParseFields";
  */
 
 const SESSION_FRAME_TYPES: ReadonlySet<string> = new Set(
-  SERVER_FRAME_TYPES.filter((type) => type !== "hello"),
+  SERVER_FRAME_TYPES.filter((type) =>
+    type !== "hello" && type !== "access.changed"
+    && type !== "provider.login" && type !== "provider.prompt"),
 );
+
+export function parseChatProviderFrame(msg: unknown): ProviderLoginFrame | ProviderPromptFrame | null {
+  const validated = parseServerFrame(msg);
+  if (!isRecord(validated)) return null;
+  const type = validated["type"];
+  if (type !== "provider.login" && type !== "provider.prompt") return null;
+  return parseProviderFrame(type, validated);
+}
 
 export function parseChatServerFrame(msg: unknown): ChatServerFrame | null {
   // Server-classified announcements must bypass both strict and fallback asks.
@@ -48,11 +60,11 @@ export function parseChatServerFrame(msg: unknown): ChatServerFrame | null {
     const sessionId = reqString(msg, "sessionId");
     const id = reqString(msg, "id");
     const role = reqString(msg, "role");
-    const textPrefix = reqString(msg, "textPrefix");
+    const rawTextPrefix = reqString(msg, "textPrefix");
     const parentId = msg["parentId"];
     const bindingId = optString(msg, "bindingId");
     if (
-      sessionId === null || id === null || role === null || textPrefix === null
+      sessionId === null || id === null || role === null || rawTextPrefix === null
       || (parentId !== null && typeof parentId !== "string")
       || bindingId === null
     ) return null;
@@ -62,7 +74,7 @@ export function parseChatServerFrame(msg: unknown): ChatServerFrame | null {
       id,
       parentId,
       role,
-      textPrefix,
+      textPrefix: parseAttributionText(rawTextPrefix)?.text ?? rawTextPrefix,
       ...(bindingId === undefined ? {} : { bindingId }),
     } satisfies EntryAppendedFrame;
   }
@@ -114,6 +126,53 @@ export function parseChatServerFrame(msg: unknown): ChatServerFrame | null {
     case "error":
     case "notice":
       return parseLifecycleFrame(type, validated, sessionId);
+    default:
+      return null;
+  }
+}
+
+function parseProviderFrame(
+  type: string,
+  record: Record<string, unknown>,
+): ProviderLoginFrame | ProviderPromptFrame | null {
+  switch (type) {
+    case "provider.login": {
+      const provider = reqString(record, "provider");
+      const success = reqBoolean(record, "success");
+      if (provider === null || provider === "" || success === null) return null;
+      return { type, provider, success };
+    }
+    case "provider.prompt": {
+      const provider = reqString(record, "provider");
+      const requestId = reqString(record, "requestId");
+      const kind = parseProviderPromptKind(reqString(record, "kind"));
+      const message = reqString(record, "message");
+      const options = optStringArray(record, "options");
+      if (
+        provider === null || provider === "" || requestId === null || requestId === ""
+        || kind === null || message === null || options === null
+      ) return null;
+      return {
+        type,
+        provider,
+        requestId,
+        kind,
+        message,
+        ...(options === undefined ? {} : { options }),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+function parseProviderPromptKind(value: string | null): ProviderPromptFrame["kind"] | null {
+  switch (value) {
+    case "text":
+    case "secret":
+    case "manual_code":
+    case "select":
+      return value;
     default:
       return null;
   }

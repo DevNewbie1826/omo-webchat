@@ -4,17 +4,27 @@ import { useTheme } from "../app-config";
 import { IconActivity, IconPower, IconSettings } from "./icons";
 import { FONT_PRESETS, FONT_SIZE_MAX, FONT_SIZE_MIN } from "../lib/font";
 import { THEME_OPTIONS } from "../lib/theme";
+import type { AuthUser } from "../features/auth/auth";
 
 export interface SettingsMenuProps {
   readonly onOpenStats: () => void;
   readonly onOpenEngineRestart: () => void;
+  readonly onOpenAdminConsole?: () => void;
+  readonly user?: AuthUser | null;
 }
 
-export function SettingsMenu({ onOpenStats, onOpenEngineRestart }: SettingsMenuProps) {
+export function SettingsMenu({
+  onOpenStats,
+  onOpenEngineRestart,
+  onOpenAdminConsole,
+  user = null,
+}: SettingsMenuProps) {
   const { t, lang, setLang, font, setFont, fontSize, setFontSize } = useT();
   const { theme, setTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
+  const isAdmin = user?.admin === true;
+  const canOpenAdminConsole = isAdmin && user?.mode !== "password" && onOpenAdminConsole !== undefined;
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -131,28 +141,45 @@ export function SettingsMenu({ onOpenStats, onOpenEngineRestart }: SettingsMenuP
 
           <div className="th-settings-divider" />
 
-          <button
-            type="button"
-            className="th-settings-item"
-            onClick={() => {
-              setSettingsOpen(false);
-              onOpenStats();
-            }}
-          >
-            <IconActivity size={14} />
-            <span>{t("settings.systemStats")}</span>
-          </button>
-          <button
-            type="button"
-            className="th-settings-item"
-            onClick={() => {
-              setSettingsOpen(false);
-              onOpenEngineRestart();
-            }}
-          >
-            <IconPower size={14} />
-            <span>{t("settings.engineRestart")}</span>
-          </button>
+          {canOpenAdminConsole ? (
+            <button
+              type="button"
+              className="th-settings-item"
+              onClick={() => {
+                setSettingsOpen(false);
+                onOpenAdminConsole();
+              }}
+            >
+              <IconSettings size={14} />
+              <span>{t("admin.menu")}</span>
+            </button>
+          ) : null}
+          {isAdmin ? (
+            <>
+              <button
+                type="button"
+                className="th-settings-item"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onOpenStats();
+                }}
+              >
+                <IconActivity size={14} />
+                <span>{t("settings.systemStats")}</span>
+              </button>
+              <button
+                type="button"
+                className="th-settings-item"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onOpenEngineRestart();
+                }}
+              >
+                <IconPower size={14} />
+                <span>{t("settings.engineRestart")}</span>
+              </button>
+            </>
+          ) : null}
         </div>
       )}
     </div>

@@ -36,10 +36,15 @@ export const emptyState = {
   apiJson: vi.fn(),
   setUnauthorizedHandler: vi.fn(),
   checkAuth: vi.fn(),
+  getAuthMethods: vi.fn(),
   logout: vi.fn(),
 };
 
-export const authMock = { checkAuth: emptyState.checkAuth, logout: emptyState.logout };
+export const authMock = {
+  checkAuth: emptyState.checkAuth,
+  getAuthMethods: emptyState.getAuthMethods,
+  logout: emptyState.logout,
+};
 export const apiMock = { apiJson: emptyState.apiJson, setUnauthorizedHandler: emptyState.setUnauthorizedHandler };
 export const chatWsMock = { connectChat: vi.fn() };
 export const paneTreeMock = {
@@ -86,13 +91,21 @@ export const splitViewMock = {
 
 export const sidebarMock = {
   MOBILE_QUERY: "(max-width: 768px)",
-  Sidebar: ({ collapsed, workspaces, sessionLists, onAddTerminal }: {
+  Sidebar: ({ collapsed, workspaces, sessionLists, onAddTerminal, authUser, onLogout }: {
     collapsed: boolean;
     workspaces: readonly Workspace[];
     sessionLists: ReadonlyMap<string, readonly WorkspaceSession[]>;
     onAddTerminal: (workspace: Workspace) => void;
+    authUser?: { readonly userId: string; readonly displayName: string } | null;
+    onLogout: () => void;
   }) => (
-    <aside data-testid="sidebar" data-collapsed={String(collapsed)} data-workspaces={workspaces.length}>
+    <aside
+      data-testid="sidebar"
+      data-collapsed={String(collapsed)}
+      data-workspaces={workspaces.length}
+      data-user-id={authUser?.userId ?? ""}
+      data-user-name={authUser?.displayName ?? ""}
+    >
       {workspaces.map((workspace) => (
         <div key={workspace.id}>
           <button type="button" onClick={() => onAddTerminal(workspace)}>
@@ -105,6 +118,7 @@ export const sidebarMock = {
           ))}
         </div>
       ))}
+      <button type="button" onClick={onLogout}>Log out</button>
     </aside>
   ),
 };
@@ -243,7 +257,13 @@ export function prepareAppEmptyState(): AppEmptyStateMount {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  emptyState.checkAuth.mockResolvedValue(true);
+  emptyState.checkAuth.mockResolvedValue({
+    userId: "local",
+    displayName: "Local admin",
+    admin: true,
+    mode: "password",
+  });
+  emptyState.getAuthMethods.mockResolvedValue({ oidc: false, password: true });
   emptyState.apiJson.mockImplementation(async (path: string) => {
     if (path === "/api/providers") {
       return [{ id: "omo", label: "omo", binary: "omo", available: true }] as readonly ProviderStatus[];

@@ -13,9 +13,10 @@ const activityQueueSize = 64
 
 // ActivitySource is the narrow manager-cache seam used by the bridge.
 // SubscribeActivity registers the filtered observer and returns its initial
-// snapshot in one transaction. overflow reports loss at the source hand-off.
+// snapshot in one transaction; visible drops summaries the caller may not see
+// from both. overflow reports loss at the source hand-off.
 type ActivitySource interface {
-	SubscribeActivity(bool, []string, func(session.Summary, bool)) ([]session.Summary, func())
+	SubscribeActivity(allLive bool, ids []string, visible func(session.Summary) bool, publish func(session.Summary, bool)) ([]session.Summary, func())
 }
 
 func (c *connection) subscribeActivity(frame *wscontract.SessionsSubscribeFrame) {
@@ -50,9 +51,7 @@ func (c *connection) subscribeActivity(frame *wscontract.SessionsSubscribeFrame)
 		return
 	}
 	pump := newActivityPump(c)
-	initial, unsubscribe := source.SubscribeActivity(allLive, ids, func(summary session.Summary, overflow bool) {
-		pump.enqueue(summary, overflow)
-	})
+	initial, unsubscribe := source.SubscribeActivity(allLive, ids, c.activityVisible, pump.enqueue)
 	activity := &activitySubscription{pump: pump, unsubscribe: unsubscribe}
 	c.activity = activity
 	pump.start(initial)
@@ -230,6 +229,10 @@ func (p *activityPump) run() {
 				if stopped {
 					p.sendMu.Unlock()
 					return
+				}
+				if !p.conn.activityVisible(item.summary) {
+					p.sendMu.Unlock()
+					continue
 				}
 				err := p.conn.writeActivity(frame)
 				p.sendMu.Unlock()

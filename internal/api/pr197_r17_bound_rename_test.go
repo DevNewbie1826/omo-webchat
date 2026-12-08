@@ -17,6 +17,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc/omorpctest"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge/testsupport"
 )
 
 type pr197ReviewRenameGate struct {
@@ -79,10 +80,10 @@ func TestPR197R16BoundHTTPRenameUsesOneExposedRevision(t *testing.T) {
 		}
 	})
 	server.manager = manager
-	server.bridge = wsbridge.New(wsbridge.Config{Context: t.Context(), Manager: manager, Store: st.Store, ServerVersion: client.ServerVersion(), Logger: server.logger})
+	server.bridge = wsbridge.New(wsbridge.Config{Context: t.Context(), Manager: manager, Store: st.Store, ServerVersion: client.ServerVersion(), Logger: server.logger, Principal: testsupport.LocalAdminForTests, Authorize: testsupport.AllowAllForTests})
 	httpServer := httptest.NewServer(server.Handler())
 	t.Cleanup(httpServer.Close)
-	token, err := server.sessions.Create(t.Context())
+	token, err := server.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

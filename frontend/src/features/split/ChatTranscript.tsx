@@ -1,3 +1,4 @@
+// allow: SIZE_OK — the virtualized transcript keeps row identity, scroll anchoring, history, and media rendering in one stateful surface.
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type TransitionEvent } from "react";
 import { flushSync } from "react-dom";
 import { defaultRangeExtractor, measureElement, useVirtualizer } from "@tanstack/react-virtual";
@@ -29,6 +30,8 @@ import { askUserHeadersFor, parseAskUserAnswerFrame, type AskUserHeaderSource } 
 import { SummaryNoticeBox } from "./SummaryNoticeBox";
 import { useChatScroll } from "./useChatScroll";
 import { ModalDialog } from "../../components/ModalDialog";
+import { ChatAuthorChip } from "./ChatAuthorChip";
+import type { WorkspaceParticipant } from "../workspace/workspace";
 import { estimateRowHeight, readRowMetrics } from "./chatRowEstimate";
 import type { TranscriptItem } from "./useChatFrameState";
 
@@ -331,6 +334,7 @@ interface ChatTranscriptProps {
   readonly restoreVersion: number;
   readonly focused: boolean;
   readonly historyLoaded: boolean;
+  readonly participants?: readonly WorkspaceParticipant[];
   /** On-demand older-history loader owned by the session hook. The top
    * sentinel calls loadOlder() when the reader scrolls into it and is not
    * bottom-following; absent where no older history can exist (tests). */
@@ -355,6 +359,7 @@ export function ChatTranscript({
   restoreVersion,
   focused,
   historyLoaded,
+  participants,
   olderHistory,
   historyFailedEmpty = false,
   onRetryHistory,
@@ -1413,10 +1418,10 @@ export function ChatTranscript({
   });
 
   return (
-    <div className="th-chat-scrollport">
-      <div className="th-chat-body" ref={scrollRef} tabIndex={0} onScroll={onTranscriptScroll}
-        onClickCapture={onDisclosureClickCapture} onClick={onDisclosureClick}
-        onTransitionEndCapture={onDisclosureTransitionEnd}>
+    <div className="th-chat-scrollport th-chat-body" ref={scrollRef} tabIndex={0} onScroll={onTranscriptScroll}
+      onClickCapture={onDisclosureClickCapture} onClick={onDisclosureClick}
+      onTransitionEndCapture={onDisclosureTransitionEnd}>
+      <div className="th-chat-transcript-content">
         <div className="th-chat-content" ref={contentRef}>
           {historyFailedEmpty && (
             <div className="th-chat-history-failed" role="status">
@@ -1481,15 +1486,22 @@ export function ChatTranscript({
               // busy. Live and history rows share this path.
               const answerFrame =
                 message.role === "user" ? parseAskUserAnswerFrame(firstTextBlock(message) ?? "") : undefined;
+              const hasAuthor = message.role === "user" && message.authorId !== undefined;
               return (
                 <div
                   key={virtualItem.key}
                   data-index={virtualItem.index}
                   data-entry-key={virtualItem.key}
                   ref={virtualizer.measureElement}
-                  className={`th-chat-row th-chat-row--${message.role}${userTurnStart(rows, virtualItem.index) ? " th-chat-row--turn-start" : ""}`}
+                  className={`th-chat-row th-chat-row--${message.role}${userTurnStart(rows, virtualItem.index) ? " th-chat-row--turn-start" : ""}${hasAuthor ? " th-chat-row--attributed" : ""}`}
                   style={{ position: "absolute", top: 0, transform: `translateY(${virtualItem.start}px)` }}
                 >
+                  {message.role === "user"
+                    ? <ChatAuthorChip
+                      message={message}
+                      {...(participants !== undefined ? { participants } : {})}
+                    />
+                    : null}
                   {answerFrame !== undefined ? (
                     <AskUserAnswerChip
                       frame={answerFrame}

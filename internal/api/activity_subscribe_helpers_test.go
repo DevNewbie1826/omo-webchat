@@ -14,8 +14,8 @@ type activityE2ESource struct {
 	published chan session.Summary
 }
 
-func (s *activityE2ESource) SubscribeActivity(allLive bool, sessionIDs []string, publish func(session.Summary, bool)) ([]session.Summary, func()) {
-	return s.manager.SubscribeActivity(allLive, sessionIDs, func(summary session.Summary, overflow bool) {
+func (s *activityE2ESource) SubscribeActivity(allLive bool, sessionIDs []string, visible func(session.Summary) bool, publish func(session.Summary, bool)) ([]session.Summary, func()) {
+	return s.manager.SubscribeActivity(allLive, sessionIDs, visible, func(summary session.Summary, overflow bool) {
 		publish(summary, overflow)
 		s.published <- summary
 	})
@@ -26,6 +26,19 @@ type activityE2ECollector struct {
 	mu     sync.Mutex
 	frames []map[string]any
 	notify chan struct{}
+	// closed, when set, is closed with closeErr recorded once the socket closes.
+	closed   chan struct{}
+	closeErr error
+}
+
+func (c *activityE2ECollector) OnClose(_ *gws.Conn, err error) {
+	c.mu.Lock()
+	c.closeErr = err
+	closed := c.closed
+	c.mu.Unlock()
+	if closed != nil {
+		close(closed)
+	}
 }
 
 func (c *activityE2ECollector) OnMessage(_ *gws.Conn, message *gws.Message) {
@@ -45,12 +58,19 @@ func (c *activityE2ECollector) OnMessage(_ *gws.Conn, message *gws.Message) {
 
 func (c *activityE2ECollector) next(t *testing.T, typ string) map[string]any {
 	t.Helper()
+	return c.nextMatching(t, typ, func(map[string]any) bool { return true })
+}
+
+// nextMatching removes and returns the first frame of typ (any type when
+// empty) accepted by match.
+func (c *activityE2ECollector) nextMatching(t *testing.T, typ string, match func(map[string]any) bool) map[string]any {
+	t.Helper()
 	timer := time.NewTimer(5 * time.Second)
 	defer timer.Stop()
 	for {
 		c.mu.Lock()
 		for i, frame := range c.frames {
-			if frame["type"] == typ {
+			if (typ == "" || frame["type"] == typ) && match(frame) {
 				c.frames = append(c.frames[:i], c.frames[i+1:]...)
 				c.mu.Unlock()
 				return frame

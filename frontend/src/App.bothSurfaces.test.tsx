@@ -57,7 +57,13 @@ const PHASE_IDLE = {
 };
 
 vi.mock("./features/auth/auth", () => ({
-  checkAuth: vi.fn(async () => true),
+  checkAuth: vi.fn(async () => ({
+    userId: "local",
+    displayName: "Local admin",
+    admin: true,
+    mode: "password",
+  })),
+  getAuthMethods: vi.fn(async () => ({ oidc: false, password: true })),
   logout: vi.fn(async () => undefined),
 }));
 vi.mock("./lib/api", async (importOriginal) => {
@@ -315,22 +321,29 @@ describe("App + Sidebar both-surfaces live ordering", () => {
 
     // ws-1 is a live owner, so the 15s recency cadence is armed.
     expect(container.querySelector(".th-sidebar-live")).not.toBeNull();
-    const logoutButton = container.querySelector<HTMLButtonElement>('.th-sidebar-footer button[title="Log out"]');
-    expect(logoutButton).not.toBeNull();
+    const menuToggle = container.querySelector<HTMLButtonElement>('.th-sidebar-footer [aria-haspopup="menu"]');
+    expect(menuToggle).not.toBeNull();
+    await act(async () => {
+      menuToggle?.click();
+    });
+    const logoutButton = [...container.querySelectorAll<HTMLButtonElement>('.th-sidebar-footer [role="menuitem"]')]
+      .find((item) => item.textContent?.trim() === "Log out");
+    expect(logoutButton).toBeDefined();
 
     await act(async () => {
-      logoutButton!.click();
+      logoutButton?.click();
     });
     await act(async () => {});
+    expect(container.querySelector(".th-user-menu")).toBeNull();
 
     // Three full cadences after logout: zero further catalog requests and a
     // fully disarmed discovery cycle.
-    const baseline = catalogCalls().length;
+    const baseline = catalogCalls();
     const discoveryBaseline = workspaceListCalls();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(45_000);
     });
-    expect(catalogCalls().length).toBe(baseline);
+    expect(catalogCalls()).toEqual(baseline);
     expect(workspaceListCalls()).toBe(discoveryBaseline);
   });
 });

@@ -6,12 +6,16 @@
 .th-wizard-kicker {
   /* "Step N of M" is the wizard's orientation line: emphasize weight on a
      4.5:1 tier (E23), not the metadata-faint treatment. */
-  font-size: var(--th-type-label-size);
+  font-size: var(--th-type-body-size);
   font-weight: var(--th-weight-emphasize);
   line-height: var(--th-type-label-line);
   letter-spacing: var(--th-type-label-tracking);
   color: var(--th-text-dim);
   margin-bottom: var(--th-space-1);
+}
+
+.th-wizard-body .th-field-label {
+  font-size: var(--th-type-body-size);
 }
 
 .th-wizard-title {
@@ -28,6 +32,7 @@
   line-height: var(--th-type-body-line);
   letter-spacing: var(--th-type-body-tracking);
   color: var(--th-muted);
+  text-wrap: pretty;
 }
 
 .th-wizard-steps {

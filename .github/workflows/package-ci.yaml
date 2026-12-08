@@ -68,6 +68,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
       - id: source
         shell: bash
         run: |
@@ -83,6 +85,15 @@ jobs:
         run: |
           node npm/release.mjs pack --out release-artifacts
           cp -R frontend/dist release-artifacts/frontend-dist
+      - name: Build the multi-platform OCI image artifact without publication
+        env:
+          OMO_VERSION: '5.1.4'
+        run: |
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg OMO_VERSION="$OMO_VERSION" \
+            --output type=oci,dest=release-artifacts/omo-webchat-image.tar,name=omo-webchat:release \
+            .
       - id: artifacts
         uses: actions/upload-artifact@v4
         with:

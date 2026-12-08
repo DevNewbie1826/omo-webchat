@@ -348,10 +348,23 @@ func (d *Daemon) Stop() {
 
 // Restart simulates a full daemon restart: the listener reopens on the same
 // socket path, live sessions are gone, but the durable session registry
-// (sessionPath -> durable id) and all counters persist.
+// (sessionPath -> durable id) and all counters persist. On Windows the old
+// socket file can stay delete-pending briefly while handles close, and the OS
+// signals no release, so rebinding retries (bounded) rather than leaving the
+// daemon silently down.
 func (d *Daemon) Restart() {
 	d.Stop()
-	_ = d.Start()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := d.Start()
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			panic(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func (d *Daemon) acceptLoop(ln net.Listener) {
@@ -396,7 +409,7 @@ func (d *Daemon) readLoop(conn net.Conn) {
 			continue
 		}
 		d.record(req)
-		go d.handle(conn, req)
+		go d.handleSessionRequest(conn, req)
 	}
 }
 
@@ -427,7 +440,6 @@ func (d *Daemon) handle(conn net.Conn, req map[string]any) {
 	id, _ := req["id"].(string)
 	cmd, _ := req["type"].(string)
 	sid, _ := req["sessionId"].(string)
-
 	d.mu.Lock()
 	gate := d.handlerGate[cmd]
 	path, _ := req["sessionPath"].(string)
@@ -477,18 +489,7 @@ func (d *Daemon) handle(conn net.Conn, req map[string]any) {
 		return
 
 	case omorpc.CmdListSessions:
-		d.mu.Lock()
-		sessions := make([]any, 0)
-		for _, rec := range d.registry {
-			if rec.live {
-				sessions = append(sessions, map[string]any{
-					"sessionId":   rec.rpcID,
-					"sessionFile": rec.path,
-				})
-			}
-		}
-		d.mu.Unlock()
-		d.write(conn, d.resp(id, cmd, sid, map[string]any{"sessions": sessions}))
+		d.handleListSessions(conn, id, cmd, sid)
 		return
 
 	case omorpc.CmdSetClientInfo:

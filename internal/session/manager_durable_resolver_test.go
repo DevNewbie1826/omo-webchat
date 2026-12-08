@@ -101,7 +101,7 @@ func TestLiveSummariesIncludesCachedActivityWhenSessionIsResumable(t *testing.T)
 	if current, _ := client.CurrentEpoch(); current == oldToken {
 		t.Fatal("reconnect did not advance the provider epoch")
 	}
-	initial, stop := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+	initial, stop := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 	defer stop()
 	live := mgr.LiveSummaries()
 	if len(initial) != 1 || len(live) != 1 || live[0].ChatID != initial[0].ChatID || live[0].DurableSessionID != initial[0].DurableSessionID {
@@ -143,7 +143,7 @@ func TestRetireIdentityRemovesStoreResolvedCachedRows(t *testing.T) {
 				}
 				mgr.RetireIdentity(chatID)
 			}
-			initial, stop := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+			initial, stop := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 			defer stop()
 			if len(initial) != tc.want || len(mgr.LiveSummaries()) != tc.want {
 				t.Fatalf("deleted rows survived retirement: WS %+v, REST %+v", initial, mgr.LiveSummaries())
@@ -191,7 +191,7 @@ func TestUnboundOverviewRekeysWhenStoreGainsDurableIdentity(t *testing.T) {
 	unsubscribe := mgr.SubscribeOverview(func(snapshot Summary) { updates <- snapshot })
 	defer unsubscribe()
 	remaps := make(chan Summary, 3)
-	_, unsubscribeExplicit := mgr.SubscribeActivity(false, []string{"rekey-durable"}, func(snapshot Summary, _ bool) { remaps <- snapshot })
+	_, unsubscribeExplicit := mgr.SubscribeActivity(false, []string{"rekey-durable"}, allVisible, func(snapshot Summary, _ bool) { remaps <- snapshot })
 	defer unsubscribeExplicit()
 
 	emitUnboundActivity(d, "rekey-durable", activitySnapshotOrder[0], map[string]any{"tasks": []any{}})

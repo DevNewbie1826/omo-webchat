@@ -1,4 +1,5 @@
 import { ApiError, apiJson } from "../../lib/api";
+import { isAdmin } from "../auth/auth";
 import { scanTrigger } from "./commandMatch";
 
 export interface FileMatch {
@@ -35,9 +36,17 @@ export function isPathBrowseQuery(q: string): boolean {
   );
 }
 
-export async function searchFiles(cwd: string, query: string, signal?: AbortSignal): Promise<readonly FileMatch[]> {
+export async function searchFiles(
+  cwd: string,
+  query: string,
+  signal?: AbortSignal,
+  wsId?: string,
+): Promise<readonly FileMatch[]> {
   const q = query.trim();
-  const url = `/api/fs/search?path=${encodeURIComponent(cwd)}&q=${encodeURIComponent(q)}`;
+  const prefix = wsId && !(await isAdmin())
+    ? `/api/workspaces/${encodeURIComponent(wsId)}/fs`
+    : "/api/fs";
+  const url = `${prefix}/search?path=${encodeURIComponent(cwd)}&q=${encodeURIComponent(q)}`;
   try {
     const data = await apiJson<{ readonly results?: readonly FileMatch[] }>(url, signal ? { signal } : {});
     return Array.isArray(data.results) ? data.results : [];
@@ -50,8 +59,16 @@ export async function searchFiles(cwd: string, query: string, signal?: AbortSign
 /** Lists a directory (resolved relative to cwd) for @-mention browsing. Throws
  *  a {kind} error on 400 (outside workspace root) / 404 (not found) so the hook
  *  can surface a distinct status. */
-export async function listDir(cwd: string, query: string, signal?: AbortSignal): Promise<MentionDirResult> {
-  const url = `/api/fs/list?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(query)}`;
+export async function listDir(
+  cwd: string,
+  query: string,
+  signal?: AbortSignal,
+  wsId?: string,
+): Promise<MentionDirResult> {
+  const prefix = wsId && !(await isAdmin())
+    ? `/api/workspaces/${encodeURIComponent(wsId)}/fs`
+    : "/api/fs";
+  const url = `${prefix}/list?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(query)}`;
   let data: { readonly entries?: readonly FileMatch[]; readonly capped?: boolean };
   try {
     data = await apiJson(url, signal ? { signal } : {});

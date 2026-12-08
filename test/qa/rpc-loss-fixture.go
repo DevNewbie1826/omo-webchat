@@ -23,6 +23,7 @@ import (
 
 func main() {
 	root := flag.String("root", "", "exclusive temporary runtime")
+	addr := flag.String("addr", "127.0.0.1:25372", "control listener address")
 	flag.Parse()
 	if *root == "" {
 		log.Fatal("root required")
@@ -132,6 +133,12 @@ func main() {
 			}
 		case "/drop":
 			d.DropConnections()
+		case "/fail-next":
+			if q.Command == "" || q.Error == "" {
+				http.Error(w, "command and error required", 400)
+				return
+			}
+			d.FailNext(q.Command, q.Error)
 		case "/fail-open":
 			d.FailOpenPath(q.Path, q.Error, 1)
 		case "/events":
@@ -151,7 +158,7 @@ func main() {
 		}
 		reply(map[string]any{"ok": true})
 	})
-	listener, err := net.Listen("tcp", "127.0.0.1:25372")
+	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatal(err)
 	}

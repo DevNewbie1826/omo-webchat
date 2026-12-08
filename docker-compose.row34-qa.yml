@@ -1,0 +1,12 @@
+services:
+  omo-webchat:
+    image: omo-webchat:row34-qa
+    environment:
+      TH_PASSWORD: row34-local-password
+      TH_PUBLIC_URL: http://localhost:8080
+      TH_OIDC_ISSUER: http://10.0.12.72:19999
+      TH_OIDC_CLIENT_ID: row34-qa
+      TH_OIDC_CLIENT_SECRET: row34-qa-secret
+    command:
+      - --admin-emails=alice@example.com
+      - --registration=open

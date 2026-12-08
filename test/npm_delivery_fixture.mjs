@@ -80,6 +80,9 @@ export function fixture(t, releaseVersion = version) {
     sync(osNode === 'win32' ? 'zip' : 'tar', osNode === 'win32' ? ['-q', archive, ...fs.readdirSync(payload)] : ['-czf', archive, ...fs.readdirSync(payload)], { cwd: payload, env: { ...process.env, COPYFILE_DISABLE: '1' } });
     fs.rmSync(payload, { recursive: true });
   }
+  for (const archive of ['omo-webchat_supervisor_linux_amd64.tar.gz', 'omo-webchat_supervisor_linux_arm64.tar.gz']) {
+    fs.writeFileSync(path.join(root, 'dist', archive), `fixture:${archive}`);
+  }
   return { root, sourceCommit, out: path.join(root, 'packed'), env: isolated(root) };
 }
 export function manifest(ctx) { return JSON.parse(fs.readFileSync(path.join(ctx.out, 'manifest.json'))); }

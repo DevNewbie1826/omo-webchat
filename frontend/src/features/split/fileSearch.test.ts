@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, setUnauthorizedHandler } from "../../lib/api";
+import { checkAuth } from "../auth/auth";
 import { detectFileTrigger, listDir, searchFiles } from "./fileSearch";
 
 function unauthorizedResponse(): Response {
@@ -35,6 +36,50 @@ describe("file search unauthorized handling", () => {
 
     await expect(listDir("/work", "./docs/")).rejects.toMatchObject({ status: 401 });
     expect(handler).toHaveBeenCalledExactlyOnceWith();
+  });
+});
+
+describe("project filesystem route selection", () => {
+  it("scopes mention search and directory browsing to the active project", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/auth/check") {
+        return new Response(JSON.stringify({
+          status: "ok", userId: "u-editor", displayName: "Editor", admin: false, mode: "sso-dev",
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ results: [], entries: [], capped: false }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await checkAuth();
+    await searchFiles("/work", "notes", undefined, "ws/1");
+    await listDir("/work", "./docs/", undefined, "ws/1");
+
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      "/api/auth/check",
+      "/api/workspaces/ws%2F1/fs/search?path=%2Fwork&q=notes",
+      "/api/workspaces/ws%2F1/fs/list?cwd=%2Fwork&path=.%2Fdocs%2F",
+    ]);
+  });
+
+  it("keeps an admin's mention search on the global route", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/auth/check") {
+        return new Response(JSON.stringify({
+          status: "ok", userId: "local", displayName: "Local admin", admin: true, mode: "password",
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ results: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await checkAuth();
+    await searchFiles("/work", "notes", undefined, "ws-1");
+
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      "/api/auth/check",
+      "/api/fs/search?path=%2Fwork&q=notes",
+    ]);
   });
 });
 

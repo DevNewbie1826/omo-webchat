@@ -7,6 +7,7 @@
   align-items: center;
   gap: var(--th-space-2);
   width: 100%;
+  min-width: 0;
   min-height: var(--th-space-9);
   padding: 0 var(--th-space-2);
   margin-bottom: var(--th-space-1);
@@ -15,6 +16,8 @@
   font-size: var(--th-type-secondary-size);
   line-height: var(--th-type-secondary-line);
   letter-spacing: var(--th-type-secondary-tracking);
+  white-space: normal;
+  overflow-wrap: anywhere;
   transition: color var(--th-dur-fast) var(--th-ease),
     background-color var(--th-dur-fast) var(--th-ease);
 }

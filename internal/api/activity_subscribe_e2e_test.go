@@ -22,6 +22,7 @@ import (
 	"github.com/DevNewbie1826/omo-webchat/internal/omorpc/omorpctest"
 	"github.com/DevNewbie1826/omo-webchat/internal/session"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
+	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge/testsupport"
 )
 
 func TestActivitySubscribeEngineShapedEndToEnd(t *testing.T) {
@@ -58,7 +59,7 @@ func TestActivitySubscribeEngineShapedEndToEnd(t *testing.T) {
 	authStore := auth.NewSessionStore(t.Context(), "pw", logger)
 	var server *Server
 	bridge := wsbridge.New(wsbridge.Config{
-		Context: t.Context(), Manager: manager, Store: store, ActivitySource: activitySource, ServerVersion: client.ServerVersion(), Logger: logger,
+		Context: t.Context(), Manager: manager, Store: store, ActivitySource: activitySource, ServerVersion: client.ServerVersion(), Logger: logger, Principal: testsupport.LocalAdminForTests, Authorize: testsupport.AllowAllForTests,
 		PrepareChatVersion: func(ctx context.Context, wsID, chatID string) (uint64, error) {
 			return server.prepareChatVersion(ctx, wsID, chatID)
 		},
@@ -74,7 +75,7 @@ func TestActivitySubscribeEngineShapedEndToEnd(t *testing.T) {
 		_ = client.Close()
 		daemon.Stop()
 	})
-	token, err := authStore.Create(t.Context())
+	token, err := authStore.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

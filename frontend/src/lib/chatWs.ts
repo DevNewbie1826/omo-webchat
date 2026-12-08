@@ -2,7 +2,8 @@ import { connectWs } from "./ws";
 import type { WsHandlers } from "./ws";
 import { notifyUnauthorized } from "./api";
 import { sessionExpired } from "../features/auth/auth";
-import { parseChatServerFrame as parseFrame } from "./chatWsParse";
+import { parseChatProviderFrame, parseChatServerFrame as parseFrame } from "./chatWsParse";
+import { parseAccessChangedFrame } from "./chatWsParseAccess";
 import { sanitizeJson } from "./chatWsParseFields";
 import type { FallbackApprovalFrame } from "./chatWsParseFallback";
 import { frameTypeOf, parseServerFrame } from "./contract/types_gen";
@@ -134,7 +135,7 @@ type ToolFrameSeam = Omit<ct.ToolFrame, "partial" | "result"> & {
 /** Seam adapter: AssistantMessage carries the seam ContentBlock in blocks, so
  * features' UiMessage (extends AssistantMessage) keeps one block type. */
 type AssistantMessageSeam = Omit<ct.AssistantMessage, "blocks"> & {
-  readonly blocks?: readonly ContentBlockSeam[];
+  readonly blocks?: readonly ContentBlockSeam[]; readonly authorId?: string; readonly authorName?: string;
 };
 
 /** Seam adapter: completed message frames carry the seam AssistantMessage. */
@@ -196,6 +197,8 @@ export type ChatServerFrame =
   | ErrorFrameSeam
   | NoticeFrameSeam;
 
+export type ProviderServerFrame = ct.ProviderLoginFrame | ct.ProviderPromptFrame;
+
 export type ChatClientFrame =
   | ct.PingFrame
   | ChatCreateFrameSeam
@@ -216,6 +219,7 @@ export type ChatClientFrame =
   | ct.ChatQueueRemoveFrame
   | ct.ChatQueueMoveFrame
   | ct.ChatQueueClearFrame
+  | ct.ProviderAnswerFrame
   | ct.ClientHelloFrame;
 
 /**
@@ -242,11 +246,13 @@ export interface ChatClient {
 
 export interface ChatHandlers {
   readonly getHistoryResume?: () => ct.HistoryResumeCursor | undefined;
+  readonly onAccessChanged?: (frame: ct.AccessChangedFrame, connection?: number) => void;
   /** Monotonic socket number, allocated when the socket starts CONNECTING. */
   readonly onAttempt?: (connection: number) => void;
   readonly onOpen?: (connection?: number) => void;
   readonly onHello?: (instanceId: string | undefined, connection?: number) => void;
   readonly onFrame: (frame: ChatServerFrame, connection?: number) => void;
+  readonly onProviderFrame?: (frame: ProviderServerFrame, connection?: number) => void;
   readonly onParseError?: (raw: string) => void;
   readonly onClose?: (code: number, connection?: number) => void;
 }
@@ -343,6 +349,16 @@ export const connectChat: ChatConnector = (handlers) => {
         // delivered below.
       } else if (frameTypeOf(msg) === "hello") {
         return; // late or replayed hello: not a session frame
+      }
+      if (frameTypeOf(msg) === "access.changed") {
+        const frame = parseAccessChangedFrame(msg);
+        if (frame) handlers.onAccessChanged?.(frame, connection);
+        return;
+      }
+      if (frameTypeOf(msg) === "provider.login" || frameTypeOf(msg) === "provider.prompt") {
+        const frame = parseChatProviderFrame(msg);
+        if (frame) handlers.onProviderFrame?.(frame, connection);
+        return;
       }
       const frame = parseChatServerFrame(msg);
       if (frame) handlers.onFrame(frame, connection); // null drops unknown/malformed silently (R1)

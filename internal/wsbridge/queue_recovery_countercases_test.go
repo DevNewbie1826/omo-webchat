@@ -11,12 +11,13 @@ import (
 func TestAutomaticQueueRecoveryWithholdsBeforeApplication(t *testing.T) {
 	const chatID, requestID, text = "queue-held-at-loss", "held-queue-request", "queued application exactly once"
 	h := newInPlaceBridgeHarness(t, chatID)
+	configurePromptIdentity(t, h, "B", true)
 	queue := configureSendQueue(t, h)
 	conn, frames := h.connect(t)
 	attachAndAwaitHistory(t, conn, frames, chatID)
 	awaitCommandFence(t, conn, frames)
 	before, _ := entryCountForPath(t, h.daemon, h.path)
-	if _, _, err := queue.Append(chatID, sendqueue.Item{Text: text, RequestID: requestID}); err != nil {
+	if _, _, err := queue.Append(chatID, sendqueue.Item{Text: text, RequestID: requestID, AuthorID: "u-b"}); err != nil {
 		t.Fatal(err)
 	}
 	entered, release := h.daemon.BlockPromptBeforeApply(h.path)
@@ -51,8 +52,8 @@ func TestAutomaticQueueRecoveryWithholdsBeforeApplication(t *testing.T) {
 		t.Fatal("held queue prompt was not durably applied")
 	}
 	after, _ := entryCountForPath(t, h.daemon, h.path)
-	if after.EntryCount != before.EntryCount+1 || len(after.Prompts) != 1 || after.Prompts[0] != text {
-		t.Fatalf("durable application = %+v, before %+v", after, before)
+	if after.EntryCount != before.EntryCount+1 || len(after.Prompts) != 1 || after.Prompts[0] != "⟦from:B|u-b⟧\n"+text {
+		t.Fatalf("durable application = %+v, want exact attributed payload; before %+v", after, before)
 	}
 	if got := h.daemon.RequestCountForPath(omorpc.CmdPrompt, h.path); got != 1 {
 		t.Fatalf("replacement epoch sent another prompt: %d", got)

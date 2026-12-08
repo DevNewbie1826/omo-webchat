@@ -212,16 +212,7 @@ func (s *Server) handleGetChatHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	workspace, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	chat, err := s.cursors.GetChat(r.PathValue("chatId"))
-	if err != nil || chat.WorkspaceID != workspace.ID {
-		s.writeStoreError(w, cursorstore.ErrNotFound)
-		return
-	}
+	workspace, chat := projectFrom(r.Context()).workspace, chatFrom(r.Context())
 	if chat.DurableSessionID == "" || sessionParam != chat.DurableSessionID {
 		writeError(w, http.StatusConflict, "history_cursor_stale")
 		return

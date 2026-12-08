@@ -19,18 +19,30 @@ type activityStoreLocation struct {
 	anchor     string
 	components []string
 	legacy     bool
+	// pinned anchors must themselves be real directories: the agent store is
+	// rooted at <agentDir>/projects because the server may only traverse the
+	// agent directory, never list it.
+	pinned bool
+}
+
+// AgentDirScope binds engine-file reads to one chat's owner and durable state.
+type AgentDirScope struct {
+	AgentDir         string
+	CWD              string
+	DurableSessionID string
 }
 
 // resolveActivityStore mirrors OmO's legacy-first project-state naming. The
-// external anchor comes only from server environment, never from client input.
-func resolveActivityStore(cwd string) (activityStoreLocation, error) {
+// external anchor is resolved from the chat owner, never from client input.
+func resolveActivityStore(scope AgentDirScope) (activityStoreLocation, error) {
+	agentDir, cwd := scope.AgentDir, scope.CWD
 	absolute, err := filepath.Abs(cwd)
 	if err != nil {
 		return activityStoreLocation{}, ErrActivityStoreInaccessible
 	}
 	legacy := filepath.Join(absolute, ".omo", "senpi-task")
 	if _, err := os.Stat(legacy); err == nil {
-		return activityStoreLocation{absolute, []string{".omo", "senpi-task"}, true}, nil
+		return activityStoreLocation{absolute, []string{".omo", "senpi-task"}, true, false}, nil
 	} else if !isAbsentPathError(err) {
 		return activityStoreLocation{}, ErrActivityStoreInaccessible
 	}
@@ -55,19 +67,18 @@ func resolveActivityStore(cwd string) (activityStoreLocation, error) {
 	}
 	sum := sha256.Sum256([]byte(canonical))
 	project := name + "-" + hex.EncodeToString(sum[:])[:12]
-	agentDir := CodingAgentDir()
 	if agentDir == "" {
 		return activityStoreLocation{}, ErrActivityStoreInaccessible
 	}
-	return activityStoreLocation{agentDir, []string{"projects", project, "senpi-task"}, false}, nil
+	return activityStoreLocation{filepath.Join(agentDir, "projects"), []string{project, "senpi-task"}, false, true}, nil
 }
 
 // OpenActivityDirectory pins each selected store component before walking
 // children. No descendant may be a symlink; os.Root confines the lstat/open
 // race, and identity checks reject replacement. The configured agent directory
 // itself is the trusted anchor, just as cwd is for the legacy store.
-func OpenActivityDirectory(cwd string, children ...string) (*os.Root, error) {
-	location, err := resolveActivityStore(cwd)
+func OpenActivityDirectory(scope AgentDirScope, children ...string) (*os.Root, error) {
+	location, err := resolveActivityStore(scope)
 	if err != nil {
 		return nil, err
 	}
@@ -75,12 +86,30 @@ func OpenActivityDirectory(cwd string, children ...string) (*os.Root, error) {
 }
 
 func (location activityStoreLocation) open(children ...string) (*os.Root, error) {
+	var pinned os.FileInfo
+	if location.pinned {
+		info, err := os.Lstat(location.anchor)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrActivityStoreAbsent
+		}
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return nil, ErrActivityStoreInaccessible
+		}
+		pinned = info
+	}
 	root, err := os.OpenRoot(location.anchor)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrActivityStoreAbsent
 	}
 	if err != nil {
 		return nil, ErrActivityStoreInaccessible
+	}
+	if pinned != nil {
+		opened, err := root.Stat(".")
+		if err != nil || !os.SameFile(pinned, opened) {
+			root.Close()
+			return nil, ErrActivityStoreInaccessible
+		}
 	}
 	return walkActivityDirectory(root, append(location.components, children...)...)
 }

@@ -1,4 +1,5 @@
 import type { ChatServerFrame } from "./chatWs";
+import { parseAttributionText } from "./chatWsParseAttribution";
 import {
   isRecord,
   optBoolean,
@@ -60,6 +61,25 @@ export function parseConversationFrame(
       if (sessionId === null) return null;
       const message = isRecord(msg["message"]) ? parseAssistantMessage(msg["message"]) : null;
       if (message === null) return null;
+      if (message.role === "user" && message.blocks !== undefined) {
+        const blocks = [...message.blocks];
+        for (const [index, block] of blocks.entries()) {
+          if (block.kind !== "text" || block.text === undefined) continue;
+          const attribution = parseAttributionText(block.text);
+          if (attribution === null) continue;
+          blocks[index] = { ...block, text: attribution.text };
+          return {
+            type: "message",
+            sessionId,
+            message: {
+              ...message,
+              authorId: attribution.authorId,
+              authorName: attribution.authorName,
+              blocks,
+            },
+          };
+        }
+      }
       return { type: "message", sessionId, message };
     }
     case "tool": {

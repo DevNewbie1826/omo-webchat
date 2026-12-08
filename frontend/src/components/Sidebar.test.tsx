@@ -198,4 +198,26 @@ describe("Sidebar desktop collapse focus", () => {
       outside.remove();
     }
   });
+
+  it("hides collapsed desktop sidebar content from assistive technology and focus", () => {
+    renderSidebar();
+    const inner = container.querySelector<HTMLElement>(".th-sidebar-inner");
+    const toolbar = container.querySelector<HTMLButtonElement>(".th-sidebar-nav .th-sidebar-toggle");
+
+    expect(toolbar?.getAttribute("aria-expanded")).toBe("true");
+    expect(toolbar?.getAttribute("aria-controls")).toBe("th-sidebar-inner");
+    act(() => toolbar?.click());
+
+    expect(toolbar?.getAttribute("aria-expanded")).toBe("false");
+    expect(inner?.getAttribute("aria-hidden")).toBe("true");
+    expect(inner?.hasAttribute("inert")).toBe(true);
+
+    const rail = container.querySelector<HTMLButtonElement>(".th-sidebar-rail .th-sidebar-toggle");
+    expect(rail?.getAttribute("aria-expanded")).toBe("false");
+    act(() => rail?.click());
+
+    expect(container.querySelector(".th-sidebar-nav .th-sidebar-toggle")?.getAttribute("aria-expanded")).toBe("true");
+    expect(inner?.hasAttribute("aria-hidden")).toBe(false);
+    expect(inner?.hasAttribute("inert")).toBe(false);
+  });
 });

@@ -10,6 +10,11 @@ src/
 ├── features/workspace/   # workspace wizard + provider discovery (WorkspaceWizard.tsx)
 ├── features/terminal/    # file browser/editor/upload (FileBrowser.tsx, FileTree, FileEditor)
 ├── features/auth|system/ # login wrappers; system stats modal (REFRESH_MS timer)
+├── features/admin/       # admin console: users, global skills, shared provider credentials
+├── features/teams/       # team management and team invites hooks
+├── features/invites/     # invite inbox and landing route (InviteRoute.tsx)
+├── features/providers/   # per-user provider login dialog
+├── features/resources/   # skills and packages by scope (user, team, global)
 ├── lib/                  # transport (api/ws/chatWs) + browser utils (own AGENTS.md)
 ├── components/           # standalone dialogs, Sidebar, SessionTree, SettingsMenu, icons
 ├── i18n/                 # index.ts barrel; locales/en.json + ko.json
@@ -30,6 +35,8 @@ src/
 - CSS classes are prefixed `th-`; layout invariants are enforced by tests (`styles/styleContracts.test.ts`, `lib/viewportSafeArea.test.ts`).
 - Async effects use cancellation/generation refs; `localStorage` keys are fixed (`th-lang`, activity-shelf width constant).
 - Props/data are `readonly`; tests are colocated with dotted behavior names (`ChatPane.tools.test.tsx`).
+- The server is the authority on access. `features/auth/auth.ts` reads `/api/auth/check` (`userId`, `admin`, `mode` of `password`, `sso-dev` or `multi-user`) and `/api/auth/methods` (`oidc`, `password`); `features/split/useProjectAccess.ts` reacts to the `access_revoked` frame. The UI mirrors roles for convenience; enforcement is the server's 404 or 403 `forbidden`.
+- The session cookie is `HttpOnly`, named `__Host-th_session` behind an https public URL and `th_session` otherwise, so the SPA never reads or sets it.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 - `npm test` starts Vitest watch mode — non-interactive validation MUST use `npx vitest run` (or `npm test -- --run`).

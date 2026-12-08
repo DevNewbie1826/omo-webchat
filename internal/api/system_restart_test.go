@@ -20,7 +20,7 @@ func systemRestartRequest(t *testing.T, s *Server, ctx context.Context, body str
 	r := httptest.NewRequest(http.MethodPost, "/api/system/engine/restart", strings.NewReader(body)).WithContext(ctx)
 	r.Header.Set("Content-Type", "application/json")
 	if authenticated {
-		token, err := s.sessions.Create(t.Context())
+		token, err := s.sessions.Create(t.Context(), "local")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,6 +80,23 @@ func TestSystemEngineRestartAuthenticationAndContract(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("restarts = %d", calls)
+	}
+}
+
+func TestSystemEngineRestartInSSODevRemainsSynchronous(t *testing.T) {
+	s, _, _ := newChatCreateTestServer(t)
+	s.cfg.OIDCIssuer = "https://idp.example"
+	called := false
+	s.restartEngine = func(context.Context) (string, string, <-chan struct{}, error) {
+		called = true
+		return "before", "after", nil, nil
+	}
+	response := httptest.NewRecorder()
+	s.Handler().ServeHTTP(response, systemRestartRequest(t, s, t.Context(), "{}", true))
+	var result engineRestartResponse
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &result) != nil ||
+		!result.Restarted || result.EngineVersionBefore != "before" || result.EngineVersionAfter != "after" || !called {
+		t.Fatalf("sso-dev restart = %d %s, called=%t", response.Code, response.Body.String(), called)
 	}
 }
 

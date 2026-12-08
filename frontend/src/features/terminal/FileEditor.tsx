@@ -14,12 +14,14 @@ export interface FileEditorCloseRequest {
 export interface FileEditorProps {
   readonly path: string;
   readonly name: string;
+  readonly wsId?: string;
+  readonly readOnly?: boolean;
   readonly requestClose?: FileEditorCloseRequest;
   readonly onClose: (target: "editor" | "browser") => void;
   readonly notify: (msg: string, kind?: ToastKind) => void;
 }
 
-export function FileEditor({ path, name, requestClose, onClose, notify }: FileEditorProps) {
+export function FileEditor({ path, name, wsId, readOnly = false, requestClose, onClose, notify }: FileEditorProps) {
   const { t } = useT();
   const { confirm, dialog: confirmDialog } = useConfirm(t);
   const [content, setContent] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
     setLoading(true);
     setError("");
     setContent(null);
-    fsRead(path)
+    fsRead(path, wsId)
       .then((res) => {
         if (cancelled) return;
         setContent(res.content);
@@ -51,16 +53,16 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
     return () => {
       cancelled = true;
     };
-  }, [path, t]);
+  }, [path, t, wsId]);
 
   const dirty = content !== null && content !== original;
 
   const save = useCallback(async (): Promise<void> => {
-    if (content === null || savingRef.current || !dirty) return;
+    if (readOnly || content === null || savingRef.current || !dirty) return;
     savingRef.current = true;
     setSaving(true);
     try {
-      await fsWrite(path, content);
+      await fsWrite(path, content, wsId);
       setOriginal(content);
       notify(t("editor.saved"), "success");
     } catch (err: unknown) {
@@ -69,7 +71,7 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
       savingRef.current = false;
       setSaving(false);
     }
-  }, [path, content, dirty, notify, t]);
+  }, [path, content, dirty, notify, readOnly, t, wsId]);
 
   const handleClose = useCallback(async (target: "editor" | "browser" = "editor"): Promise<void> => {
     if (dirty) {
@@ -98,6 +100,7 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
   }, [requestClose]);
 
   const onKeyDown = (ev: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (readOnly) return;
     if ((ev.metaKey || ev.ctrlKey) && (ev.key === "s" || ev.key === "Enter")) {
       ev.preventDefault();
       void save();
@@ -123,15 +126,17 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
             </span>
           )}
         </span>
-        <button
-          type="button"
-          className="th-btn th-btn--primary th-editor-save"
-          onClick={() => void save()}
-          disabled={!dirty || saving}
-        >
-          {saving ? t("editor.saving") : t("editor.save")}
-          {!saving && <IconCheck size={13} />}
-        </button>
+        {readOnly ? null : (
+          <button
+            type="button"
+            className="th-btn th-btn--primary th-editor-save"
+            onClick={() => void save()}
+            disabled={!dirty || saving}
+          >
+            {saving ? t("editor.saving") : t("editor.save")}
+            {!saving && <IconCheck size={13} />}
+          </button>
+        )}
         <button type="button" className="th-btn-icon" title={t("editor.close")} onClick={() => void handleClose()}>
           <IconX size={14} />
         </button>
@@ -154,7 +159,10 @@ export function FileEditor({ path, name, requestClose, onClose, notify }: FileEd
           ref={textareaRef}
           className="th-editor-area"
           value={content}
-          onChange={(ev) => setContent(ev.target.value)}
+          readOnly={readOnly}
+          onChange={(ev) => {
+            if (!readOnly) setContent(ev.target.value);
+          }}
           onKeyDown={onKeyDown}
           spellCheck={false}
           wrap="off"

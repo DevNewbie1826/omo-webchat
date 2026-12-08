@@ -74,7 +74,7 @@ func (p *overviewPublications) prune() {
 }
 
 func (m *Manager) currentOverviewOwnerLocked(durable, title string) (string, string) {
-	if s := m.byChat[m.durableToChat[durable]]; s != nil && s.durableID == durable && m.byRoute[s.routingID] == s {
+	if s := m.byChat[m.durableToChat[durable]]; s != nil && s.durableID == durable && m.byRoute[s.routeKey()] == s {
 		if m.durableChatResolver != nil {
 			if name, ok := m.durableChatResolver.ChatName(s.chatID); ok && name != "" {
 				title = name
@@ -128,7 +128,7 @@ func (m *Manager) projectOverviewLocked(snapshot Summary) Summary {
 	// A route, not mere presence in byChat (which retains resumable sessions),
 	// owns the live row. Keep suppressed activity available for acquire's merge.
 	if entry != nil {
-		if s := m.byChat[chatID]; s != nil && m.byRoute[s.routingID] == s {
+		if s := m.byChat[chatID]; s != nil && m.byRoute[s.routeKey()] == s {
 			return Summary{}
 		}
 		snapshot = entry.summary(chatID, durable, title)
@@ -136,7 +136,7 @@ func (m *Manager) projectOverviewLocked(snapshot Summary) Summary {
 		snapshot.ChatID, snapshot.Title = chatID, title
 		// A retained inactive row no longer describes an established binding.
 		// Never relabel a buffered old snapshot with a replacement route's ID.
-		if s := m.byChat[chatID]; s == nil || s.durableID != durable || m.byRoute[s.routingID] != s {
+		if s := m.byChat[chatID]; s == nil || s.durableID != durable || m.byRoute[s.routeKey()] != s {
 			snapshot.BindingID = ""
 		}
 	}

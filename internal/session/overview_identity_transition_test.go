@@ -45,7 +45,7 @@ func TestPR197CursorOnlyRebindPreservesCurrentRow(t *testing.T) {
 			if late := ingest("old"); late.ChatID != "" {
 				t.Fatalf("superseded durable republished: %+v", late)
 			}
-			initial, stop := mgr.SubscribeActivity(true, nil, func(Summary, bool) {})
+			initial, stop := mgr.SubscribeActivity(true, nil, allVisible, func(Summary, bool) {})
 			stop()
 			if len(initial) != 1 || initial[0].ChatID != "chat" || initial[0].DurableSessionID != "new" {
 				t.Fatalf("late activity displaced WS initial row: %+v", initial)

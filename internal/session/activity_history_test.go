@@ -26,6 +26,10 @@ func writeActivityStoreJSON(t *testing.T, path string, value any) {
 	}
 }
 
+func testAgentDirScope(agentDir, cwd, durableSessionID string) AgentDirScope {
+	return AgentDirScope{AgentDir: agentDir, CWD: cwd, DurableSessionID: durableSessionID}
+}
+
 func TestReadHistoricalActivityFiltersParentAndReusesStageEightDigests(t *testing.T) {
 	cwd := t.TempDir()
 	base := filepath.Join(cwd, ".omo", "senpi-task")
@@ -60,7 +64,7 @@ func TestReadHistoricalActivityFiltersParentAndReusesStageEightDigests(t *testin
 		"runId": "dag-other", "runKey": "other", "name": "Other DAG", "parentSessionId": "other-parent", "status": "completed",
 	})
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "durable-parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "durable-parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +126,7 @@ func TestReadHistoricalActivityExcludesOwnedRunWithConflictingParent(t *testing.
 		"runId": "run-conflict", "status": "running", "parentSessionId": "foreign-parent",
 	})
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "durable-parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "durable-parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +151,7 @@ func TestReadHistoricalActivityRetainsNewestRowsAfterOrdering(t *testing.T) {
 		})
 	}
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +178,7 @@ func TestHistoricalActivitySnapshotCapKeepsNewestPrefix(t *testing.T) {
 			"task_summary": strings.Repeat("x", 1024),
 		})
 	}
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +218,7 @@ func TestHistoricalActivityShelfProjectionFitsMotivatingTaskScale(t *testing.T) 
 		})
 	}
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +255,7 @@ func TestHistoricalActivityDagFieldTruncationMarksSnapshot(t *testing.T) {
 		"nodes": []any{map[string]any{"id": "node", "state": "running"}},
 	})
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +278,7 @@ func TestReadHistoricalActivitySkipsDagNodeWithoutState(t *testing.T) {
 		"nodes": []any{map[string]any{"id": "node"}},
 	})
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +311,7 @@ func TestHistoricalActivityDenseDagKeepsBoundedNodePrefix(t *testing.T) {
 		"definition": map[string]any{"nodes": definitions}, "nodes": nodes,
 	})
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +355,7 @@ func TestHistoricalActivityRealisticLargeStoreKeepsTaskAndDagPrefixes(t *testing
 		})
 	}
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +413,7 @@ func TestActivityHistoryDirectoryBudgetAndCancellation(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = ReadHistoricalActivity(ctx, t.TempDir(), "parent")
+	_, err = ReadHistoricalActivity(ctx, testAgentDirScope("", t.TempDir(), "parent"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled read error = %v", err)
 	}
@@ -430,7 +434,7 @@ func TestReadHistoricalActivityNewestCandidateAndIndependentDagBudget(t *testing
 		"runId": "run", "runKey": "run", "name": "Run", "status": "running", "parentSessionId": "parent",
 	})
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +477,7 @@ func TestReadHistoricalActivityDagCandidatesUseMtimeNotUUIDOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +516,7 @@ func TestReadHistoricalActivityMarksParentlessRunUncertainAfterTaskBudget(t *tes
 		"runId": "legacy-run", "runKey": "legacy", "name": "Legacy", "status": "completed",
 	})
 
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +541,7 @@ func TestReadHistoricalActivityTreatsOptionalStoreFilesAsAbsent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(base, "dag"), []byte("not a directory"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "parent")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, "parent"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +555,7 @@ func TestReadHistoricalActivityWithoutDurableIdentityIsEmpty(t *testing.T) {
 	writeActivityStoreJSON(t, filepath.Join(cwd, ".omo", "senpi-task", "tasks", "unlinked.json"), map[string]any{
 		"task_id": "unlinked", "status": "completed", "name": "Unlinked",
 	})
-	activity, err := ReadHistoricalActivity(t.Context(), cwd, "")
+	activity, err := ReadHistoricalActivity(t.Context(), testAgentDirScope("", cwd, ""))
 	if err != nil {
 		t.Fatal(err)
 	}

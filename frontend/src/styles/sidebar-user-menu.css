@@ -1,0 +1,167 @@
+.th-user-menu {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.th-user-menu-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--th-space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--th-space-1) var(--th-space-2);
+  border-radius: var(--th-radius-sm);
+  color: var(--th-text);
+  text-align: left;
+  transition: background-color var(--th-dur-fast) var(--th-ease);
+}
+
+.th-user-menu-toggle:hover,
+.th-user-menu-toggle--on {
+  background: var(--th-hover);
+}
+
+.th-user-menu-toggle:active {
+  background: var(--th-active);
+  box-shadow: inset 0 0 0 1px var(--th-border-strong);
+}
+
+.th-user-menu-avatar {
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  width: var(--th-space-8);
+  height: var(--th-space-8);
+  flex: none;
+  border-radius: var(--th-radius-pill);
+  background: var(--th-accent-soft);
+  color: var(--th-text);
+  font-size: var(--th-type-label-size);
+  font-weight: var(--th-weight-announce);
+  line-height: var(--th-type-label-line);
+  letter-spacing: var(--th-type-label-tracking);
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.th-user-menu-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--th-text-dim);
+  font-size: var(--th-type-secondary-size);
+  font-weight: var(--th-weight-emphasize);
+  line-height: var(--th-type-secondary-line);
+  letter-spacing: var(--th-type-secondary-tracking);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.th-user-menu-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--th-space-2));
+  z-index: 60;
+  width: min(calc(var(--th-sidebar-w) - var(--th-space-6)), calc(100vw - var(--th-space-8)));
+  padding: var(--th-space-2);
+  background: var(--th-surface-overlay);
+  border: 1px solid var(--th-border-overlay);
+  border-radius: var(--th-radius-lg);
+  box-shadow: var(--th-shadow-overlay), var(--th-highlight);
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity var(--th-dur) var(--th-ease-out),
+    transform var(--th-dur) var(--th-ease-out);
+}
+
+@starting-style {
+  .th-user-menu-panel {
+    opacity: 0;
+    transform: translateY(var(--th-space-1)) scale(0.98);
+  }
+}
+
+.th-user-menu-panel[data-state="closing"] {
+  opacity: 0;
+  transform: translateY(var(--th-space-1)) scale(0.98);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .th-user-menu-panel {
+    backdrop-filter: var(--th-glass-filter);
+  }
+}
+
+.th-user-menu-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--th-space-2);
+  min-width: 0;
+  padding: var(--th-space-1) var(--th-space-1) var(--th-space-2);
+}
+
+.th-user-menu-divider {
+  height: 1px;
+  margin: var(--th-space-1) 0;
+  background: var(--th-border);
+}
+
+.th-user-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--th-space-2);
+  width: 100%;
+  min-height: var(--th-space-11);
+  padding: var(--th-space-2);
+  border-radius: var(--th-radius-sm);
+  color: var(--th-text-dim);
+  font-size: var(--th-type-secondary-size);
+  line-height: var(--th-type-secondary-line);
+  letter-spacing: var(--th-type-secondary-tracking);
+  text-align: left;
+  transition: background-color var(--th-dur-fast) var(--th-ease),
+    color var(--th-dur-fast) var(--th-ease);
+}
+
+.th-user-menu-item:hover {
+  background: var(--th-hover);
+  color: var(--th-text);
+}
+
+.th-user-menu-item:active {
+  background: var(--th-active);
+  color: var(--th-text);
+}
+
+.th-user-menu-sheet {
+  position: static;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+  width: auto;
+  padding: var(--th-space-2);
+  background: transparent;
+  backdrop-filter: none;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.th-user-menu-sheet .th-user-menu-identity {
+  padding-right: calc(var(--th-space-11) + var(--th-space-2));
+}
+
+@media (pointer: coarse) {
+  .th-user-menu-toggle {
+    min-height: var(--th-space-11);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th-user-menu-panel {
+    transform: none !important;
+    transition: opacity var(--th-dur-fast) var(--th-ease) !important;
+  }
+}

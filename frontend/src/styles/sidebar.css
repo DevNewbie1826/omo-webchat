@@ -123,12 +123,14 @@ html[data-th-standalone]:not([data-th-keyboard-open]) .th-sidebar-inner::after {
 
 .th-sidebar-section-label {
   padding: var(--th-space-2) var(--th-space-2) var(--th-space-2);
-  font-size: var(--th-type-micro-size);
+  font-size: var(--th-type-secondary-size);
   font-weight: var(--th-weight-emphasize);
-  line-height: var(--th-type-micro-line);
-  letter-spacing: var(--th-type-micro-tracking);
+  line-height: var(--th-type-label-line);
+  letter-spacing: var(--th-type-label-tracking);
   color: var(--th-text-dim);
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .th-sidebar-empty {
@@ -168,10 +170,9 @@ html[data-th-standalone]:not([data-th-keyboard-open]) .th-sidebar-inner::after {
 }
 
 /* Coarse pointers (G40): icon-button.css grows the nav-actions and footer
-   buttons to real 44x44px boxes. The nav cluster keeps its default 2px gap
-   — two 44px boxes with a 2px dead band never overlap — and the header's
-   own 44px height matches the buttons exactly, so no gap widening is
-   needed. The footer buttons previously sat on the inner column's bottom
+   buttons to real 44x44px boxes and adds an 8px nav-action gap. The footer
+   buttons previously sat
+   on the inner column's bottom
    edge with zero reserve; the 8px bottom padding keeps the in-flow 44px
    buttons clear of the safe-area inset band the shell reserves below it.
    Fine-pointer geometry is untouched.
@@ -238,4 +239,25 @@ html[data-th-keyboard-open] .th-sidebar {
   top: 0;
   left: 0;
   padding-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) and (max-width: 768px) {
+  .th-sidebar {
+    transform: translateX(0) !important;
+    transition: opacity var(--th-dur-fast) var(--th-ease-out) !important;
+  }
+
+  .th-sidebar--collapsed {
+    transform: translateX(0) !important;
+    opacity: 0;
+    transition:
+      opacity var(--th-dur-fast) var(--th-ease-out),
+      visibility 0s linear var(--th-dur-fast) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (min-width: 769px) {
+  .th-sidebar-inner {
+    transition: opacity var(--th-dur-fast) var(--th-ease-out) !important;
+  }
 }

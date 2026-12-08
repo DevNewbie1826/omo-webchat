@@ -1,0 +1,1 @@
+{ "type": "provider.prompt", "provider": "openai", "requestId": "request-1", "kind": "select", "message": "Choose account", "options": ["work", "personal"] }

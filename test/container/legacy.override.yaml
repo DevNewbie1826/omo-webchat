@@ -1,0 +1,31 @@
+services:
+  webchat:
+    environment:
+      TH_LEGACY_AGENT_DIR: /legacy-agent
+    volumes:
+      - ${LEGACY_STATE_HOST}:/legacy-state:ro
+      - ${LEGACY_AGENT_HOST}:/legacy-agent:ro
+    command:
+      - --admin-emails
+      - row37-admin@example.test
+      - --registration
+      - open
+      - --legacy-state-dir
+      - /legacy-state
+      - --legacy-path-map
+      - /legacy-projects=/projects
+      - --legacy-path-map
+      - /host/.omo/agent=/legacy-agent
+    depends_on:
+      legacy-seed:
+        condition: service_completed_successfully
+
+  legacy-seed:
+    image: node:24-bookworm-slim
+    restart: "no"
+    command:
+      - node
+      - -e
+      - "require('node:fs').mkdirSync('/projects/row37-legacy', { recursive: true })"
+    volumes:
+      - projects:/projects

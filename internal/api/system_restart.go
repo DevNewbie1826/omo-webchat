@@ -28,6 +28,10 @@ func (s *Server) handleSystemEngineRestart(w http.ResponseWriter, r *http.Reques
 	if !decodeEmptyObjectRequest(w, r) {
 		return
 	}
+	if s.cfg != nil && s.cfg.MultiUser {
+		s.startRestartJob(w)
+		return
+	}
 	// Installation updates and engine restarts replace the same binary, so
 	// they must never overlap; both endpoints single-flight on this mutex.
 	if !s.updateMu.TryLock() {

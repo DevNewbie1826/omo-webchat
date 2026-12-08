@@ -1,12 +1,15 @@
+// allow: SIZE_OK — catalog loading, discovery, pagination, and recency share one state-machine lifetime and refs.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { ToastKind } from "../../components/SessionTree";
 import type { Translate } from "../../i18n";
+import { ApiError } from "../../lib/api";
 import type { LayoutApi } from "../split/useLayout";
 import { deleteTerminal, renameTerminal } from "../terminal/terminal";
-import { deleteWorkspace, listWorkspaceSessions, listWorkspaces, mergeWorkspaceSessions, renameWorkspace, touchWorkspaceSession } from "./workspace";
-import type { ChatSessionRef, Terminal, Workspace, WorkspaceSession } from "./workspace";
+import { deleteWorkspace, listWorkspaceSessions, listWorkspaces, mergeWorkspaceSessions, renameWorkspace, takeOverChat, touchWorkspaceSession } from "./workspace";
+import type { ChatSessionRef, Terminal, Workspace, WorkspaceParticipant, WorkspaceRole, WorkspaceSession } from "./workspace";
 import type { ConfirmOptions } from "../../components/ConfirmDialog";
+import { mergeDiscoveredWorkspaces } from "./mergeDiscoveredWorkspaces";
 
 type Notify = (msg: string, kind?: ToastKind) => void;
 
@@ -82,46 +85,10 @@ export interface UseWorkspacesResult {
   readonly toggleExpanded: (wsId: string) => void;
   readonly handleDeleteWorkspace: (ws: Workspace) => Promise<void>;
   readonly handleDeleteTerminal: (ws: Workspace, tm: Terminal) => Promise<void>;
+  readonly handleTakeoverChat: (ws: Workspace, tm: Terminal, owner: WorkspaceParticipant) => Promise<void>;
   readonly handleRenameWorkspace: (ws: Workspace, name: string) => Promise<void>;
   readonly handleRenameTerminal: (ws: Workspace, tm: Terminal, name: string) => Promise<void>;
   readonly handleChatName: (wsId: string, chatId: string, name: string) => void;
-}
-
-/** Pure additive merge of one discovery response into a catalog snapshot: the
- * rows to keep plus the ids to expand and whose chat list grew. Strictly
- * additive and identity-preserving per row, so applying it through a
- * functional state update can never drop rows a newer merge committed. */
-function mergeDiscoveredWorkspaces(
-  current: readonly Workspace[],
-  discovered: readonly Workspace[],
-): {
-  readonly workspaces: readonly Workspace[];
-  readonly newlyExpanded: readonly string[];
-  readonly chatGrew: readonly string[];
-} {
-  const currentById = new Map(current.map((workspace) => [workspace.id, workspace]));
-  const next = [...current];
-  const newlyExpanded: string[] = [];
-  const chatGrew: string[] = [];
-  for (const incoming of discovered) {
-    const existing = currentById.get(incoming.id);
-    if (existing === undefined) {
-      next.push(incoming);
-      // First sighting: expand so the enrolled chat rows are visible
-      // without a click. Later ticks never fight the user's collapse.
-      newlyExpanded.push(incoming.id);
-      continue;
-    }
-    const knownChatIds = new Set(existing.chats.map((chat) => chat.id));
-    const missingChats = incoming.chats.filter((chat) => !knownChatIds.has(chat.id));
-    if (missingChats.length === 0) continue;
-    next[next.findIndex((workspace) => workspace.id === existing.id)] = {
-      ...existing,
-      chats: [...existing.chats, ...missingChats],
-    };
-    chatGrew.push(existing.id);
-  }
-  return { workspaces: next, newlyExpanded, chatGrew };
 }
 
 export function applyChatNameToWorkspaces(
@@ -175,21 +142,34 @@ function readExpandedWorkspaces(): ReadonlySet<string> {
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(WORKSPACE_EXPANDED_STORAGE_KEY) ?? "null");
     return new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : []);
-  } catch {
-    return new Set();
+  } catch (error) {
+    if (error instanceof Error) return new Set();
+    throw error;
   }
 }
 
 function persistExpandedWorkspaces(expanded: ReadonlySet<string>): void {
   try {
     window.localStorage.setItem(WORKSPACE_EXPANDED_STORAGE_KEY, JSON.stringify([...expanded]));
-  } catch {
-    // Private modes may throw; the choice simply will not persist.
+  } catch (error) {
+    if (error instanceof Error) {
+      // Private modes may throw; the choice simply will not persist.
+      return;
+    }
+    throw error;
   }
 }
 
 export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = false }: UseWorkspacesOptions): UseWorkspacesResult {
   const [workspaces, setWorkspaces] = useState<readonly Workspace[]>([]);
+  const translateRef = useRef(t);
+  translateRef.current = t;
+  const updateWorkspaceRole = useCallback((wsId: string, role: WorkspaceRole): void => {
+    setWorkspaces((current) => current.map((workspace) => workspace.id === wsId ? { ...workspace, role, accessRemoved: false } : workspace));
+  }, []);
+  const markWorkspaceAccessRemoved = useCallback((wsId: string): void => {
+    setWorkspaces((current) => current.map((workspace) => workspace.id === wsId ? { ...workspace, accessRemoved: true } : workspace));
+  }, []);
   // Ref mirror for the discovery cycle's merge: interval callbacks must read
   // the latest committed list without waiting for a render.
   const workspacesRef = useRef<readonly Workspace[]>([]);
@@ -458,13 +438,11 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
     loadGenerationRef.current++;
   }, [disarmAllCatalogRefreshes, disarmRecencyRefresh]);
 
-  // One discovery merge applied to state: strictly additive and
-  // identity-preserving. A catalog that reports nothing new leaves every array
-  // untouched, optimistic local edits (renames, pending creations) are never
-  // overwritten, and removals still flow only through the explicit delete
-  // flows and load().
+  // Discovery adds new rows while refreshing server-owned ownership metadata.
+  // Local renames and access changes remain authoritative; removals still flow
+  // only through explicit delete flows and load().
   const applyDiscoveryRows = useCallback((discovered: readonly Workspace[]): void => {
-    const { newlyExpanded, chatGrew } = mergeDiscoveredWorkspaces(workspacesRef.current, discovered);
+    const { newlyExpanded, chatGrew, metadataChanged } = mergeDiscoveredWorkspaces(workspacesRef.current, discovered);
     if (newlyExpanded.length > 0) {
       setExpanded((previous) => {
         const merged = new Set(previous);
@@ -472,13 +450,15 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
         return merged;
       });
     }
-    if (newlyExpanded.length > 0 || chatGrew.length > 0) {
+    if (newlyExpanded.length > 0 || chatGrew.length > 0 || metadataChanged.length > 0) {
       // Functional update: merge into whatever is committed when React runs
       // it, so a response that resolved against an older snapshot can never
       // overwrite rows a newer merge added.
       setWorkspaces((previous) => {
         const merged = mergeDiscoveredWorkspaces(previous, discovered);
-        return merged.newlyExpanded.length > 0 || merged.chatGrew.length > 0 ? merged.workspaces : previous;
+        return merged.newlyExpanded.length > 0 || merged.chatGrew.length > 0 || merged.metadataChanged.length > 0
+          ? merged.workspaces
+          : previous;
       });
     }
     // A known workspace whose server chats grew (an enrolled session bound to
@@ -818,7 +798,8 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
     const entry = listed.find(item => item.id === id)
       ?? pendingCreatedSessionsRef.current.get(wsId)?.find(item => item.id === id)
       ?? (chat ? { id, name: chat.name, source: "stored" as const, recencyMs: 0 } : undefined);
-    if (!entry || deletedSessionsRef.current.get(wsId)?.has(id)) return;
+    if (!entry || deletedSessionsRef.current.get(wsId)?.has(id)
+      || workspaces.find(workspace => workspace.id === wsId)?.role === "follower") return;
     const recencies = recenciesRef.current.get(wsId) ?? new Map<string, SessionRecency>();
     const recency: SessionRecency = recencies.get(id) ?? {
       confirmedMs: entry.recencyMs, pendingUse: undefined, creationFallbackMs: 0,
@@ -848,9 +829,10 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
       if (!(error instanceof Error)) throw error;
       if (recenciesRef.current.get(wsId)?.get(id) !== recency || recency.pendingUse !== stamp) return;
       settle(0);
-      notify(t("toast.error"), "error");
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return;
+      notify(translateRef.current("toast.sessionUseError"), "error");
     });
-  }, [notify, replaceSessionLists, t, workspaces]);
+  }, [notify, replaceSessionLists, workspaces]);
 
   const sessions = useMemo(() => {
     const map = new Map<string, ChatSessionRef>();
@@ -862,6 +844,12 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
           wsId: ws.id,
           cwd: ws.path,
           provider: tm.provider,
+          ...(tm.engineOwner !== undefined ? { engineOwner: tm.engineOwner } : {}),
+          ...(tm.engineOwnerName !== undefined ? { engineOwnerName: tm.engineOwnerName } : {}),
+          ...(ws.role !== undefined ? { role: ws.role } : {}),
+          ...(ws.followersCanReadFiles !== undefined ? { followersCanReadFiles: ws.followersCanReadFiles } : {}),
+          ...(ws.role !== undefined ? { onRoleChange: (role: WorkspaceRole) => updateWorkspaceRole(ws.id, role) } : {}),
+          onAccessRemoved: () => markWorkspaceAccessRemoved(ws.id),
         });
       }
       // v2 union rows: chats the sessions REST lists but the legacy chat list
@@ -874,11 +862,15 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
           wsId: ws.id,
           cwd: ws.path,
           provider: "omo",
+          ...(ws.role !== undefined ? { role: ws.role } : {}),
+          ...(ws.followersCanReadFiles !== undefined ? { followersCanReadFiles: ws.followersCanReadFiles } : {}),
+          ...(ws.role !== undefined ? { onRoleChange: (role: WorkspaceRole) => updateWorkspaceRole(ws.id, role) } : {}),
+          onAccessRemoved: () => markWorkspaceAccessRemoved(ws.id),
         });
       }
     }
     return map;
-  }, [workspaces, sessionLists]);
+  }, [workspaces, sessionLists, updateWorkspaceRole, markWorkspaceAccessRemoved]);
 
   const toggleExpanded = (wsId: string): void => {
     setExpanded((prev) => {
@@ -962,6 +954,54 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
     }
   };
 
+  const handleTakeoverChat = async (
+    ws: Workspace,
+    tm: Terminal,
+    owner: WorkspaceParticipant,
+  ): Promise<void> => {
+    const ok = await confirm({
+      title: t("sidebar.tm.takeoverConfirmTitle"),
+      message: t("sidebar.confirmTakeoverTm", {
+        name: tm.name,
+        owner: tm.engineOwnerName?.trim() || t("sidebar.tm.previousOwner"),
+      }),
+      confirmLabel: t("sidebar.tm.takeoverConfirm"),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const updated = await takeOverChat(ws.id, tm.id);
+      if (updated.id !== tm.id || updated.engineOwner !== owner.id) {
+        requestDiscovery();
+        notify(t("toast.chatTakeoverFailed"), "error");
+        return;
+      }
+      setWorkspaces((previous) => previous.map((workspace) => {
+        if (workspace.id !== ws.id) return workspace;
+        const existing = workspace.chats.some((chat) => chat.id === updated.id);
+        const chats = existing
+          ? workspace.chats.map((chat) => chat.id === updated.id
+            ? { ...chat, engineOwner: updated.engineOwner, engineOwnerName: owner.name }
+            : chat)
+          : [...workspace.chats, {
+            ...tm,
+            id: updated.id,
+            engineOwner: updated.engineOwner,
+            engineOwnerName: owner.name,
+          }];
+        return { ...workspace, chats };
+      }));
+      requestDiscovery();
+      notify(t("toast.chatTakenOver"), "success");
+    } catch (error) {
+      if (error instanceof Error) {
+        notify(t("toast.chatTakeoverFailed"), "error");
+        return;
+      }
+      throw error;
+    }
+  };
+
   const handleRenameWorkspace = async (ws: Workspace, name: string): Promise<void> => {
     const updated = await renameWorkspace(ws.id, name);
     // Keep the loaded session pages: the patch response carries the full
@@ -1017,6 +1057,7 @@ export function useWorkspaces({ notify, t, layout, confirm, discoveryEnabled = f
     toggleExpanded,
     handleDeleteWorkspace,
     handleDeleteTerminal,
+    handleTakeoverChat,
     handleRenameWorkspace,
     handleRenameTerminal,
     handleChatName,

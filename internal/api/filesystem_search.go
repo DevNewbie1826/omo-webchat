@@ -1,6 +1,7 @@
 package api
 
 import (
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,33 +48,49 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 }
 
 func searchFilesIn(root, query string) []fileSearchResult {
+	fsRoot, start := searchRootFS(root)
+	return searchFilesInFS(fsRoot, start, query)
+}
+
+func searchRootFS(root string) (fs.FS, string) {
+	info, err := os.Lstat(root)
+	if err != nil || info.IsDir() {
+		return os.DirFS(root), "."
+	}
+	return os.DirFS(filepath.Dir(root)), filepath.Base(root)
+}
+
+func searchFilesInFS(root fs.FS, start, query string) []fileSearchResult {
 	results := make([]fileSearchResult, 0, searchMaxResults)
 	walked := 0
-	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	_ = fs.WalkDir(root, start, func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
 		if d.IsDir() {
-			if path != root && searchIgnoreDirs[d.Name()] {
-				return filepath.SkipDir
+			if name != start && searchIgnoreDirs[d.Name()] {
+				return fs.SkipDir
 			}
 			return nil
 		}
 		walked++
 		if walked > searchMaxWalked {
-			return filepath.SkipAll
+			return fs.SkipAll
 		}
-		name := d.Name()
-		if !strings.Contains(strings.ToLower(name), query) {
+		entryName := d.Name()
+		if !strings.Contains(strings.ToLower(entryName), query) {
 			return nil
 		}
-		rel, relErr := filepath.Rel(root, path)
-		if relErr != nil {
-			return nil
+		rel := name
+		if start != "." {
+			rel = strings.TrimPrefix(name, start+"/")
+			if rel == name && name == start {
+				rel = "."
+			}
 		}
-		results = append(results, fileSearchResult{Path: filepath.ToSlash(rel), Name: name})
+		results = append(results, fileSearchResult{Path: rel, Name: entryName})
 		if len(results) >= searchMaxResults {
-			return filepath.SkipAll
+			return fs.SkipAll
 		}
 		return nil
 	})
@@ -91,6 +108,11 @@ func searchFilesIn(root, query string) []fileSearchResult {
 // @-mention palette before the user has typed a filter, so a bare "@" is never
 // an empty dead-end.
 func recentFiles(root string) []fileSearchResult {
+	fsRoot, start := searchRootFS(root)
+	return recentFilesFS(fsRoot, start)
+}
+
+func recentFilesFS(root fs.FS, start string) []fileSearchResult {
 	type recentEntry struct {
 		path  string
 		name  string
@@ -98,29 +120,32 @@ func recentFiles(root string) []fileSearchResult {
 	}
 	found := make([]recentEntry, 0, searchMaxResults*2)
 	walked := 0
-	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	_ = fs.WalkDir(root, start, func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
 		if d.IsDir() {
-			if path != root && searchIgnoreDirs[d.Name()] {
-				return filepath.SkipDir
+			if name != start && searchIgnoreDirs[d.Name()] {
+				return fs.SkipDir
 			}
 			return nil
 		}
 		walked++
 		if walked > searchMaxWalked {
-			return filepath.SkipAll
+			return fs.SkipAll
 		}
 		info, infoErr := d.Info()
 		if infoErr != nil {
 			return nil
 		}
-		rel, relErr := filepath.Rel(root, path)
-		if relErr != nil {
-			return nil
+		rel := name
+		if start != "." {
+			rel = strings.TrimPrefix(name, start+"/")
+			if rel == name && name == start {
+				rel = "."
+			}
 		}
-		found = append(found, recentEntry{path: filepath.ToSlash(rel), name: d.Name(), mtime: info.ModTime().UnixNano()})
+		found = append(found, recentEntry{path: rel, name: d.Name(), mtime: info.ModTime().UnixNano()})
 		if len(found) == searchMaxResults*2 {
 			sort.Slice(found, func(i, j int) bool { return found[i].mtime > found[j].mtime })
 			found = found[:searchMaxResults]

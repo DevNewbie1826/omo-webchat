@@ -21,6 +21,7 @@ import (
 
 type testActivitySubscription struct {
 	publish func(session.Summary, bool)
+	visible func(session.Summary) bool
 	allLive bool
 	ids     map[string]struct{}
 }
@@ -31,6 +32,7 @@ type testActivitySource struct {
 	subs         map[int]testActivitySubscription
 	initial      []session.Summary
 	onSubscribe  func(func(session.Summary, bool))
+	onPublish    func(session.Summary)
 	subscribed   chan struct{}
 	unsubscribed chan struct{}
 }
@@ -41,7 +43,9 @@ func newTestActivitySource() *testActivitySource {
 	}
 }
 
-func (s *testActivitySource) SubscribeActivity(allLive bool, sessionIDs []string, publish func(session.Summary, bool)) ([]session.Summary, func()) {
+// SubscribeActivity applies visible at publish time, like the manager does
+// at its hand-off; the bridge rechecks access again before each write.
+func (s *testActivitySource) SubscribeActivity(allLive bool, sessionIDs []string, visible func(session.Summary) bool, publish func(session.Summary, bool)) ([]session.Summary, func()) {
 	s.mu.Lock()
 	id := s.next
 	s.next++
@@ -49,17 +53,24 @@ func (s *testActivitySource) SubscribeActivity(allLive bool, sessionIDs []string
 	for _, sessionID := range sessionIDs {
 		ids[sessionID] = struct{}{}
 	}
-	s.subs[id] = testActivitySubscription{publish: publish, allLive: allLive, ids: ids}
+	s.subs[id] = testActivitySubscription{publish: publish, visible: visible, allLive: allLive, ids: ids}
 	initial := make([]session.Summary, 0, len(s.initial))
 	for _, summary := range s.initial {
-		if _, selected := ids[summary.ChatID]; allLive || selected {
+		if _, selected := ids[summary.ChatID]; (allLive || selected) && visible(summary) {
 			initial = append(initial, summary)
 		}
 	}
 	onSubscribe := s.onSubscribe
 	s.mu.Unlock()
 	if onSubscribe != nil {
-		onSubscribe(publish)
+		onSubscribe(func(summary session.Summary, overflow bool) {
+			if s.onPublish != nil {
+				s.onPublish(summary)
+			}
+			if visible(summary) {
+				publish(summary, overflow)
+			}
+		})
 	}
 	s.subscribed <- struct{}{}
 	var once sync.Once
@@ -79,15 +90,20 @@ func (s *testActivitySource) publish(summary session.Summary) {
 
 func (s *testActivitySource) publishOverflow(summary session.Summary, overflow bool) {
 	s.mu.Lock()
-	callbacks := make([]func(session.Summary, bool), 0, len(s.subs))
+	selected := make([]testActivitySubscription, 0, len(s.subs))
 	for _, sub := range s.subs {
-		if _, selected := sub.ids[summary.ChatID]; sub.allLive || selected {
-			callbacks = append(callbacks, sub.publish)
+		if _, matched := sub.ids[summary.ChatID]; sub.allLive || matched {
+			selected = append(selected, sub)
 		}
 	}
 	s.mu.Unlock()
-	for _, callback := range callbacks {
-		callback(summary, overflow)
+	for _, sub := range selected {
+		if s.onPublish != nil {
+			s.onPublish(summary)
+		}
+		if sub.visible(summary) {
+			sub.publish(summary, overflow)
+		}
 	}
 }
 
@@ -103,9 +119,27 @@ func connectActivityBridge(t *testing.T, source ActivitySource) (*gws.Conn, *col
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := store.SaveWorkspace(cursorstore.Workspace{ID: "activity-test", Name: "Activity test", Path: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if testSource, ok := source.(*testActivitySource); ok {
+		testSource.onPublish = func(summary session.Summary) {
+			if _, err := store.GetChat(summary.ChatID); err == nil {
+				return
+			}
+			if err := store.SaveChat(cursorstore.Chat{
+				ID: summary.ChatID, WorkspaceID: "activity-test", CWD: t.TempDir(), Name: summary.ChatID,
+			}); err != nil {
+				t.Errorf("save activity test chat: %v", err)
+			}
+		}
+		for _, summary := range testSource.initial {
+			testSource.onPublish(summary)
+		}
+	}
 	manager := session.NewManager(session.Config{})
 	t.Cleanup(func() { _ = manager.CloseAll(context.Background()) })
-	server := httptest.NewServer(New(Config{Manager: manager, Store: store, ActivitySource: source}))
+	server := httptest.NewServer(New(Config{Manager: manager, Store: store, ActivitySource: source, Principal: LocalAdminForTests, Authorize: AllowAllForTests}))
 	t.Cleanup(server.Close)
 	frames := &collector{notify: make(chan struct{}, 128)}
 	conn, _, err := gws.NewClient(frames, &gws.ClientOption{Addr: "ws" + strings.TrimPrefix(server.URL, "http")})
@@ -178,9 +212,19 @@ func TestManagerCachePublishesUnboundActivityToSubscribedSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	workspace := cursorstore.Workspace{ID: "ws-child-real", Name: "Child real", Path: filepath.Join(dir, "workspace")}
+	if err := store.SaveWorkspace(workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveChat(cursorstore.Chat{
+		ID: "child-real", WorkspaceID: workspace.ID, CWD: workspace.Path, Name: "Child real",
+		DurableSessionID: "child-real",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	manager := session.NewManager(session.Config{Client: client, Store: (*CursorStore)(store)})
 	t.Cleanup(func() { _ = manager.CloseAll(context.Background()) })
-	server := httptest.NewServer(New(Config{Manager: manager, Store: store}))
+	server := httptest.NewServer(New(Config{Manager: manager, Store: store, Principal: LocalAdminForTests, Authorize: AllowAllForTests}))
 	t.Cleanup(server.Close)
 	frames := &collector{notify: make(chan struct{}, 64)}
 	conn, _, err := gws.NewClient(frames, &gws.ClientOption{Addr: "ws" + strings.TrimPrefix(server.URL, "http")})

@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
 )
@@ -24,10 +26,8 @@ type createChatRequest struct {
 }
 
 func (s *Server) handleCreateChat(w http.ResponseWriter, r *http.Request) {
-	wsID := r.PathValue("wsId")
-	ws, err := s.cursors.GetWorkspace(wsID)
-	if err != nil {
-		s.writeStoreError(w, err)
+	ws := projectFrom(r.Context()).workspace
+	if s.blockUntilProjectReady(w, ws.ID) {
 		return
 	}
 	var req createChatRequest
@@ -54,7 +54,8 @@ func (s *Server) handleCreateChat(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	c := cursorstore.Chat{ID: id, WorkspaceID: wsID, CWD: ws.Path, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
+	principal, _ := auth.PrincipalFrom(r.Context())
+	c := cursorstore.Chat{ID: id, WorkspaceID: ws.ID, CreatedBy: principal.UserID, CWD: ws.Path, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
 	if err = s.cursors.SaveChat(c); err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -134,10 +135,10 @@ func (s *Server) bumpChatLifecycleVersion(id string) {
 }
 
 func (s *Server) handleDeleteChat(w http.ResponseWriter, r *http.Request) {
-	wsID, id := r.PathValue("wsId"), r.PathValue("chatId")
+	id := r.PathValue("chatId")
 	s.chatLifecycleMu.Lock()
 	c, err := s.cursors.GetChat(id)
-	if err != nil || c.WorkspaceID != wsID {
+	if err != nil {
 		s.chatLifecycleMu.Unlock()
 		s.writeStoreError(w, cursorstore.ErrNotFound)
 		return
@@ -206,20 +207,15 @@ func (s *Server) handleRenameChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name is required")
 		return
 	}
-	id := r.PathValue("chatId")
-	c, err := s.cursors.GetChat(id)
-	if err != nil || c.WorkspaceID != r.PathValue("wsId") {
-		s.writeStoreError(w, cursorstore.ErrNotFound)
-		return
-	}
-	// Atomic name mutation: an open persisting a new identity between the
-	// read above and this write cannot be clobbered, and any established
+	id := chatFrom(r.Context()).ID
+	// Atomic name mutation: an open persisting a new identity between route
+	// resolution and this write cannot be clobbered, and any established
 	// name clears the placeholder marker.
-	if err = s.cursors.UpdateName(id, name, cursorstore.NameSourceUser); err != nil {
+	if err := s.cursors.UpdateName(id, name, cursorstore.NameSourceUser); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
-	c, err = s.cursors.GetChat(id)
+	c, err := s.cursors.GetChat(id)
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -240,6 +236,26 @@ type providerStatus struct {
 	Available bool   `json:"available"`
 }
 
-func (s *Server) handleListProviders(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, []providerStatus{{ID: "omo", Label: "Omo", Binary: "omo", Available: true}})
+func (s *Server) handleListProviders(w http.ResponseWriter, r *http.Request) {
+	available := true
+	if s.cfg.MultiUser {
+		principal, ok := auth.PrincipalFrom(r.Context())
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		agentDir, err := s.agentDirForUser(principal.UserID)
+		if err == nil {
+			var info os.FileInfo
+			info, err = os.Stat(agentDir)
+			if err == nil && !info.IsDir() {
+				err = errors.New("engine agent path is not a directory")
+			}
+		}
+		if err != nil {
+			s.logger.Error("reading caller engine provider state failed", "user_id", principal.UserID, "err", err)
+			available = false
+		}
+	}
+	writeJSON(w, http.StatusOK, []providerStatus{{ID: "omo", Label: "Omo", Binary: "omo", Available: available}})
 }

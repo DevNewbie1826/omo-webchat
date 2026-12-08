@@ -176,11 +176,11 @@
 }
 
 .th-picker-pane-title {
-  font-size: var(--th-type-micro-size);
+  font-size: var(--th-type-label-size);
   font-weight: var(--th-weight-emphasize);
-  line-height: var(--th-type-micro-line);
-  letter-spacing: var(--th-type-micro-tracking);
-  color: var(--th-faint);
+  line-height: var(--th-type-label-line);
+  letter-spacing: var(--th-type-label-tracking);
+  color: var(--th-muted);
 }
 
 .th-picker-pane-empty {
@@ -212,7 +212,7 @@
   border: 1px solid var(--th-border-raised);
   background: var(--th-surface-raised);
   box-shadow: var(--th-shadow-raised), var(--th-highlight);
-  color: var(--th-text-dim);
+  color: var(--th-text);
   font-size: var(--th-type-secondary-size);
   line-height: var(--th-type-secondary-line);
   letter-spacing: var(--th-type-secondary-tracking);
@@ -224,6 +224,12 @@
 .th-picker-pane-item:hover {
   background: var(--th-hover);
   color: var(--th-text);
+}
+
+.th-picker-pane-item:disabled {
+  background: var(--th-disabled-bg);
+  color: var(--th-disabled-fg);
+  cursor: not-allowed;
 }
 
 /* Every label stays on one line so all cards share one stable height. The

@@ -23,6 +23,7 @@ const ARCHIVES = TARGETS.map((target) => {
   const [os, cpu] = target.split('-');
   return `omo-webchat_${os === 'win32' ? 'windows' : os}_${cpu === 'x64' ? 'amd64' : cpu}.${os === 'win32' ? 'zip' : 'tar.gz'}`;
 });
+const SUPERVISOR_ARCHIVES = ['omo-webchat_supervisor_linux_amd64.tar.gz', 'omo-webchat_supervisor_linux_arm64.tar.gz'];
 const NAMES = [...TARGETS.map(npmName), 'omo-webchat'];
 const digest = (bytes, algorithm, encoding) => createHash(algorithm).update(bytes).digest(encoding);
 const hashes = (bytes) => ({ sha256: digest(bytes, 'sha256', 'hex'), integrity: `sha512-${digest(bytes, 'sha512', 'base64')}` });
@@ -104,7 +105,12 @@ async function pack(out) {
     }
     await fs.writeFile(path.join(output, 'archives/checksums.txt'), archives.map((a) => `${a.sha256}  ${path.basename(a.file)}\n`).join(''));
     archives.push(await record(output, 'archives/checksums.txt'));
-    const manifest = { version: releaseVersion, sourceCommit: metadata.commit, packages, archives };
+    const githubReleaseAssets = [];
+    for (const file of SUPERVISOR_ARCHIVES) {
+      await fs.copyFile(path.join(ROOT, 'dist', file), path.join(output, 'archives', file));
+      githubReleaseAssets.push(await record(output, `archives/${file}`));
+    }
+    const manifest = { version: releaseVersion, sourceCommit: metadata.commit, packages, archives, githubReleaseAssets };
     await fs.writeFile(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     await validate(path.join(output, 'manifest.json'));
     await fs.rename(output, out);

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/adoptcopy"
+	"github.com/DevNewbie1826/omo-webchat/internal/auth"
 	"github.com/DevNewbie1826/omo-webchat/internal/cursorstore"
 	"github.com/DevNewbie1826/omo-webchat/internal/wsbridge"
 )
@@ -59,9 +60,12 @@ var (
 // catalog. The source is passed solely to adoptcopy's read-only copy workflow;
 // the resulting owned path is the only path persisted as the chat identity.
 func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
+	ws := projectFrom(r.Context()).workspace
+	principal, _ := auth.PrincipalFrom(r.Context())
+	agentDir, err := s.agentDirForUser(principal.UserID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.logger.Error("resolving session adoption agent directory failed", "user_id", principal.UserID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
 	var req adoptWorkspaceSessionRequest
@@ -73,7 +77,12 @@ func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Requ
 	s.adoptionMu.Lock()
 	defer s.adoptionMu.Unlock()
 
-	source, ok := findDiskSession(ws.Path, strings.TrimSpace(req.ID), strings.TrimSpace(req.ResumeIdentity))
+	source, ok, err := findDiskSession(agentDir, ws.Path, strings.TrimSpace(req.ID), strings.TrimSpace(req.ResumeIdentity))
+	if err != nil {
+		s.logger.Error("reading session adoption catalog failed", "workspace_id", ws.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
 	if !ok {
 		writeError(w, http.StatusBadRequest, "session does not belong to workspace catalog")
 		return
@@ -133,6 +142,7 @@ func (s *Server) handleAdoptWorkspaceSession(w http.ResponseWriter, r *http.Requ
 	chat := cursorstore.Chat{
 		ID:                 id,
 		WorkspaceID:        ws.ID,
+		CreatedBy:          principal.UserID,
 		CWD:                ws.Path,
 		SessionFile:        result.Path,
 		DurableSessionID:   result.SessionID,
@@ -202,9 +212,12 @@ func (s *Server) writeAdoptionTransitionError(w http.ResponseWriter, err error) 
 // its original file. Validation is read-only; the provider is opened later by
 // the normal chat.create bridge flow.
 func (s *Server) handleOpenWorkspaceSession(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
+	ws := projectFrom(r.Context()).workspace
+	principal, _ := auth.PrincipalFrom(r.Context())
+	agentDir, err := s.agentDirForUser(principal.UserID)
 	if err != nil {
-		s.writeStoreError(w, err)
+		s.logger.Error("resolving session open agent directory failed", "user_id", principal.UserID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
 	var req openWorkspaceSessionRequest
@@ -221,7 +234,12 @@ func (s *Server) handleOpenWorkspaceSession(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	source, ok := findDiskSession(ws.Path, strings.TrimSpace(req.ID), strings.TrimSpace(req.ResumeIdentity))
+	source, ok, err := findDiskSession(agentDir, ws.Path, strings.TrimSpace(req.ID), strings.TrimSpace(req.ResumeIdentity))
+	if err != nil {
+		s.logger.Error("reading session open catalog failed", "workspace_id", ws.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
 	if !ok {
 		writeError(w, http.StatusBadRequest, "session does not belong to workspace catalog")
 		return
@@ -288,7 +306,7 @@ func (s *Server) handleOpenWorkspaceSession(w http.ResponseWriter, r *http.Reque
 		s.writeStoreError(w, err)
 		return
 	}
-	chat := cursorstore.Chat{ID: id, WorkspaceID: ws.ID, CWD: ws.Path, SessionFile: source.Path, DurableSessionID: source.ID, SessionProvenance: cursorstore.SessionProvenanceInPlace, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
+	chat := cursorstore.Chat{ID: id, WorkspaceID: ws.ID, CreatedBy: principal.UserID, CWD: ws.Path, SessionFile: source.Path, DurableSessionID: source.ID, SessionProvenance: cursorstore.SessionProvenanceInPlace, Name: name, NameSource: cursorstore.NameSourceAuto, TitleIsPlaceholder: placeholder, CreatedAt: time.Now().UnixMilli()}
 	s.authorizeInPlaceOpen(chat.ID, req.Force)
 	if err := s.cursors.SaveChat(chat); err != nil {
 		s.writeStoreError(w, err)
@@ -350,11 +368,14 @@ func observeSessionActivity(ctx context.Context, path string, window time.Durati
 	return sessionActivity{SizeDelta: after.Size() - before.Size(), MtimeDeltaNano: after.ModTime().Sub(before.ModTime()).Nanoseconds(), Changed: !os.SameFile(before, after)}, nil
 }
 
-func findDiskSession(cwd, id, path string) (diskSession, bool) {
+func findDiskSession(agentDir, cwd, id, path string) (diskSession, bool, error) {
 	if id == "" && path == "" {
-		return diskSession{}, false
+		return diskSession{}, false, nil
 	}
-	sessions, _ := listDiskSessions(cwd)
+	sessions, err := listDiskSessions(agentDir, cwd)
+	if err != nil {
+		return diskSession{}, false, err
+	}
 	for _, session := range sessions {
 		if id != "" && id != session.ID {
 			continue
@@ -362,9 +383,9 @@ func findDiskSession(cwd, id, path string) (diskSession, bool) {
 		if path != "" && path != session.Path && path != session.ID {
 			continue
 		}
-		return session, true
+		return session, true, nil
 	}
-	return diskSession{}, false
+	return diskSession{}, false, nil
 }
 
 func (s *Server) writeAdoptionError(w http.ResponseWriter, err error) {

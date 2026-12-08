@@ -1,10 +1,13 @@
+// allow: SIZE_OK — App is the root coordinator for auth, workspace, and pane lifecycles.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nContext } from "./i18n";
 import { useAppConfig } from "./app-config";
 import { useMediaQuery } from "./lib/useMediaQuery";
 import { checkAuth, logout } from "./features/auth/auth";
+import type { AuthUser } from "./features/auth/auth";
 import { setUnauthorizedHandler } from "./lib/api";
 import { LoginPage } from "./features/auth/LoginPage";
+import { InviteRoute } from "./features/invites/InviteRoute";
 import { MOBILE_QUERY, Sidebar } from "./components/Sidebar";
 import type { LiveRecencyShare } from "./components/Sidebar";
 import type { ToastKind } from "./components/SessionTree";
@@ -24,6 +27,7 @@ import type {
 } from "./features/workspace/workspace";
 import { useLiveSessions } from "./features/workspace/useLiveSessions";
 import { useWorkspaces } from "./features/workspace/useWorkspaces";
+import { PROJECT_PERMISSIONS } from "./features/workspace/projectPermissions";
 import { sessionOpenAttemptKey, useSessionOpenAttempts } from "./features/workspace/useSessionOpenAttempts";
 import { useProviderDiscovery } from "./features/workspace/useProviderDiscovery";
 import { useConfirm } from "./components/ConfirmDialog";
@@ -76,6 +80,7 @@ export function App() {
   const { t } = i18n;
 
   const [authed, setAuthed] = useState<boolean | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.matchMedia(MOBILE_QUERY).matches,
@@ -100,7 +105,7 @@ export function App() {
     workspaces, setWorkspaces, expanded, setExpanded, sessions,
     sessionLists, sessionPages, load, addCreatedSession, loadMoreSessions,
     ensureSessionsLoaded, setRecencyTargets, markSessionUsed, toggleExpanded, handleDeleteWorkspace,
-    handleDeleteTerminal, handleRenameWorkspace, handleRenameTerminal,
+    handleDeleteTerminal, handleTakeoverChat, handleRenameWorkspace, handleRenameTerminal,
     handleChatName, requestDiscovery,
   } = useWorkspaces({ notify, t, layout, confirm, discoveryEnabled: authed === true });
 
@@ -114,14 +119,18 @@ export function App() {
   // app to the login page without a reload. Registered before the boot
   // checkAuth so the very first probe already routes through the handler.
   useEffect(() => {
-    setUnauthorizedHandler(() => setAuthed(false));
+    setUnauthorizedHandler(() => {
+      setAuthUser(null);
+      setAuthed(false);
+    });
     return () => setUnauthorizedHandler(undefined);
   }, []);
 
   useEffect(() => {
-    void checkAuth().then((ok) => {
-      setAuthed(ok);
-      if (ok) void load();
+    void checkAuth().then((user) => {
+      setAuthUser(user);
+      setAuthed(user !== null);
+      if (user !== null) void load();
     });
   }, [load]);
 
@@ -157,20 +166,24 @@ export function App() {
     requestDiscovery();
   }, [authed, requestDiscovery, unownedLiveKey]);
 
-  const handleLogin = (): void => {
+  const handleLogin = (user: AuthUser): void => {
+    setAuthUser(user);
     setAuthed(true);
     void load();
   };
 
   const handleLogout = async (): Promise<void> => {
+    let redirect: string | undefined;
     try {
-      await logout();
+      redirect = await logout();
     } finally {
+      setAuthUser(null);
       setAuthed(false);
       setWorkspaces([]);
       setExpanded(new Set());
       setNewChatTarget(null);
     }
+    if (redirect !== undefined) window.location.assign(redirect);
   };
 
   // The session shown in the focused pane (drives single mode + sidebar highlight).
@@ -178,7 +191,12 @@ export function App() {
   const focusedSessionId =
     focusedLeaf && focusedLeaf.kind === "leaf" ? focusedLeaf.sessionId : null;
   const activeSession = focusedSessionId !== null ? sessions.get(focusedSessionId) : undefined;
-  const defaultWorkspace = workspaces[0] ?? null;
+  const activeSessionWorkspace = activeSession === undefined
+    ? undefined
+    : workspaces.find((workspace) => workspace.id === activeSession.wsId);
+  const defaultWorkspace = workspaces.find((workspace) =>
+    PROJECT_PERMISSIONS[workspace.role ?? "owner"].createChat,
+  ) ?? null;
 
   const captureTarget = (paneId = layout.focusedPaneId) => {
     const generation = ++intentGeneration.current;
@@ -358,7 +376,11 @@ export function App() {
       }
       notify(t("toast.terminalAdded"), "success");
     } catch (error) {
-      notify(t("toast.error"), "error");
+      if (error instanceof Error) {
+        notify(t("toast.error"), "error");
+        return;
+      }
+      throw error;
     } finally {
       createChatInFlightRef.current = false;
     }
@@ -398,13 +420,23 @@ export function App() {
     onOpenSidebar: () => setSidebarCollapsed(false),
     notify,
   };
+  const invitePath = /^\/invite\/([^/]+)$/.exec(window.location.pathname);
+  const inviteToken = invitePath === null ? null : decodeURIComponent(invitePath[1] ?? "");
 
   return (
     <I18nContext.Provider value={i18n}>
-      {authed === false && (
+      {inviteToken !== null ? (
+        <InviteRoute
+          token={inviteToken}
+          authReady={authed !== null}
+          user={authed === true ? authUser : null}
+          onLogin={handleLogin}
+        />
+      ) : null}
+      {inviteToken === null && authed === false && (
         <LoginPage onLogin={handleLogin} />
       )}
-      {authed === true && (
+      {inviteToken === null && authed === true && (
         <SessionDraftProvider sessions={sessions}>
         <div className="th-app">
           <Sidebar
@@ -425,8 +457,11 @@ export function App() {
             onAddTerminal={(ws) => requestNewChat({ wsId: ws.id })}
             onDeleteWorkspace={(ws) => void handleDeleteWorkspace(ws)}
             onDeleteTerminal={(ws, tm) => void handleDeleteTerminal(ws, tm)}
+            onTakeoverChat={handleTakeoverChat}
             onRenameWorkspace={handleRenameWorkspace}
             onRenameTerminal={handleRenameTerminal}
+            onProjectAccessChange={() => void load()}
+            authUser={authUser}
             onLogout={() => void handleLogout()}
             notify={notify}
             onLiveRecencyChange={handleLiveRecencyChange}
@@ -440,6 +475,7 @@ export function App() {
             {splitEnabled ? (
               <SplitView
                 node={layout.root}
+                authUser={authUser}
                 workspaces={workspaces}
                 placed={layout.placed}
                 sessions={sessions}
@@ -456,12 +492,17 @@ export function App() {
               <ChatPane
                 key={activeSession.id}
                 chatSession={activeSession}
+                {...(activeSessionWorkspace?.participants !== undefined
+                  ? { participants: activeSessionWorkspace.participants }
+                  : {})}
+                authUser={authUser}
                 focused
                 splitEnabled={false}
                 onFocus={() => undefined}
                 onSplit={() => undefined}
                 onClose={() => activeSession && layout.unplaceSession(activeSession.id)}
                 onOpenSidebar={() => setSidebarCollapsed(false)}
+                sidebarExpanded={!sidebarCollapsed}
                 onNewChat={() => requestNewChat({ paneId: layout.focusedPaneId, wsId: activeSession.wsId })}
                 connect={connectChat}
                 notify={notify}
@@ -470,6 +511,7 @@ export function App() {
             ) : (
               <ChatEmptyState
                 mobile={window.matchMedia(MOBILE_QUERY).matches}
+                sidebarExpanded={!sidebarCollapsed}
                 workspaces={workspaces}
                 onOpenSidebar={() => setSidebarCollapsed(false)}
                 onNewWorkspace={() => setWizardOpen(true)}

@@ -204,6 +204,11 @@ font-size setting. This rule makes a change to `--th-font-size` move the type
 tiers rather than only inherited body text; the compact Graph is an
 at-a-glance overview, and the setting-scaled List is its readable alternative.
 
+At widths up to 480px, the login and selected sidebar and empty-state copy
+preserve the user's type scale while applying scoped minimums of 17px for Body
+and 15px for Secondary and Label text. The global `--th-font-size` remains
+unchanged.
+
 Major surfaces use the scale as follows:
 
 - Chat message prose is Body; markdown headings use Title for `h1` and the
@@ -633,6 +638,153 @@ implicitly because an ancestor does.
 | DAG graph | graph reel | the graph reel owns horizontal scroll only over one left-to-right flow and never scrolls vertically; at phone width the compact flow shows far more than before, at least three whole mixed-stage nodes on first paint at 390, and a taller graph scrolls vertically in its tabpanel with every card and word reachable, never cut by a non-scrolling clip; the vertical page scroll never moves the graph |
 | Palettes, menus, modals, docks | imposter | overlay surfaces render above the region that summoned them, trap their own internal scroll, and never propagate wheel events into the transcript beneath |
 
+Layout: Project roles and shared-chat access - project navigation beside one focused conversation -> fixed-sidenav-shell (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/viewport-shell/fixed-sidenav-shell.md); scroll owner: `.th-sidebar-body` and each pane's `.th-chat-scrollport` (the existing `.th-chat-main-content` deficit fallback remains); anti-patterns: no document overflow, no duplicate role panel, no hidden scroll owner.
+
+## Invites and teams
+
+### Screen brief
+
+- **Invite inbox primary action:** accept an invitation. Priorities: project or
+  team and role; inviter and expiry; accept/decline actions. Left out: invite
+  management controls that belong to project sharing or team management.
+- **Invite route primary action:** sign in with SSO when signed out, otherwise
+  redeem the link. Priorities: what the invite grants; the current loading,
+  success, or error result; the next action. Required results distinguish
+  missing (404), expired or already used (410), and forbidden/email mismatch
+  (403).
+- **Teams primary action:** create a team. Priorities: team names and the
+  current user's role; membership and each member's role; owner-only rename
+  and delete, manager/member role changes, team invites, and leaving. Left out:
+  project grants and team resource configuration, which belong to their own
+  surfaces.
+- Required controls and copy: invite accept and decline; SSO sign-in; team
+  creation and rename fields; owner-only delete; member and manager role
+  choices; invite email and role fields; leave action; visible loading, empty,
+  success, and server-error states.
+
+### Layout
+
+Layout: Invites inbox - review and resolve pending invitations -> overlay-stack (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/overlay-exception/overlay-stack.md) composed with the existing ModalDialog; scroll owner: `.th-invites-body`; anti-patterns: no document or transcript scroll, no nested same-direction scroller, no clipped invite text.
+
+Layout: Invite route - explain and resolve a one-time invitation -> center (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/centering/center.md); scroll owner: document; anti-patterns: no modal over the sign-in page, no clipped server result, no horizontal overflow from the token.
+
+Layout: Teams management - manage one team and its members at a time -> overlay-stack (https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/overlay-exception/overlay-stack.md) composed with the existing ModalDialog; scroll owner: `.th-teams-body`; anti-patterns: no document or transcript scroll, no nested same-direction scroller, no owner action exposed to non-owners.
+
+The inbox and teams dialogs reuse the existing modal title, close control,
+focus trap, and focus restoration. Their headers and close controls stay fixed;
+only their named body regions scroll. The invite route remains an ordinary
+page so the existing authentication check and SSO return path stay intact.
+Async actions disable only their own controls while pending, report server
+errors beside the affected content, and leave successful state visible in
+place. All labels use `useT()` and both locale tables.
+
+## Admin console
+
+### Screen brief
+
+- **Primary action:** manage user access, shared credentials, and global
+  skills/plugins. Priorities: account status and OS identity; project-specific
+  outcomes before deleting a user; credential configuration without exposing
+  secrets; global resource state and actions; per-engine restart results.
+- **Left out:** personal and team resource management belongs to the
+  Skills & plugins surface. Provider keys are never read back or rendered.
+- **Required content:** users with display name, email/verification state,
+  admin and enabled state, last login, and OS account; admin toggle,
+  enable/disable, and delete; per-project transfer or orphan choice and the
+  shared-chat takeover confirmation; each supported shared credential's
+  configured state, base URL, audience, set/replace and remove controls;
+  global skills with ZIP/Git install and plugins with Git install, enabled
+  state, toggle, and remove. ZIP archives remain skill-only because the
+  resource API validates them as skill bundles containing `SKILL.md`. System
+  stats and restart remain separate admin-only SettingsMenu surfaces; the
+  multi-user restart shows per-user results. Errors, loading, empty states,
+  and success remain beside their subject.
+
+### Layout
+
+Layout: Admin console - manage accounts and shared engine resources
+-> overlay-stack composed with the existing ModalDialog; stable geometry with
+a fixed title and tab row above the active `.th-admin-body` vertical scroll
+owner. Inactive tabpanels stay mounted but hidden so every tab control resolves
+its `aria-controls` target and form drafts survive tab switches. No nested
+same-direction scroller, no document scroll, no visible credential secret,
+and no admin-only action rendered to a non-admin.
+
+The admin dialog uses the existing modal focus trap, close control, and
+restoration. Its horizontal tabs use one roving tab stop: Left/Right move and
+activate with wraparound; Home/End move to the first or last tab; native
+Enter/Space activation remains available. User rows keep identity and account
+state together; destructive outcomes remain next to the affected user's row.
+Global resource operations reuse the resource API and existing tokenized form
+controls. Body-family copy uses the next named type tier so the global
+minimum font preference remains readable; larger user-selected sizes still
+scale with the system tokens. Every label uses `useT()` with English and
+Korean strings.
+
+## Providers, skills, and chat ownership
+
+### Screen brief
+
+- **Providers primary action:** connect the selected provider. Priorities:
+  provider name and connection state; whether a shared key is being used;
+  contextual Connect, Add API key, and Disconnect actions. The OAuth URL opens
+  from the user's action, and completion and any provider prompt stay in the
+  provider panel. A pending login can be cancelled and releases its engine
+  flow. Keys are never rendered after saving.
+- **Skills & plugins primary action:** install a resource into the selected
+  scope. Priorities: Mine, each team and Global scope; current user's role and
+  edit permission; enabled state and resource name; supported install source.
+  Team members and non-admins can inspect team and Global listings without
+  seeing mutation controls. Skills use ZIP or Git; plugins use Git; npm package
+  installs are available only in Mine's Plugins scope. npm packages are active
+  entries and can be removed, but do not have a separate enable/disable state.
+- **Chat authorship and ownership:** identify the user beside each user
+  message; when its author is no longer a project member, label the chip
+  Former member. Before a user's first send to a chat whose engine belongs to
+  someone else, explain whose account will run the message and require an
+  explicit Send or Cancel choice. Remember that confirmation per user, chat,
+  and engine owner. Project owners can take over chats from the chat's sidebar
+  action group, including legacy chats without an engine owner.
+- **Left out:** provider subscription sharing, personal/team resource controls
+  in Admin console, credentials in rendered content, and a second chat
+  navigation surface.
+- **Required content:** provider connection status, shared-key status, OAuth
+  connect, API-key form, disconnect, provider login result, prompt, and cancel;
+  scoped skills/plugins lists, install form, source restrictions, enable/
+  disable and remove controls; localized author names, Former member state,
+  first-send warning, and owner-only Take over action. All states and labels
+  use English and Korean strings.
+
+### Layout
+
+Layout: Provider connections - manage the current user's model providers ->
+overlay-stack composed with the existing ModalDialog; fixed title above the
+`.th-provider-body` scroll owner. Provider rows keep status with their own
+actions; login prompts remain inside the same dialog. No nested
+same-direction scroller, no exposed credential, and no popup without a direct
+user action.
+
+Layout: Skills & plugins - inspect and manage personal, team, and global
+resources -> overlay-stack composed with the existing ModalDialog; fixed
+scope tabs above the active `.th-resources-body` scroll owner. Only scopes and
+actions allowed by the user's role are editable; empty, loading, error, and
+success states stay in the selected scope. No nested same-direction scroller
+or horizontal overflow.
+
+Layout: Chat authorship and engine ownership - identify the sender and the
+account that runs a chat -> existing fixed-sidenav-shell and
+scroll-body-shell; `.th-chat-scrollport` remains the transcript scroll owner,
+and the first-send warning uses the existing ModalDialog above the pane.
+Author chips stay beside user messages without changing their text column.
+Take over stays in the chat row's existing action group. No document scroll,
+no hidden engine owner, and no send before the user confirms.
+
+The provider and resource dialogs use the existing focus trap, close control,
+and focus restoration. The per-chat confirmation is stored under one
+user-scoped key in `localStorage`; cancelling leaves the draft intact and
+does not record consent. All colors, spacing, type, radii, and motion use the
+existing tokens.
+
 ## Pane focus and session routing
 
 - Exactly one pane is the active destination at a time. Pointer down anywhere
@@ -714,6 +866,16 @@ The column is the fixed Surface shell in Geometry. Its chrome:
   violet running pill shows the spinner plus the count, so the count pill
   and chevron columns line up within 1px on every row, running or not.
 - Below 768px the same column is the dismissible drawer: Overlay fill, a hairline `--th-border-overlay`, the overlay shadow, entering and leaving on transform.
+
+## Project roles and follower access
+
+- **Primary action:** open a chat the current role can access. Project creation uses the existing `ModalDialog` flow; its primary action is Add workspace.
+- **Information priorities:** project name and role; available chat names; read-only or access-removed status beside the chat composer.
+- **Left out on purpose:** rename/delete controls a role cannot perform, the follower file panel when file reads are disabled, and agent-send controls for followers.
+- **Required content:** Owner, Editor, or Follower for every project; owner-only project rename/delete; editor-or-owner chat creation and rename; chat deletion only for owners or the chat creator; the follower notice and disabled composer; the Access removed state; folder selection, new-folder creation, workspace name, path-overlap and actionable server errors.
+- Role is text plus a neutral `--th-active` wash, never color alone. The sidebar name remains the activation target; the role label is non-interactive metadata and may not reduce the 44px coarse-pointer action target.
+- A follower composer stays in its existing slot and height while disabled. A project role change updates that pane in place; revoked access closes its socket and replaces the composer with the Access removed state.
+- The file panel is absent for followers unless the project enables file reading. When enabled, browsing and downloads remain available while upload and editor-save controls are absent.
 
 ## Empty panes and session opening
 

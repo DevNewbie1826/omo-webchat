@@ -8,12 +8,13 @@
   border: 1px solid var(--th-border-surface);
   border-radius: var(--th-radius-sm);
   font-family: var(--th-font-mono);
-  font-size: var(--th-type-label-size);
-  font-weight: var(--th-weight-emphasize);
-  line-height: var(--th-type-label-line);
-  letter-spacing: var(--th-type-label-tracking);
+  font-size: max(14px, var(--th-type-body-size));
+  font-weight: var(--th-weight-read);
+  line-height: var(--th-type-body-line);
+  letter-spacing: var(--th-type-body-tracking);
   color: var(--th-text-dim);
   overflow: hidden;
+  min-width: 0;
 }
 
 .th-picker-path-text {
@@ -126,10 +127,10 @@
 
 .th-picker-select-path {
   font-family: var(--th-font-mono);
-  font-size: var(--th-type-label-size);
-  font-weight: var(--th-weight-emphasize);
-  line-height: var(--th-type-label-line);
-  letter-spacing: var(--th-type-label-tracking);
+  font-size: max(14px, var(--th-type-body-size));
+  font-weight: var(--th-weight-read);
+  line-height: var(--th-type-body-line);
+  letter-spacing: var(--th-type-body-tracking);
   color: var(--th-text);
   white-space: nowrap;
   overflow: hidden;
@@ -164,10 +165,10 @@
 .th-summary-key {
   flex: none;
   width: 84px;
-  font-size: var(--th-type-label-size);
+  font-size: var(--th-type-body-size);
   font-weight: var(--th-weight-emphasize);
-  line-height: var(--th-type-label-line);
-  letter-spacing: var(--th-type-label-tracking);
+  line-height: var(--th-type-body-line);
+  letter-spacing: var(--th-type-body-tracking);
   color: var(--th-muted);
   padding-top: var(--th-space-0-5);
 }

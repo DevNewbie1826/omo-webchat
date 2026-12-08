@@ -17,18 +17,6 @@ import (
 
 var ErrItemNotFound = errors.New("sendqueue: item not found")
 
-type Item struct {
-	ID            string              `json:"id"`
-	Text          string              `json:"text"`
-	HasImage      bool                `json:"hasImage"`
-	CreatedAt     int64               `json:"createdAt"`
-	RequestID     string              `json:"requestId,omitempty"`
-	DeliveryID    string              `json:"deliveryId,omitempty"`
-	DispatchState string              `json:"dispatchState,omitempty"`
-	HistoryCursor string              `json:"historyCursor,omitempty"`
-	Images        []map[string]string `json:"images,omitempty"`
-}
-
 const (
 	DispatchReserved  = "reserved"
 	DispatchAttempted = "attempted"
@@ -56,33 +44,6 @@ type Store struct {
 	path        string
 	chats       map[string]chatQueue
 	persistHook func(stage string) error
-}
-
-func Load(path string) (*Store, error) {
-	s := &Store{path: path, chats: make(map[string]chatQueue)}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read send queue: %w", err)
-	}
-	var state diskState
-	if err := json.Unmarshal(data, &state); err != nil {
-		return nil, fmt.Errorf("decode send queue: %w", err)
-	}
-	if state.Version != 1 {
-		return nil, fmt.Errorf("decode send queue: unsupported version %d", state.Version)
-	}
-	if state.Chats != nil {
-		s.chats = state.Chats
-	}
-	for chatID, queue := range s.chats {
-		queue.Items = cloneItems(queue.Items)
-		queue.Dispatching = cloneItemPtr(queue.Dispatching)
-		s.chats[chatID] = queue
-	}
-	return s, nil
 }
 
 func (s *Store) Append(chatID string, item Item) (string, int64, error) {
@@ -240,6 +201,7 @@ func (s *Store) RestoreDispatch(chatID, deliveryID string) (int64, error) {
 	}
 	prior := queue
 	item := cloneItem(*queue.Dispatching)
+	item.DispatchText = ""
 	queue.Dispatching = nil
 	queue.Items = append([]Item{item}, cloneItems(queue.Items)...)
 	queue.Revision++

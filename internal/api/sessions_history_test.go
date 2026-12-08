@@ -48,7 +48,7 @@ func listWorkspaceSessions(t *testing.T, s *Server, wsID, q string) sessionHisto
 	r := httptest.NewRequest(http.MethodGet, "/?"+q, nil)
 	r.SetPathValue("wsId", wsID)
 	w := httptest.NewRecorder()
-	s.handleListWorkspaceSessions(w, r)
+	guardedRoute(t, s, "GET /api/workspaces/{wsId}/sessions")(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
@@ -134,9 +134,9 @@ func TestListDiskSessionsRejectsCollidingDirectoryFromAnotherWorkspace(t *testin
 		t.Fatal("test paths do not reproduce the non-injective directory encoding")
 	}
 	writeDiskSession(t, agent, workspaceB, "foreign", "Foreign", time.Now())
-	got, scanned := listDiskSessions(workspaceA)
-	if !scanned || len(got) != 0 {
-		t.Fatalf("foreign workspace sessions leaked through colliding directory: %+v (scanned=%v)", got, scanned)
+	got, err := listDiskSessions(agent, workspaceA)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("foreign workspace sessions leaked through colliding directory: %+v (err=%v)", got, err)
 	}
 }
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { I18nValue } from "../../i18n";
 import { I18nContext } from "../../i18n";
 import { clearChatMediaCache } from "../../lib/chatMedia";
+import { completeModalExits } from "../../components/modalExitTestSupport";
 import type {
 	ChatClient,
 	ChatClientFrame,
@@ -661,6 +662,7 @@ describe("ChatPane tool result images (production media wiring)", () => {
 		await act(async () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 		});
+		completeModalExits();
 		expect(document.querySelector(".th-modal")).toBeNull();
 		expect(document.activeElement).toBe(replacement);
 	});

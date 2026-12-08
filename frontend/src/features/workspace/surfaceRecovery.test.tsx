@@ -145,7 +145,12 @@ describe("C002 surface recovery", () => {
       return { send: () => true, close: () => undefined };
     });
     window.localStorage.setItem("th-lang", "en");
-    vi.mocked(checkAuth).mockResolvedValue(true);
+    vi.mocked(checkAuth).mockResolvedValue({
+      userId: "local",
+      displayName: "Local admin",
+      admin: true,
+      mode: "password",
+    });
     layoutMocks.focusedSessionId = null;
     container = document.createElement("div");
     document.body.appendChild(container);

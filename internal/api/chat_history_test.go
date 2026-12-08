@@ -122,7 +122,7 @@ func TestChatHistoryServesBranchOrderedPagesWithRootCompletion(t *testing.T) {
 	leafLine := `{"type":"message","id":"leaf","parentId":"left","message":{"role":"assistant","content":"done"}}`
 	path := writeHistorySessionFile(t, ws.Path, "durable-hist", rootLine, leftLine, abandonedLine, leafLine)
 	chat := saveHistoryChat(t, store, ws, "chat-history", "durable-hist", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestChatHistoryLimitClampsToOneHundred(t *testing.T) {
 	s, store, ws := newChatCreateTestServer(t)
 	path := writeHistorySessionFile(t, ws.Path, "durable-wide", historyChainLines(150)...)
 	chat := saveHistoryChat(t, store, ws, "chat-wide", "durable-wide", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestChatHistoryRejectsStaleSessionCursor(t *testing.T) {
 	s, store, ws := newChatCreateTestServer(t)
 	path := writeHistorySessionFile(t, ws.Path, "durable-session", historyChainLines(3)...)
 	chat := saveHistoryChat(t, store, ws, "chat-stale", "durable-session", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestChatHistoryRejectsReplacedSessionFileHeader(t *testing.T) {
 	s, store, ws := newChatCreateTestServer(t)
 	path := writeHistorySessionFile(t, ws.Path, "durable-session", historyChainLines(3)...)
 	chat := saveHistoryChat(t, store, ws, "chat-replaced-header", "durable-session", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestChatHistoryRejectsOffBranchBeforeCursor(t *testing.T) {
 	leaf := `{"type":"message","id":"leaf","parentId":"root"}`
 	path := writeHistorySessionFile(t, ws.Path, "durable-branch", root, abandoned, leaf)
 	chat := saveHistoryChat(t, store, ws, "chat-branch", "durable-branch", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestChatHistoryQuarantinedLiveSessionConflicts(t *testing.T) {
 	if err := store.SaveChat(chat); err != nil {
 		t.Fatal(err)
 	}
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestChatHistoryUnknownScopesAndMissingFileReadNotFound(t *testing.T) {
 	}
 	path := writeHistorySessionFile(t, ws.Path, "durable-scope", historyChainLines(2)...)
 	chat := saveHistoryChat(t, store, ws, "chat-scope", "durable-scope", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +406,7 @@ func TestChatHistoryRequiresSessionAndBefore(t *testing.T) {
 	s, store, ws := newChatCreateTestServer(t)
 	path := writeHistorySessionFile(t, ws.Path, "durable-params", historyChainLines(2)...)
 	chat := saveHistoryChat(t, store, ws, "chat-params", "durable-params", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +435,7 @@ func TestChatHistoryBusyWhenSaturatedAndRequestContextEnds(t *testing.T) {
 	s, store, ws := newChatCreateTestServer(t)
 	path := writeHistorySessionFile(t, ws.Path, "durable-busy", historyChainLines(4)...)
 	chat := saveHistoryChat(t, store, ws, "chat-busy", "durable-busy", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -650,7 +650,7 @@ func TestChatHistoryConcurrentIdenticalRequestsShareThePage(t *testing.T) {
 	s, store, ws := newChatCreateTestServer(t)
 	path := writeHistorySessionFile(t, ws.Path, "durable-shared", historyChainLines(250)...)
 	chat := saveHistoryChat(t, store, ws, "chat-shared", "durable-shared", path)
-	token, err := s.sessions.Create(t.Context())
+	token, err := s.sessions.Create(t.Context(), "local")
 	if err != nil {
 		t.Fatal(err)
 	}

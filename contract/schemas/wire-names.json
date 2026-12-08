@@ -17,7 +17,7 @@
             "ready", "message.delta", "message", "tool", "state", "name", "stats",
             "models", "commands", "entries", "compaction.started", "compaction.done",
             "control.result", "ack", "approval", "approval.resolved", "questions.snapshot", "notice", "extensionEvent", "error",
-            "run.started", "run.done"
+            "run.started", "run.done", "provider.prompt", "provider.login"
           ],
           "properties": {
             "ready": { "const": "ready" },
@@ -41,7 +41,9 @@
             "extensionEvent": { "const": "extensionEvent" },
             "error": { "const": "error" },
             "run.started": { "const": "run.started" },
-            "run.done": { "const": "run.done" }
+            "run.done": { "const": "run.done" },
+            "provider.prompt": { "const": "provider.prompt" },
+            "provider.login": { "const": "provider.login" }
           }
         },
         "client": {
@@ -51,7 +53,7 @@
           "required": [
             "ping", "chat.create", "chat.send", "chat.abort", "chat.set",
             "approval.respond", "approval.progress", "chat.commands", "chat.compact", "chat.models",
-            "chat.stats", "activity.refresh", "sessions.subscribe", "chat.resume", "chat.close", "chat.disconnect", "chat.queue.remove", "chat.queue.move", "chat.queue.clear"
+            "chat.stats", "activity.refresh", "sessions.subscribe", "chat.resume", "chat.close", "chat.disconnect", "chat.queue.remove", "chat.queue.move", "chat.queue.clear", "provider.answer"
           ],
           "properties": {
             "ping": { "const": "ping" },
@@ -72,7 +74,8 @@
             "chat.disconnect": { "const": "chat.disconnect" },
             "chat.queue.remove": { "const": "chat.queue.remove" },
             "chat.queue.move": { "const": "chat.queue.move" },
-            "chat.queue.clear": { "const": "chat.queue.clear" }
+            "chat.queue.clear": { "const": "chat.queue.clear" },
+            "provider.answer": { "const": "provider.answer" }
           }
         }
       }

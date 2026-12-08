@@ -123,11 +123,21 @@ describe("ModalDialog stack", () => {
     expect(lowerClose).not.toHaveBeenCalled();
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(document.activeElement).toBe(document.querySelector("[data-lower-first]"));
+    const upperOverlay = document.querySelector<HTMLElement>('[aria-labelledby="upper-title"]')?.parentElement;
+    expect(upperOverlay?.getAttribute("aria-hidden")).toBe("true");
+    act(() => upperOverlay?.dispatchEvent(new Event("animationend", { bubbles: true })));
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(document.activeElement).toBe(document.querySelector("[data-lower-first]"));
     expect(document.body.style.overflow).toBe("hidden");
 
     act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
 
     expect(lowerClose).toHaveBeenCalledOnce();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(document.body.style.overflow).toBe("clip");
+    const closingLower = document.querySelector<HTMLElement>('[aria-labelledby="lower-title"]')?.parentElement;
+    act(() => closingLower?.dispatchEvent(new Event("animationend", { bubbles: true })));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(opener);
     expect(document.body.style.overflow).toBe("clip");
@@ -189,6 +199,9 @@ describe("ModalDialog stack", () => {
 
     // Closing the top promotes the lower dialog reactively.
     act(() => root.render(<StrictMode><DialogPair lowerOpen upperOpen={false} /></StrictMode>));
+    const closingUpper = document.querySelector<HTMLElement>('[aria-labelledby="upper-title"]')?.parentElement;
+    expect(document.querySelector('[aria-labelledby="upper-title"]')).not.toBeNull();
+    act(() => closingUpper?.dispatchEvent(new Event("animationend", { bubbles: true })));
     const promoted = document.querySelector<HTMLElement>('[aria-labelledby="lower-title"]');
     const promotedOverlay = promoted?.parentElement;
     if (!promoted || !promotedOverlay) throw new Error("missing promoted panel");
@@ -216,6 +229,9 @@ describe("ModalDialog stack", () => {
     expect(lowerOverlay?.hasAttribute("inert")).toBe(true);
 
     act(() => root.render(<StrictMode><DialogPair lowerOpen={false} upperOpen /></StrictMode>));
+    const closingLower = document.querySelector<HTMLElement>('[aria-labelledby="lower-title"]')?.parentElement;
+    expect(document.querySelector('[aria-labelledby="lower-title"]')).not.toBeNull();
+    act(() => closingLower?.dispatchEvent(new Event("animationend", { bubbles: true })));
     expect(document.querySelector('[aria-labelledby="lower-title"]')).toBeNull();
     expect(document.activeElement).toBe(upperFirst);
     expect(document.body.style.overflow).toBe("hidden");
@@ -227,7 +243,20 @@ describe("ModalDialog stack", () => {
     expect(surviving?.parentElement?.hasAttribute("inert")).toBe(false);
 
     act(() => root.render(<StrictMode><DialogPair lowerOpen={false} upperOpen={false} /></StrictMode>));
+    const closingUpper = document.querySelector<HTMLElement>('[aria-labelledby="upper-title"]')?.parentElement;
+    act(() => closingUpper?.dispatchEvent(new Event("animationend", { bubbles: true })));
     expect(document.activeElement).toBe(opener);
     expect(document.body.style.overflow).toBe("scroll");
+  });
+
+  it("gives the Close control a tooltip matching its accessible name", () => {
+    act(() => root.render(<StrictMode><DialogPair lowerOpen upperOpen /></StrictMode>));
+
+    const close = document.querySelector<HTMLButtonElement>(
+      '[aria-labelledby="upper-title"] .th-modal-close',
+    );
+
+    expect(close?.getAttribute("aria-label")).toBe("Close upper");
+    expect(close?.title).toBe(close?.getAttribute("aria-label"));
   });
 });

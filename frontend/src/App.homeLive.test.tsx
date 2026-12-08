@@ -172,7 +172,12 @@ describe("App home running sessions", () => {
     installMatchMedia();
     emptyState.splitEnabled = false;
     window.localStorage.setItem("th-lang", "en");
-    home.checkAuth.mockResolvedValue(true);
+    home.checkAuth.mockResolvedValue({
+      userId: "local",
+      displayName: "Local admin",
+      admin: true,
+      mode: "password",
+    });
     home.livePayload = { sessions: [] };
     home.catalogSessions = [home.catalogRow];
     home.openBodies = [];

@@ -7,6 +7,12 @@
       "$ref": "#/$defs/ReadyFrame"
     },
     {
+      "$ref": "#/$defs/ProviderPromptFrame"
+    },
+    {
+      "$ref": "#/$defs/ProviderLoginFrame"
+    },
+    {
       "$ref": "#/$defs/ChatNameFrame"
     },
     {
@@ -89,9 +95,46 @@
     },
     {
       "$ref": "#/$defs/QueueFrame"
+    },
+    {
+      "$ref": "#/$defs/AccessChangedFrame"
     }
   ],
   "$defs": {
+    "ProviderPromptFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "provider", "requestId", "kind", "message"],
+      "properties": {
+        "type": { "const": "provider.prompt" },
+        "provider": { "type": "string" },
+        "requestId": { "type": "string" },
+        "kind": { "type": "string", "enum": ["text", "secret", "manual_code", "select"] },
+        "message": { "type": "string" },
+        "options": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ProviderLoginFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "provider", "success"],
+      "properties": {
+        "type": { "const": "provider.login" },
+        "provider": { "type": "string" },
+        "success": { "type": "boolean" }
+      }
+    },
+    "AccessChangedFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "wsId", "role"],
+      "description": "The viewer's role on a project changed while connected but still grants access; losing access is error code access_revoked instead.",
+      "properties": {
+        "type": { "const": "access.changed" },
+        "wsId": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner", "editor", "follower"] }
+      }
+    },
     "SubmittedAnswer": {
       "type": "object",
       "additionalProperties": false,
@@ -1147,6 +1190,10 @@
         "requestId": {
           "type": "string",
           "description": "The chat.send requestId that enqueued this item"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Identity of the user who queued this item"
         }
       }
     },

@@ -30,13 +30,8 @@ func (c mediaChatRef) CWD() string    { return c.cwd }
 // live route is reused, otherwise the durable session is opened (or resumed)
 // inside the per-chat flight and left to the manager's ordinary lifecycle.
 func (s *Server) handleGetChatMedia(w http.ResponseWriter, r *http.Request) {
-	workspace, err := s.cursors.GetWorkspace(r.PathValue("wsId"))
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	chat, err := s.cursors.GetChat(r.PathValue("chatId"))
-	if err != nil || chat.WorkspaceID != workspace.ID || !cursorstore.IsLaunchableProvider(chat.Provider) {
+	workspace, chat := projectFrom(r.Context()).workspace, chatFrom(r.Context())
+	if !cursorstore.IsLaunchableProvider(chat.Provider) {
 		s.writeStoreError(w, cursorstore.ErrNotFound)
 		return
 	}
