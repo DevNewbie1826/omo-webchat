@@ -222,6 +222,10 @@ func TestProjectScopedFS_AllDeclaredRoutesServeProjectFiles(t *testing.T) {
 	filePath := filepath.Join(projectPath, "note.txt")
 	encodedFile := url.QueryEscape(filePath)
 	encodedDir := url.QueryEscape(projectPath)
+	mkdirBody, err := json.Marshal(map[string]string{"path": projectPath, "name": "created"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		method   string
 		endpoint string
@@ -234,7 +238,7 @@ func TestProjectScopedFS_AllDeclaredRoutesServeProjectFiles(t *testing.T) {
 		{method: http.MethodGet, endpoint: "/api/workspaces/ws-matrix/fs/read?path=" + encodedFile, status: http.StatusOK},
 		{method: http.MethodGet, endpoint: "/api/workspaces/ws-matrix/fs/search?path=" + encodedDir + "&q=note", status: http.StatusOK},
 		{method: http.MethodPost, endpoint: "/api/workspaces/ws-matrix/fs/write?path=" + encodedFile, body: `{"content":"saved"}`, status: http.StatusNoContent},
-		{method: http.MethodPost, endpoint: "/api/workspaces/ws-matrix/fs/mkdir", body: `{"path":"` + projectPath + `","name":"created"}`, status: http.StatusCreated},
+		{method: http.MethodPost, endpoint: "/api/workspaces/ws-matrix/fs/mkdir", body: string(mkdirBody), status: http.StatusCreated},
 	} {
 		rec := projectFSRequest(t, fixture, "editor", test.method, test.endpoint, test.body)
 		if rec.Code != test.status {

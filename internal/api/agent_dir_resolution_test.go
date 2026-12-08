@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -179,6 +180,9 @@ func TestAgentDirResolution(t *testing.T) {
 }
 
 func TestAgentDirResolutionUnreadableOwnerDirectoryDoesNotFallBack(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores directory permission bits, so the owner directory cannot be made unreadable")
+	}
 	fixture := newAuthzFixture(t)
 	fixture.server.cfg.MultiUser = true
 	ownerDir := provisionAgentHome(t, fixture.identities, "owner", t.TempDir())

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -85,6 +86,9 @@ func TestSubscribeEmitsAfterSuccessfulFlushOutsideStoreLock(t *testing.T) {
 }
 
 func TestFailedFlushLeavesMemoryAndChangeFeedUnchanged(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores directory permission bits, so the directory cannot be made read-only")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "identity-v1.json")
 	store, err := Open(path)

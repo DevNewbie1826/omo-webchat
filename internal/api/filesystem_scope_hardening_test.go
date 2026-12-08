@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -71,6 +72,9 @@ func multipartUploadBody(t *testing.T, name, content string) ([]byte, string) {
 // an outside directory. It must never read or write outside the project, even
 // when the swap lands between path validation and the filesystem operation.
 func TestProjectScopedFS_TOCTOUDirectorySwapCannotEscape(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows refuses to rename a directory while a handle inside it is open, so the swap race cannot be staged")
+	}
 	fixture, projectPath, outsidePath := newProjectFSFixture(t)
 	handler := fixture.server.Handler()
 	token := fixture.tokens["editor"]

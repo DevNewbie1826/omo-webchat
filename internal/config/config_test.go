@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -956,6 +957,9 @@ func TestLoadMultiUser(t *testing.T) {
 	})
 
 	t.Run("implicit state dir overlaps root", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("the default state directory ignores XDG_STATE_HOME on Windows")
+		}
 		t.Setenv("XDG_STATE_HOME", filepath.Join(projects, "xdg"))
 		_, err := Load(context.Background(), append(validArgs(), "--state-dir", ""))
 		if err == nil || !strings.Contains(err.Error(), "state directory") {
