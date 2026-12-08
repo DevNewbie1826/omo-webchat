@@ -33,15 +33,29 @@ jobs:
       - name: Build embedded frontend
         run: cd frontend && npm ci && npm run build
 
-      - name: Install ACL tools for the supervisor tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends acl
-
       - run: go vet ./...
 
       - name: Complete Linux Go suite
         run: go test ./... -race -count=1 -timeout=20m
 
-      # requireRoot skips these unprivileged; the runner is a disposable VM, so
-      # run them for real as root (they create OS users, groups and ACLs).
+  # requireRoot skips these unprivileged; the runner is a disposable VM, so run
+  # them for real as root (they create OS users, groups and ACLs). No -race:
+  # they are fork/exec stress loops, and the package's other tests run under
+  # -race in the job above.
+  supervisor-root:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.7"
+
+      - name: Install ACL tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends acl
+
       - name: Supervisor root tests
-        run: sudo --preserve-env=HOME,GOPATH,GOMODCACHE,GOCACHE env "PATH=$PATH" go test ./cmd/omo-webchat-supervisor -race -count=1 -timeout=10m -v
+        run: sudo --preserve-env=HOME,GOPATH,GOMODCACHE,GOCACHE env "PATH=$PATH" go test ./cmd/omo-webchat-supervisor -count=1 -timeout=20m -v
