@@ -29,7 +29,7 @@ func TestDurableHistoryRewriteDuringScan(t *testing.T) {
 	err = s.inspectQueueHistory(ctx, func(json.RawMessage) bool {
 		if !matched {
 			matched = true
-			if err := os.WriteFile(s.SessionFile(), []byte(strings.Replace(string(body), "initial", "changed", 1)), 0o600); err != nil {
+			if err := rewriteQueueHistoryPreservingModTime(s.SessionFile(), []byte(strings.Replace(string(body), "initial", "changed", 1))); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -92,7 +92,7 @@ func TestDurableHistoryFinalFencesAfterResponse(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if err := os.WriteFile(s.SessionFile(), []byte(strings.Replace(string(body), "initial", "changed", 1)), 0o600); err != nil {
+					if err := rewriteQueueHistoryPreservingModTime(s.SessionFile(), []byte(strings.Replace(string(body), "initial", "changed", 1))); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -106,6 +106,17 @@ func TestDurableHistoryFinalFencesAfterResponse(t *testing.T) {
 			}
 		})
 	}
+}
+
+func rewriteQueueHistoryPreservingModTime(path string, body []byte) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		return err
+	}
+	return os.Chtimes(path, info.ModTime(), info.ModTime())
 }
 
 func TestDurableHistoryIndexBudgetFailsWithoutRPC(t *testing.T) {

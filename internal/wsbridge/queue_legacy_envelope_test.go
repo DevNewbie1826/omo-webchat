@@ -106,8 +106,6 @@ func TestLegacyQueueFormatsSendExactlyOneEnvelopeAfterLoad(t *testing.T) {
 			if !ok {
 				t.Fatal("attached session disappeared")
 			}
-
-			h.bridge.flushHead("legacy-chat", sess)
 			if !h.daemon.AwaitRequestCount(omorpc.CmdPrompt, 1, 5*time.Second) {
 				requests := h.daemon.Requests()
 				requestTypes := make([]string, len(requests))

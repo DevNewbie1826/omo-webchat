@@ -3,6 +3,7 @@ package session
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,6 +47,7 @@ func (s *Session) inspectQueueHistory(ctx context.Context, match func(json.RawMe
 	before, err := fileid.Lstat(path)
 	var file *os.File
 	var order *coldhistory.FileOrder
+	var snapshotDigest []byte
 	if errors.Is(err, os.ErrNotExist) && absentAllowed {
 		// Only a newly opened native route whose file has never existed can
 		// establish its start boundary with a request-local bounded root query.
@@ -69,7 +71,9 @@ func (s *Session) inspectQueueHistory(ctx context.Context, match func(json.RawMe
 		if err = checkQueueSnapshot(path, file, before); err != nil {
 			return fail(err)
 		}
-		order, err = coldhistory.InspectFileOrder(ctx, io.NewSectionReader(file, 0, before.Size()), coldhistory.Options{}, match)
+		digest := sha256.New()
+		order, err = coldhistory.InspectFileOrder(ctx, io.TeeReader(io.NewSectionReader(file, 0, before.Size()), digest), coldhistory.Options{}, match)
+		snapshotDigest = digest.Sum(nil)
 	}
 	if err != nil {
 		return fail(err)
@@ -81,7 +85,7 @@ func (s *Session) inspectQueueHistory(ctx context.Context, match func(json.RawMe
 		return fail(fmt.Errorf("%w: established session has no entry boundary", errIncompleteHistory))
 	}
 	if file != nil {
-		if err := checkQueueSnapshot(path, file, before); err != nil {
+		if err := checkQueueSnapshotContent(path, file, before, snapshotDigest); err != nil {
 			return fail(err)
 		}
 	}
@@ -128,7 +132,7 @@ func (s *Session) inspectQueueHistory(ctx context.Context, match func(json.RawMe
 		return err
 	}
 	if file != nil {
-		if err := checkQueueSnapshot(path, file, before); err != nil {
+		if err := checkQueueSnapshotContent(path, file, before, snapshotDigest); err != nil {
 			return fail(err)
 		}
 	} else if _, err := fileid.Lstat(path); !errors.Is(err, os.ErrNotExist) {
@@ -185,6 +189,20 @@ func checkQueueSnapshot(path string, file *os.File, before os.FileInfo) error {
 		}
 	}
 	return nil
+}
+
+func checkQueueSnapshotContent(path string, file *os.File, before os.FileInfo, snapshotDigest []byte) error {
+	if err := checkQueueSnapshot(path, file, before); err != nil {
+		return err
+	}
+	digest := sha256.New()
+	if _, err := io.Copy(digest, io.NewSectionReader(file, 0, before.Size())); err != nil {
+		return err
+	}
+	if !bytes.Equal(digest.Sum(nil), snapshotDigest) {
+		return fmt.Errorf("%w: session file contents changed during queue inspection", errIncompleteHistory)
+	}
+	return checkQueueSnapshot(path, file, before)
 }
 
 func (s *Session) queueHistoryError(err error) error {
