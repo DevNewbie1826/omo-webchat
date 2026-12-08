@@ -74,7 +74,7 @@ omo-webchat: local chat web UI wrapping the `omo` CLI. Go 1.26 server (`gws` web
 - NEVER wrap `omo` in tmux or any multiplexer - direct `--mode rpc` only.
 - NEVER run `npm test` (enters vitest watch mode) - use `npx vitest run`.
 - NEVER trust X-Forwarded-For. The server has no TLS: terminate it in a proxy. Cookies get `Secure` and the `__Host-` name prefix exactly when `--public-url` is https.
-- No PR test workflow in CI: tests run locally; releases via GoReleaser on `v*` tags (CGO disabled, Node 22 in CI).
+- PR CI runs the Go suite on Linux (`go-linux`: `go vet`, `go test -race ./...`, then the supervisor's root tests under sudo) and Windows (`smoke-windows`); the frontend and container suites still run locally. Releases via GoReleaser on `v*` tags (CGO disabled, Node 22 in CI).
 
 ## UNIQUE STYLES
 - Frontend: named exports only, no barrel files; all strings through `useT`; CSS prefix `th-`.
