@@ -48,10 +48,6 @@ jobs:
         run: node npm/release.mjs verify --manifest release-artifacts/manifest.json
       - name: Publish or resume exact immutable npm versions using trusted publishing
         shell: bash
-        env:
-          # npm tries OIDC trusted publishing first. A token is only needed for
-          # the first publish of a package, before a trusted publisher can be set.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -o pipefail
           VERSION=$(node -p "require('./release-artifacts/manifest.json').version")
