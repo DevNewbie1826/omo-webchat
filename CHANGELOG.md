@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/constructorfleet/omo-webchat/compare/v0.2.0...v0.2.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **npm:** publish under [@constructorfleet](https://github.com/constructorfleet) and drop the redundant image job ([2a3422f](https://github.com/constructorfleet/omo-webchat/commit/2a3422ff7ef2962fc8c9744f019baa5d699a0d34))
+* **npm:** publish under the [@constructorfleet](https://github.com/constructorfleet) scope ([d6cba24](https://github.com/constructorfleet/omo-webchat/commit/d6cba248c76f9cbd38e6e792933a2f6515db5e60))
+* **session:** detect same-length session file rewrites during queue inspection ([abe0b9d](https://github.com/constructorfleet/omo-webchat/commit/abe0b9d163d4907520dc811cb27a74eda3ec9ef0))
+
 ## [0.2.0](https://github.com/constructorfleet/omo-webchat/compare/v0.1.0...v0.2.0) (2026-12-08)
 
 
