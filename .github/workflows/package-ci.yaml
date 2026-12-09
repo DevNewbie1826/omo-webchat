@@ -88,10 +88,12 @@ jobs:
       - name: Check the multi-platform image builds
         env:
           OMO_VERSION: '5.1.4'
+          EXTRA_TOOLS: ''
         run: |
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
             --build-arg OMO_VERSION="$OMO_VERSION" \
+            --build-arg EXTRA_TOOLS="$EXTRA_TOOLS" \
             --output type=cacheonly \
             .
       - id: artifacts
