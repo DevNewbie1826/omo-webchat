@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/constructorfleet/omo-webchat/compare/v0.2.1...v0.3.0) (2026-12-09)
+
+
+### Features
+
+* **image:** ship developer CLIs and put ~/.local/bin on the engine PATH ([55d1a2a](https://github.com/constructorfleet/omo-webchat/commit/55d1a2a7ae72cbb086fe2e1048eeeceb881037a5))
+* per-user SSH keys, developer CLIs in the image, and SSH Git installs ([d47d7fa](https://github.com/constructorfleet/omo-webchat/commit/d47d7fa8c4dd2c8d0e6f31671b194052583c0f89))
+* **resources:** accept SSH Git URLs for personal skill and package installs ([8d7501d](https://github.com/constructorfleet/omo-webchat/commit/8d7501d59f2f210c1591620879b11c8412200d95))
+* **ssh-keys:** let each user generate or import SSH keys ([f1786ec](https://github.com/constructorfleet/omo-webchat/commit/f1786ec56051faae75ae8eb183bc334749c6a95c))
+
+
+### Bug Fixes
+
+* **api:** keep localhost-callback provider logins open for pasted redirects ([93880d7](https://github.com/constructorfleet/omo-webchat/commit/93880d721a1b8c3023a8a6163b265e70f5b88e4a))
+* let subscription providers sign in from the multi-user deployment ([7ddeed1](https://github.com/constructorfleet/omo-webchat/commit/7ddeed1c69f554536fb113f32001b6b27dae881c))
+* **providers:** show sign-in prompts raised before the login URL ([95afef7](https://github.com/constructorfleet/omo-webchat/commit/95afef702d011e625a2ef95d4a43f6d10af6ec88))
+
 ## [0.2.1](https://github.com/constructorfleet/omo-webchat/compare/v0.2.0...v0.2.1) (2026-12-08)
 
 
