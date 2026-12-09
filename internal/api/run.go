@@ -360,6 +360,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	var apiServer *Server
 	var userAccounts UserAccounts
 	var resourceController ResourceController
+	var sshKeys SSHKeyController
 	var resourceRestarter ResourceRestarter
 	var projectLifecycleHook projectLifecycle
 	if cfg.MultiUser {
@@ -381,6 +382,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 		}
 		userAccounts = accountManagerHook{manager: accountManager, identities: identities}
 		resourceController = accountManager
+		sshKeys = accountManager
 		var stopEngines func()
 		engineFor, enginePool, stopEngines = startUserEngines(ctx, cfg, userEngineDeps{
 			accounts: accountManager, supervisor: supervisor, identities: identities, cursors: cursors,
@@ -464,7 +466,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onReady f
 	options := []Option{
 		WithIdentity(identities, authorizer), WithLegacyImportReport(legacyImportReport),
 		WithUserAccounts(userAccounts), WithEnginePool(enginePool), WithSupervisor(supervisor),
-		WithResourceController(resourceController, resourceRestarter), WithProjectLifecycle(projectLifecycleHook),
+		WithResourceController(resourceController, resourceRestarter), WithSSHKeys(sshKeys), WithProjectLifecycle(projectLifecycleHook),
 	}
 	if sharedRuntime != nil {
 		options = append(options, WithSharedCredentials(sharedRuntime.store))

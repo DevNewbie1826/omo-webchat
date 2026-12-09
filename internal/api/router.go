@@ -52,6 +52,7 @@ type Server struct {
 	supervisor         privhelper.Client
 	resources          ResourceController
 	resourceRestarter  ResourceRestarter
+	sshKeys            SSHKeyController
 	projectLifecycle   projectLifecycle
 	manager            *session.Manager
 	enginePool         *engines.Pool
@@ -158,6 +159,12 @@ func WithResourceController(resources ResourceController, restarter ResourceRest
 	}
 }
 
+func WithSSHKeys(keys SSHKeyController) Option {
+	return func(server *Server) {
+		server.sshKeys = keys
+	}
+}
+
 func WithProjectLifecycle(lifecycle projectLifecycle) Option {
 	return func(server *Server) {
 		if lifecycle != nil {
@@ -191,7 +198,7 @@ func (s *Server) Handler() http.Handler {
 
 // routes is the declared REST surface; each feature owns its routes_*.go slice.
 func (s *Server) routes() []route {
-	return slices.Concat(s.authRoutes(), s.workspaceRoutes(), s.memberRoutes(), s.inviteRoutes(), s.teamRoutes(), s.adminRoutes(), s.chatRoutes(), s.fsRoutes(), s.resourceRoutes(), s.providerRoutes(), s.clientRoutes(), s.systemRoutes())
+	return slices.Concat(s.authRoutes(), s.workspaceRoutes(), s.memberRoutes(), s.inviteRoutes(), s.teamRoutes(), s.adminRoutes(), s.chatRoutes(), s.fsRoutes(), s.resourceRoutes(), s.providerRoutes(), s.sshKeyRoutes(), s.clientRoutes(), s.systemRoutes())
 }
 
 // serve registers public routes directly and every other route behind the

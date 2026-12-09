@@ -1,3 +1,5 @@
+import { isRecord } from "./chatWsParseFields";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly body: unknown;
@@ -8,6 +10,13 @@ export class ApiError extends Error {
     this.status = status;
     this.body = body;
   }
+}
+
+/** The machine-readable `code` field of an API error body, when the server sent one. */
+export function apiErrorCode(error: unknown): string | null {
+  if (!(error instanceof ApiError) || !isRecord(error.body)) return null;
+  const code = error.body["code"];
+  return typeof code === "string" ? code : null;
 }
 
 async function parseError(res: Response): Promise<ApiError> {

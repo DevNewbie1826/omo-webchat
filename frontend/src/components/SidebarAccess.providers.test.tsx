@@ -49,6 +49,7 @@ describe("SidebarAccess provider actions", () => {
       const url = new URL(String(input), window.location.origin);
       if (url.pathname === "/api/invites") return jsonResponse([]);
       if (url.pathname === "/api/teams") return jsonResponse([]);
+      if (url.pathname === "/api/me/ssh-keys") return jsonResponse({ keys: [] });
       if (url.pathname === "/api/me/providers") {
         return jsonResponse({
           origin: "omo",
@@ -144,6 +145,18 @@ describe("SidebarAccess provider actions", () => {
     await openMenu();
     expect(container.querySelector('[role="menuitem"][aria-controls="th-providers-dialog"]')).toBeNull();
     expect(container.querySelector('[role="menuitem"][aria-controls="th-resources-dialog"]')).toBeNull();
+    expect(container.querySelector('[role="menuitem"][aria-controls="th-ssh-keys-dialog"]')).toBeNull();
+  });
+
+  it("opens SSH key management from the multi-user menu", async () => {
+    await mount(admin);
+    await openMenu();
+    const item = container.querySelector<HTMLButtonElement>('[role="menuitem"][aria-controls="th-ssh-keys-dialog"]');
+    if (item === null) throw new Error("Missing SSH key dialog action");
+    await act(async () => item.click());
+
+    expect(document.querySelector('[role="dialog"][id="th-ssh-keys-dialog"]')).not.toBeNull();
+    expect(fetchMock.mock.calls.some((call) => String(call[0]) === "/api/me/ssh-keys")).toBe(true);
   });
 
   it("exposes a scoped resource manager in multi-user mode", async () => {

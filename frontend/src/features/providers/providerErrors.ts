@@ -1,16 +1,9 @@
 import type { Translate } from "../../i18n";
-import { ApiError } from "../../lib/api";
-import { isRecord } from "../../lib/chatWsParseFields";
-
-export function providerErrorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError) || !isRecord(error.body)) return null;
-  const code = error.body["code"];
-  return typeof code === "string" ? code : null;
-}
+import { ApiError, apiErrorCode } from "../../lib/api";
 
 export function providerErrorMessage(error: unknown, t: Translate): string {
   if (error instanceof ApiError && error.status === 403) return t("providers.error.forbidden");
-  switch (providerErrorCode(error)) {
+  switch (apiErrorCode(error)) {
     case "login_in_progress":
       return t("providers.loginInProgress");
     case "login_unsupported_remote":

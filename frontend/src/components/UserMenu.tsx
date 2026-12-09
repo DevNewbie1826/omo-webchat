@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n";
 import type { AuthUser } from "../features/auth/auth";
-import { IconFile, IconGlobe, IconLogOut, IconUsers } from "./icons";
+import { IconFile, IconGlobe, IconKey, IconLogOut, IconUsers } from "./icons";
 import { ModalDialog } from "./ModalDialog";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import "../styles/sidebar-user-menu.css";
@@ -12,9 +12,10 @@ export interface UserMenuProps {
   readonly onOpenTeams?: () => void;
   readonly onOpenProviders?: () => void;
   readonly onOpenResources?: () => void;
+  readonly onOpenSshKeys?: () => void;
 }
 
-export function UserMenu({ user, onLogout, onOpenTeams, onOpenProviders, onOpenResources }: UserMenuProps) {
+export function UserMenu({ user, onLogout, onOpenTeams, onOpenProviders, onOpenResources, onOpenSshKeys }: UserMenuProps) {
   const { t } = useT();
   const compact = useMediaQuery("(max-width: 768px)");
   const [open, setOpen] = useState(false);
@@ -27,11 +28,14 @@ export function UserMenu({ user, onLogout, onOpenTeams, onOpenProviders, onOpenR
   const firstMenuItemRef = useRef<HTMLButtonElement>(null);
   const showProviders = user.mode === "multi-user" && onOpenProviders !== undefined;
   const showResources = user.mode === "multi-user" && onOpenResources !== undefined;
+  const showSshKeys = user.mode === "multi-user" && onOpenSshKeys !== undefined;
   const firstAction = showProviders
     ? "providers"
-    : showResources
-      ? "resources"
-      : onOpenTeams !== undefined ? "teams" : "logout";
+    : showSshKeys
+      ? "sshKeys"
+      : showResources
+        ? "resources"
+        : onOpenTeams !== undefined ? "teams" : "logout";
 
   const closeMenu = (): void => {
     if (!open) return;
@@ -87,6 +91,24 @@ export function UserMenu({ user, onLogout, onOpenTeams, onOpenProviders, onOpenR
         >
           <IconGlobe size={15} />
           <span>{t("providers.menu")}</span>
+        </button>
+      ) : null}
+      {showSshKeys ? (
+        <button
+          ref={firstAction === "sshKeys" ? firstMenuItemRef : undefined}
+          className="th-user-menu-item"
+          type="button"
+          role="menuitem"
+          tabIndex={open ? 0 : -1}
+          aria-haspopup="dialog"
+          aria-controls="th-ssh-keys-dialog"
+          onClick={() => {
+            onOpenSshKeys?.();
+            closeMenu();
+          }}
+        >
+          <IconKey size={15} />
+          <span>{t("sshKeys.menu")}</span>
         </button>
       ) : null}
       {showResources ? (
