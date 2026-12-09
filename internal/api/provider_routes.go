@@ -19,9 +19,14 @@ type providerAPIKeyRequest struct {
 }
 
 type providerRouteError struct {
-	Error          string `json:"error"`
-	Code           string `json:"code"`
-	APIKeyEndpoint string `json:"apiKeyEndpoint,omitempty"`
+	Error string `json:"error"`
+	Code  string `json:"code"`
+}
+
+type providerLoginStartResponse struct {
+	URL            string `json:"url"`
+	APIKeyEndpoint string `json:"apiKeyEndpoint"`
+	LocalCallback  bool   `json:"localCallback"`
 }
 
 func (s *Server) providerRoutes() []route {
@@ -130,20 +135,15 @@ func (s *Server) handleStartProviderLogin(w http.ResponseWriter, r *http.Request
 	}
 	principal, _ := auth.PrincipalFrom(r.Context())
 	provider := r.PathValue("provider")
-	loginURL, err := manager.LoginStart(r.Context(), principal, provider)
+	started, err := manager.LoginStart(r.Context(), principal, provider)
 	switch {
-	case errors.Is(err, ErrLoginUnsupportedRemote):
-		writeJSON(w, http.StatusConflict, providerRouteError{
-			Error: "provider login requires a local callback", Code: "login_unsupported_remote",
-			APIKeyEndpoint: providerAPIKeyEndpoint(provider),
-		})
 	case errors.Is(err, ErrProviderLoginConflict):
 		writeJSON(w, http.StatusConflict, providerRouteError{Error: "provider login already in progress", Code: "login_in_progress"})
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "internal server error")
 	default:
-		writeJSON(w, http.StatusOK, map[string]string{
-			"url": loginURL, "apiKeyEndpoint": providerAPIKeyEndpoint(provider),
+		writeJSON(w, http.StatusOK, providerLoginStartResponse{
+			URL: started.URL, APIKeyEndpoint: providerAPIKeyEndpoint(provider), LocalCallback: started.LocalCallback,
 		})
 	}
 }

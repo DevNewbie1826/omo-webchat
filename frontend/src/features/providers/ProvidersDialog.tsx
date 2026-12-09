@@ -118,6 +118,9 @@ export function ProvidersDialog({ open, onClose }: ProvidersDialogProps) {
                 {loginResultMessage}
               </p>
             ) : null}
+            {login.localCallback && login.activeProvider !== null ? (
+              <p className="th-provider-status-note" role="status">{t("providers.localCallbackHint")}</p>
+            ) : null}
             {login.prompt !== null ? (
               <ProviderPrompt
                 prompt={login.prompt}

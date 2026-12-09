@@ -18,12 +18,20 @@ import (
 )
 
 var (
-	ErrProviderLoginConflict  = errors.New("provider login already active for user")
-	ErrLoginUnsupportedRemote = errors.New("provider login requires a local callback")
-	ErrProviderPromptRefused  = errors.New("provider prompt answer refused")
-	ErrProviderLoginClosed    = errors.New("provider login manager is closed")
-	ErrProviderLogin          = errors.New("provider login failed")
+	ErrProviderLoginConflict = errors.New("provider login already active for user")
+	ErrProviderPromptRefused = errors.New("provider prompt answer refused")
+	ErrProviderLoginClosed   = errors.New("provider login manager is closed")
+	ErrProviderLogin         = errors.New("provider login failed")
 )
+
+// ProviderLoginStarted is the sign-in page a started login sends the user to.
+// LocalCallback marks a provider that redirects to a loopback address on the
+// server: a remote browser cannot reach it, so the user finishes by pasting
+// the redirect address into the provider's manual-code prompt.
+type ProviderLoginStarted struct {
+	URL           string
+	LocalCallback bool
+}
 
 // ProviderRPCClient is the RPC surface used by provider login operations.
 type ProviderRPCClient interface {
@@ -98,6 +106,8 @@ type providerLoginFlow struct {
 	mu        sync.Mutex
 	prompts   map[string]providerPrompt
 	manager   *ProviderLoginManager
+	// localCallback is only touched by readEvents' goroutine.
+	localCallback bool
 }
 
 func providerSession(ctx context.Context, client ProviderRPCClient, home string, attach bool) (string, func(context.Context) error, error) {
@@ -170,8 +180,8 @@ func cleanupProviderSession(ctx context.Context, cleanup func(context.Context) e
 }
 
 type providerLoginResult struct {
-	url string
-	err error
+	started ProviderLoginStarted
+	err     error
 }
 
 type providerPrompt struct {
@@ -224,21 +234,24 @@ func (m *ProviderLoginManager) List(ctx context.Context, principal auth.Principa
 	return append(json.RawMessage(nil), response.Data...), nil
 }
 
-func (m *ProviderLoginManager) LoginStart(ctx context.Context, principal auth.Principal, provider string) (string, error) {
+// LoginStart starts an OAuth login and waits for its sign-in URL. Prompts the
+// provider raises before that URL (an account name, a login method) reach the
+// user over the provider socket while this call waits.
+func (m *ProviderLoginManager) LoginStart(ctx context.Context, principal auth.Principal, provider string) (ProviderLoginStarted, error) {
 	engine, release, err := m.acquireForUser(ctx, principal.UserID)
 	if err != nil {
-		return "", err
+		return ProviderLoginStarted{}, err
 	}
 	attached, err := engine.DialAttach(ctx)
 	if err != nil {
 		release()
-		return "", ErrProviderLogin
+		return ProviderLoginStarted{}, ErrProviderLogin
 	}
 	sessionID, cleanup, err := providerSession(ctx, attached, engine.Home, true)
 	if err != nil {
 		_ = attached.Close()
 		release()
-		return "", ErrProviderLogin
+		return ProviderLoginStarted{}, ErrProviderLogin
 	}
 	flowCtx, cancel := context.WithCancel(m.ctx)
 	flow := &providerLoginFlow{
@@ -251,11 +264,11 @@ func (m *ProviderLoginManager) LoginStart(ctx context.Context, principal auth.Pr
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return "", flow.releaseBeforeStart(ErrProviderLoginClosed)
+		return ProviderLoginStarted{}, flow.releaseBeforeStart(ErrProviderLoginClosed)
 	}
 	if m.flows[principal.UserID] != nil {
 		m.mu.Unlock()
-		return "", flow.releaseBeforeStart(ErrProviderLoginConflict)
+		return ProviderLoginStarted{}, flow.releaseBeforeStart(ErrProviderLoginConflict)
 	}
 	m.flows[principal.UserID] = flow
 	m.wg.Add(1)
@@ -268,23 +281,23 @@ func (m *ProviderLoginManager) LoginStart(ctx context.Context, principal auth.Pr
 	response, err := attached.Call(ctx, omorpc.LoginStart{SessionID: sessionID, Provider: provider})
 	if err != nil || response == nil || !response.Success {
 		flow.finish(false)
-		return "", ErrProviderLogin
+		return ProviderLoginStarted{}, ErrProviderLogin
 	}
 	select {
 	case result := <-flow.started:
-		return result.url, result.err
+		return result.started, result.err
 	case <-flow.done:
 		select {
 		case result := <-flow.started:
-			return result.url, result.err
+			return result.started, result.err
 		default:
-			return "", ErrProviderLogin
+			return ProviderLoginStarted{}, ErrProviderLogin
 		}
 	case <-ctx.Done():
 		if flow.requestCancel(flow.ctx) != nil {
 			flow.finish(false)
 		}
-		return "", ErrProviderLogin
+		return ProviderLoginStarted{}, ErrProviderLogin
 	}
 }
 
@@ -472,16 +485,9 @@ func (f *providerLoginFlow) handleEvent(event *omorpc.Event) {
 		if json.Unmarshal(event.Raw, &payload) != nil || payload.Provider != f.provider {
 			return
 		}
-		if localCallback(payload.URL) {
-			loginErr := f.cancelForUnsupportedRemote()
-			select {
-			case f.started <- providerLoginResult{err: loginErr}:
-			default:
-			}
-			return
-		}
+		started := ProviderLoginStarted{URL: payload.URL, LocalCallback: f.localCallback || localCallback(payload.URL)}
 		select {
-		case f.started <- providerLoginResult{url: payload.URL}:
+		case f.started <- providerLoginResult{started: started}:
 		default:
 		}
 	case "auth_login_progress":
@@ -491,11 +497,7 @@ func (f *providerLoginFlow) handleEvent(event *omorpc.Event) {
 		}
 		if json.Unmarshal(event.Raw, &payload) == nil && payload.Provider == f.provider &&
 			loginProgressHasLocalCallback(payload.Text) {
-			loginErr := f.cancelForUnsupportedRemote()
-			select {
-			case f.started <- providerLoginResult{err: loginErr}:
-			default:
-			}
+			f.localCallback = true
 		}
 	case "extension_ui_request":
 		f.prompt(event.Raw)
@@ -508,14 +510,6 @@ func (f *providerLoginFlow) handleEvent(event *omorpc.Event) {
 			f.finish(payload.Success)
 		}
 	}
-}
-
-func (f *providerLoginFlow) cancelForUnsupportedRemote() error {
-	if err := f.requestCancel(f.ctx); err != nil {
-		f.finish(false)
-		return errors.Join(ErrLoginUnsupportedRemote, err)
-	}
-	return ErrLoginUnsupportedRemote
 }
 
 func (f *providerLoginFlow) prompt(raw json.RawMessage) {
