@@ -23,6 +23,7 @@ export interface ProviderLoginState {
   readonly loginBusy: boolean;
   readonly error: string | null;
   readonly result: ProviderLoginResult | null;
+  readonly localCallback: boolean;
   readonly prompt: ProviderPromptFrame | null;
   readonly promptValue: string;
   readonly promptBusy: boolean;
@@ -43,6 +44,7 @@ export function useProviderLogin(
   const [activeProvider, setActiveProvider] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProviderLoginResult | null>(null);
+  const [localCallback, setLocalCallback] = useState(false);
   const [prompt, setPrompt] = useState<ProviderPromptFrame | null>(null);
   const [promptValue, setPromptValue] = useState("");
   const [promptBusy, setPromptBusy] = useState(false);
@@ -59,17 +61,22 @@ export function useProviderLogin(
     popup?.close();
   }, []);
 
+  const clearActiveLogin = useCallback((): void => {
+    loginFlowStartedRef.current = false;
+    activeProviderRef.current = null;
+    setActiveProvider(null);
+    setLocalCallback(false);
+    setPrompt(null);
+    setPromptValue("");
+  }, []);
+
   const cancel = useCallback(async (): Promise<boolean> => {
     const provider = activeProviderRef.current;
     if (!loginFlowStartedRef.current || provider === null) return true;
     setError(null);
     try {
       await cancelUserProviderLogin();
-      loginFlowStartedRef.current = false;
-      activeProviderRef.current = null;
-      setActiveProvider(null);
-      setPrompt(null);
-      setPromptValue("");
+      clearActiveLogin();
       setResult({ provider, state: "cancelled" });
       closePopup();
       return true;
@@ -80,17 +87,13 @@ export function useProviderLogin(
       }
       throw error;
     }
-  }, [closePopup, t]);
+  }, [clearActiveLogin, closePopup, t]);
 
   const handleProviderFrame = useCallback((frame: ProviderServerFrame): void => {
     switch (frame.type) {
       case "provider.login":
         if (activeProviderRef.current !== frame.provider) return;
-        loginFlowStartedRef.current = false;
-        activeProviderRef.current = null;
-        setActiveProvider(null);
-        setPrompt(null);
-        setPromptValue("");
+        clearActiveLogin();
         setResult({
           provider: frame.provider,
           state: frame.success ? "success" : "failed",
@@ -107,7 +110,7 @@ export function useProviderLogin(
       default:
         return assertNever(frame);
     }
-  }, [closePopup, onLoginComplete]);
+  }, [clearActiveLogin, closePopup, onLoginComplete]);
 
   useEffect(() => {
     if (!open) {
@@ -142,13 +145,25 @@ export function useProviderLogin(
     setError(null);
     setResult(null);
     setStartingProvider(provider.id);
+    // The login is live from the request on: a provider can ask for an account name or login
+    // method before it has a sign-in URL, and the start request only returns with that URL.
+    activeProviderRef.current = provider.id;
+    loginFlowStartedRef.current = true;
+    setActiveProvider(provider.id);
     const request = startUserProviderLogin(provider.id);
     startRequestRef.current = request;
     try {
       const response = await request;
-      activeProviderRef.current = provider.id;
-      loginFlowStartedRef.current = true;
-      setActiveProvider(provider.id);
+      if (activeProviderRef.current !== provider.id) {
+        // Cancelled before the server registered the flow: that cancel found nothing to stop.
+        closePopup();
+        void cancelUserProviderLogin().catch((error: unknown) => {
+          if (!(error instanceof Error)) throw error;
+          setError(t("providers.error.cancel"));
+        });
+        return;
+      }
+      setLocalCallback(response.localCallback);
       const url = providerLoginURL(response.url);
       if (url === null) {
         setError(t("providers.error.generic"));
@@ -165,7 +180,9 @@ export function useProviderLogin(
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       closePopup();
-      if (loginFlowStartedRef.current && !(await cancel())) return;
+      // A cancel or the login's own result frame already settled this login.
+      if (activeProviderRef.current !== provider.id) return;
+      clearActiveLogin();
       if (!closeRequestedRef.current) {
         setError(providerErrorMessage(error, t));
       }
@@ -173,11 +190,16 @@ export function useProviderLogin(
       if (startRequestRef.current === request) startRequestRef.current = null;
       setStartingProvider(null);
     }
-  }, [cancel, closePopup, socketReady, startingProvider, t]);
+  }, [cancel, clearActiveLogin, closePopup, socketReady, startingProvider, t]);
 
   const close = useCallback(async (): Promise<boolean> => {
     if (closeRequestedRef.current) return false;
     closeRequestedRef.current = true;
+    // Cancel before waiting: a start request stays pending while the provider waits on a prompt answer.
+    if (!(await cancel())) {
+      closeRequestedRef.current = false;
+      return false;
+    }
     const pendingStart = startRequestRef.current;
     if (pendingStart !== null) {
       try {
@@ -185,10 +207,6 @@ export function useProviderLogin(
       } catch (error) {
         if (!(error instanceof Error)) throw error;
       }
-    }
-    if (!(await cancel())) {
-      closeRequestedRef.current = false;
-      return false;
     }
     closePopup();
     closeRequestedRef.current = false;
@@ -222,6 +240,7 @@ export function useProviderLogin(
     loginBusy: startingProvider !== null || activeProvider !== null,
     error,
     result,
+    localCallback,
     prompt,
     promptValue,
     promptBusy,

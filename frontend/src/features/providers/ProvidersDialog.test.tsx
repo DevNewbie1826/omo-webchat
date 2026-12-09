@@ -226,6 +226,55 @@ describe("ProvidersDialog", () => {
     expect(popup.close).toHaveBeenCalled();
   });
 
+  it("answers a prompt raised before the sign-in URL and guides a localhost callback login", async () => {
+    await mount();
+    const popup = popupDouble();
+    vi.spyOn(window, "open").mockReturnValue(popup.popup);
+    let resolveLogin: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (new URL(String(input), window.location.origin).pathname === "/api/me/providers/openai/login") {
+        return new Promise<Response>((resolve) => { resolveLogin = resolve; });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    const connectButton = providerRow().querySelector<HTMLButtonElement>(".th-provider-actions button");
+    if (connectButton === null) throw new Error("Missing provider connect action");
+    await act(async () => connectButton.click());
+    await act(async () => providerSocket.dispatch({
+      type: "provider.prompt",
+      provider: "openai",
+      requestId: "method-1",
+      kind: "select",
+      message: "Select login method:",
+      options: ["Browser login", "Copy code login"],
+    }));
+    const methodSelect = document.querySelector<HTMLSelectElement>(".th-provider-prompt select");
+    if (methodSelect === null) throw new Error("Early provider prompt was not shown");
+    const answerButton = document.querySelector<HTMLButtonElement>(".th-provider-prompt button[type=submit]");
+    if (answerButton === null) throw new Error("Missing provider prompt submit action");
+    await act(async () => answerButton.click());
+    expect(providerSocket.send).toHaveBeenCalledExactlyOnceWith({
+      type: "provider.answer",
+      requestId: "method-1",
+      value: "Browser login",
+    });
+    expect(document.querySelector(".th-provider-status-note[role=status]")).toBeNull();
+
+    resolveLogin(jsonResponse({
+      url: "https://auth.example.test/login?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback",
+      apiKeyEndpoint: "/api/me/providers/openai/api-key",
+      localCallback: true,
+    }));
+    await settleFetches();
+
+    expect(popup.assign).toHaveBeenCalledExactlyOnceWith(
+      "https://auth.example.test/login?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback",
+    );
+    expect(document.querySelector(".th-provider-status-note[role=status]")).not.toBeNull();
+    expect(document.querySelector(".th-alert--error")).toBeNull();
+  });
+
   it("cancels an active login before the user closes the provider dialog", async () => {
     await mount();
     const popup = popupDouble();

@@ -13,6 +13,8 @@ export interface UserProvider {
 export interface ProviderLoginStart {
   readonly url: string;
   readonly apiKeyEndpoint: string;
+  /** The provider redirects to a loopback address on the server; the user pastes that address back. */
+  readonly localCallback: boolean;
 }
 
 function parseUserProvider(value: unknown): UserProvider | null {
@@ -70,10 +72,11 @@ export async function startUserProviderLogin(provider: string): Promise<Provider
   if (!isRecord(response)) throw new TypeError("Invalid provider login response");
   const url = reqString(response, "url");
   const apiKeyEndpoint = reqString(response, "apiKeyEndpoint");
-  if (url === null || apiKeyEndpoint === null) {
+  const localCallback = optBoolean(response, "localCallback");
+  if (url === null || apiKeyEndpoint === null || localCallback === null) {
     throw new TypeError("Invalid provider login response");
   }
-  return { url, apiKeyEndpoint };
+  return { url, apiKeyEndpoint, localCallback: localCallback ?? false };
 }
 
 export async function saveUserProviderKey(

@@ -624,7 +624,7 @@
   "providers.loginFailed": "{provider} login did not complete.",
   "providers.loginCancelled": "{provider} login was cancelled.",
   "providers.loginInProgress": "A provider login is already in progress.",
-  "providers.loginUnsupportedRemote": "This provider needs an API key in this deployment.",
+  "providers.localCallbackHint": "After you sign in, the browser tab opens a localhost address that will not load. Copy that full address from the address bar and paste it into the sign-in question below.",
   "providers.popupBlocked": "Allow pop-ups to open the provider sign-in page.",
   "providers.prompt.title": "Provider sign-in question",
   "providers.prompt.answer": "Your answer",
