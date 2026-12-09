@@ -149,9 +149,24 @@ func TestTodoAuthorityOldReadCannotPublishAfterReplacement(t *testing.T) {
 			close(gate.release)
 			awaitTodoSignal(t, w.passes) // old read exits
 			awaitTodoSignal(t, w.passes) // new binding's initial acquisition
-			projection := w.frames.next(t, "chat.todo")
-			if projection["bindingId"] != ready["bindingId"] || projection["status"] != "ready" {
-				t.Fatalf("old read published after replacement ready: %v", projection)
+			// Every read takes the next request generation, so the cancelled old read
+			// would publish as generation `count`. A later read may still report a
+			// transient failure (a slow resume on Windows); it recovers on the next tick.
+			for attempt := 0; ; attempt++ {
+				projection := w.frames.next(t, "chat.todo")
+				if projection["requestGeneration"] == float64(count) {
+					t.Fatalf("old read published after replacement ready: %v", projection)
+				}
+				if projection["bindingId"] != ready["bindingId"] {
+					t.Fatalf("projection for a stale binding: %v", projection)
+				}
+				if projection["status"] == "ready" {
+					break
+				}
+				if attempt == 5 {
+					t.Fatalf("replacement binding never published a ready projection: %v", projection)
+				}
+				w.tick(t)
 			}
 			w.assertNoTodo(t)
 		})

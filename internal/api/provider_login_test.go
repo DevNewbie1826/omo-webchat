@@ -133,19 +133,19 @@ func TestProviderLoginManagerCompletesOAuthForOnlyOwningUser(t *testing.T) {
 
 	// When OAuth returns a URL and the dedicated stream reports completion.
 	type loginResult struct {
-		url string
-		err error
+		started ProviderLoginStarted
+		err     error
 	}
 	result := make(chan loginResult, 1)
 	go func() {
-		loginURL, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a")
-		result <- loginResult{loginURL, err}
+		started, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a")
+		result <- loginResult{started, err}
 	}()
 	awaitProviderSignal(t, started)
 	events <- providerEvent("auth_login_url", `{"provider":"provider-a","url":"https://auth.example/login"}`)
 	got := awaitProviderValue(t, result)
-	if got.err != nil || got.url != "https://auth.example/login" {
-		t.Fatalf("OAuth start = %q, %v", got.url, got.err)
+	if got.err != nil || got.started != (ProviderLoginStarted{URL: "https://auth.example/login"}) {
+		t.Fatalf("OAuth start = %#v, %v", got.started, got.err)
 	}
 	events <- providerEvent("auth_login_end", `{"provider":"provider-a","success":true}`)
 
@@ -253,93 +253,84 @@ func TestProviderLoginManagerAnswersManualCodePromptOnce(t *testing.T) {
 	}
 }
 
-func TestProviderLoginManagerRejectsLocalCallback(t *testing.T) {
-	// Given an OAuth login URL that expects a loopback redirect.
-	started := make(chan struct{})
-	events := make(chan *omorpc.Event, 1)
-	cancelled := make(chan struct{}, 1)
-	engine := ProviderLoginEngine{
-		Client: providerRPCStub{call: func(context.Context, omorpc.Command) (*omorpc.Response, error) {
-			return nil, errors.New("OAuth login used the shared session connection")
+func TestProviderLoginManagerKeepsLocalCallbackLoginsOpenForPastedRedirects(t *testing.T) {
+	cases := []struct {
+		name   string
+		events []string
+	}{
+		{"loopback redirect_uri", []string{
+			`{"type":"auth_login_url","provider":"provider-a","url":"https://auth.example/login?redirect_uri=http%3A%2F%2F127.0.0.1%3A4312%2Fcallback"}`,
 		}},
-		DialAttach: func(context.Context) (ProviderRPCClient, error) {
-			return providerRPCStub{
-				call: func(_ context.Context, command omorpc.Command) (*omorpc.Response, error) {
-					switch command.(type) {
-					case omorpc.LoginStart:
-						close(started)
-					case omorpc.LoginCancel:
-						cancelled <- struct{}{}
-						events <- providerEvent("auth_login_end", `{"provider":"provider-a","success":false}`)
-					}
-					return &omorpc.Response{Success: true}, nil
-				},
-				events: events,
-			}, nil
-		},
-		Done: make(chan struct{}),
-	}
-	manager := newTestProviderLoginManager(func(context.Context, string) (ProviderLoginEngine, func(), error) {
-		return engine, func() {}, nil
-	}, func(string, wscontract.ServerFrame) {}, nil)
-
-	// When the provider reports a local callback URL.
-	result := make(chan error, 1)
-	go func() {
-		_, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a")
-		result <- err
-	}()
-	awaitProviderSignal(t, started)
-	events <- providerEvent("auth_login_url", `{"provider":"provider-a","url":"https://auth.example/login?redirect_uri=http%3A%2F%2F127.0.0.1%3A4312%2Fcallback"}`)
-
-	// Then it is cancelled and mapped to the route's 409 sentinel.
-	if err := awaitProviderValue(t, result); !errors.Is(err, ErrLoginUnsupportedRemote) {
-		t.Fatalf("local callback error = %v", err)
-	}
-	awaitProviderSignal(t, cancelled)
-}
-
-func TestProviderLoginManagerRejectsProgressLocalCallback(t *testing.T) {
-	started := make(chan struct{})
-	events := make(chan *omorpc.Event, 1)
-	cancelled := make(chan struct{}, 1)
-	engine := ProviderLoginEngine{
-		Client: providerRPCStub{call: func(context.Context, omorpc.Command) (*omorpc.Response, error) {
-			return nil, errors.New("OAuth login used the shared session connection")
+		{"loopback progress before the URL", []string{
+			`{"type":"auth_login_progress","provider":"provider-a","text":"Listening for OAuth callback on http://localhost:4312/callback"}`,
+			`{"type":"auth_login_url","provider":"provider-a","url":"https://auth.example/login"}`,
 		}},
-		DialAttach: func(context.Context) (ProviderRPCClient, error) {
-			return providerRPCStub{
-				call: func(_ context.Context, command omorpc.Command) (*omorpc.Response, error) {
-					switch command.(type) {
-					case omorpc.LoginStart:
-						close(started)
-					case omorpc.LoginCancel:
-						cancelled <- struct{}{}
-						events <- providerEvent("auth_login_end", `{"provider":"provider-a","success":false}`)
-					}
-					return &omorpc.Response{Success: true}, nil
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Given a provider whose browser redirect lands on a loopback callback on the server.
+			started := make(chan struct{})
+			events := make(chan *omorpc.Event, len(tc.events)+1)
+			cancelled := make(chan struct{}, 1)
+			engine := ProviderLoginEngine{
+				Client: providerRPCStub{call: func(context.Context, omorpc.Command) (*omorpc.Response, error) {
+					return nil, errors.New("OAuth login used the shared session connection")
+				}},
+				DialAttach: func(context.Context) (ProviderRPCClient, error) {
+					return providerRPCStub{
+						call: func(_ context.Context, command omorpc.Command) (*omorpc.Response, error) {
+							switch command.(type) {
+							case omorpc.LoginStart:
+								close(started)
+							case omorpc.LoginCancel:
+								cancelled <- struct{}{}
+							}
+							return &omorpc.Response{Success: true}, nil
+						},
+						events: events,
+					}, nil
 				},
-				events: events,
-			}, nil
-		},
-		Done: make(chan struct{}),
-	}
-	manager := newTestProviderLoginManager(func(context.Context, string) (ProviderLoginEngine, func(), error) {
-		return engine, func() {}, nil
-	}, nil, nil)
-	result := make(chan error, 1)
-	go func() {
-		_, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a")
-		result <- err
-	}()
-	awaitProviderSignal(t, started)
+				Done: make(chan struct{}),
+			}
+			manager := newTestProviderLoginManager(func(context.Context, string) (ProviderLoginEngine, func(), error) {
+				return engine, func() {}, nil
+			}, func(string, wscontract.ServerFrame) {}, nil)
+			t.Cleanup(func() { _ = manager.Shutdown(context.Background()) })
 
-	// Progress can reveal a loopback callback before the login URL arrives.
-	events <- providerEvent("auth_login_progress", `{"provider":"provider-a","text":"Listening for OAuth callback on http://localhost:4312/callback"}`)
-	if err := awaitProviderValue(t, result); !errors.Is(err, ErrLoginUnsupportedRemote) {
-		t.Fatalf("progress callback error = %v", err)
+			// When the login reports its URL.
+			type loginResult struct {
+				started ProviderLoginStarted
+				err     error
+			}
+			result := make(chan loginResult, 1)
+			go func() {
+				login, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a")
+				result <- loginResult{login, err}
+			}()
+			awaitProviderSignal(t, started)
+			for _, raw := range tc.events {
+				var envelope struct {
+					Type string `json:"type"`
+				}
+				if err := json.Unmarshal([]byte(raw), &envelope); err != nil {
+					t.Fatal(err)
+				}
+				events <- providerEvent(envelope.Type, raw)
+			}
+
+			// Then the URL reaches the user flagged as a local callback and the login stays open
+			// for the provider's paste-the-redirect prompt.
+			got := awaitProviderValue(t, result)
+			if got.err != nil || !got.started.LocalCallback || got.started.URL == "" {
+				t.Fatalf("local callback start = %#v, %v", got.started, got.err)
+			}
+			select {
+			case <-cancelled:
+				t.Fatal("a local callback login was cancelled")
+			default:
+			}
+		})
 	}
-	awaitProviderSignal(t, cancelled)
 }
 
 func TestProviderLoginManagerRedactsAPIKeyCallErrors(t *testing.T) {

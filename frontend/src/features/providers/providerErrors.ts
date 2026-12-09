@@ -13,8 +13,6 @@ export function providerErrorMessage(error: unknown, t: Translate): string {
   switch (providerErrorCode(error)) {
     case "login_in_progress":
       return t("providers.loginInProgress");
-    case "login_unsupported_remote":
-      return t("providers.loginUnsupportedRemote");
     default:
       return t("providers.error.generic");
   }
