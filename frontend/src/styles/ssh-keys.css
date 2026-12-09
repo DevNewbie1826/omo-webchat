@@ -1,0 +1,31 @@
+.th-modal#th-ssh-keys-dialog {
+  width: min(760px, calc(100vw - 2 * var(--th-space-4)));
+  max-width: 760px;
+  height: min(760px, calc(var(--th-vh-unit, 1dvh) * 100 - var(--th-space-6) - var(--th-space-6)));
+}
+
+.th-ssh-key-form {
+  display: grid;
+  gap: var(--th-space-3);
+  padding-top: var(--th-space-3);
+  border-top: 1px solid var(--th-border);
+}
+
+.th-ssh-key-private,
+.th-ssh-key-public,
+.th-ssh-key-fingerprint code {
+  font-family: var(--th-font-mono);
+  font-size: var(--th-type-secondary-size);
+}
+
+.th-ssh-key-private,
+.th-ssh-key-public {
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+
+.th-ssh-key-fingerprint {
+  margin: 0;
+  color: var(--th-text-dim);
+  overflow-wrap: anywhere;
+}

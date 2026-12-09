@@ -95,6 +95,44 @@ func TestResourceInstallRejectsNPMOutsidePersonalPluginScope(t *testing.T) {
 	}
 }
 
+func TestResourceInstallClonesSSHURLsOnlyForPersonalScope(t *testing.T) {
+	identities := openIdentityStore(t)
+	putUser(t, identities, "u-git")
+	supervisor := privhelper.NewFake()
+	manager := newManager(t, identities, supervisor)
+	if _, err := manager.Provision(context.Background(), "u-git"); err != nil {
+		t.Fatal(err)
+	}
+	const sshURL = "git@github.com:org/skill.git"
+
+	// Team and global installs clone as the server, which holds no user key.
+	for _, scope := range []ResourceScope{ScopeTeam, ScopeGlobal} {
+		before := len(supervisor.Calls())
+		err := manager.InstallResource(context.Background(), "u-git", ResourceRequest{
+			Scope: scope, ScopeID: "t-resource", Kind: "skills", Name: "skill", Source: "git", URL: sshURL,
+		})
+		if !errors.Is(err, ErrResourceInvalid) || len(supervisor.Calls()) != before {
+			t.Fatalf("%s ssh install = %v with %d new supervisor calls, want ErrResourceInvalid and none", scope, err, len(supervisor.Calls())-before)
+		}
+	}
+
+	// A personal install hands the ssh URL to the clone that runs as the user.
+	if err := manager.InstallResource(context.Background(), "u-git", ResourceRequest{
+		Scope: ScopeUser, Kind: "skills", Name: "skill", Source: "git", URL: sshURL,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var clone privproto.CloneAsArgs
+	for _, call := range supervisor.Calls() {
+		if call.Op == privproto.OpCloneAs {
+			decodeCall(t, call, &clone)
+		}
+	}
+	if clone.URL != sshURL || !strings.HasSuffix(clone.Dst, "/.omo/agent/skills/skill") {
+		t.Fatalf("personal ssh clone = %+v", clone)
+	}
+}
+
 func TestResourceInstallRejectsUnsafeZipBeforeFilesystemWrite(t *testing.T) {
 	identities := openIdentityStore(t)
 	supervisor := privhelper.NewFake()

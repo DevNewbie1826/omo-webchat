@@ -36,6 +36,7 @@ func buildEngineEnv(spec engineEnvSpec) []string {
 			env[key] = value
 		}
 	}
+	env["PATH"] = path.Join(spec.Home, ".local", "bin") + ":" + env["PATH"]
 	for _, key := range spec.Passthrough {
 		if value, ok := spec.Lookup(key); ok {
 			env[key] = value

@@ -10,6 +10,7 @@ import { InvitesDialog } from "./InvitesDialog";
 import { TeamsDialog } from "./TeamsDialog";
 import { ProvidersDialog } from "../features/providers/ProvidersDialog";
 import { SkillsPluginsDialog } from "../features/resources/SkillsPluginsDialog";
+import { SshKeysDialog } from "../features/sshKeys/SshKeysDialog";
 import { UserMenu } from "./UserMenu";
 import { IconMail } from "./icons";
 
@@ -22,6 +23,7 @@ interface SidebarAccessValue {
   readonly openTeams: () => void;
   readonly openProviders: () => void;
   readonly openResources: () => void;
+  readonly openSshKeys: () => void;
 }
 
 const SidebarAccessContext = createContext<SidebarAccessValue | null>(null);
@@ -42,6 +44,7 @@ export function SidebarAccessProvider({
   const [teamsOpen, setTeamsOpen] = useState(false);
   const [providersOpen, setProvidersOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
+  const [sshKeysOpen, setSshKeysOpen] = useState(false);
   const invites = useInviteInbox(user !== null, t, onProjectAccessChange);
   const teams = useTeamsManagement(user !== null, t);
   const value: SidebarAccessValue = {
@@ -53,6 +56,7 @@ export function SidebarAccessProvider({
     openTeams: () => setTeamsOpen(true),
     openProviders: () => setProvidersOpen(true),
     openResources: () => setResourcesOpen(true),
+    openSshKeys: () => setSshKeysOpen(true),
   };
 
   return (
@@ -65,6 +69,7 @@ export function SidebarAccessProvider({
           {user.mode === "multi-user" ? (
             <>
               <ProvidersDialog open={providersOpen} onClose={() => setProvidersOpen(false)} />
+              <SshKeysDialog open={sshKeysOpen} onClose={() => setSshKeysOpen(false)} />
               <SkillsPluginsDialog
                 open={resourcesOpen}
                 onClose={() => setResourcesOpen(false)}
@@ -116,7 +121,7 @@ export interface SidebarUserMenuProps {
 }
 
 export function SidebarUserMenu({ user, onLogout }: SidebarUserMenuProps) {
-  const { openTeams, openProviders, openResources } = useSidebarAccess();
+  const { openTeams, openProviders, openResources, openSshKeys } = useSidebarAccess();
   return user.mode === "multi-user"
     ? (
       <UserMenu
@@ -125,6 +130,7 @@ export function SidebarUserMenu({ user, onLogout }: SidebarUserMenuProps) {
         onOpenTeams={openTeams}
         onOpenProviders={openProviders}
         onOpenResources={openResources}
+        onOpenSshKeys={openSshKeys}
       />
     )
     : <UserMenu user={user} onLogout={onLogout} onOpenTeams={openTeams} />;

@@ -6,6 +6,7 @@ services:
       context: .
       args:
         OMO_VERSION: ${OMO_VERSION:-5.1.4}
+        EXTRA_TOOLS: ${EXTRA_TOOLS:-}
     # init: true is unnecessary because the image runs tini as PID 1.
     ports:
       - "8080:8080"

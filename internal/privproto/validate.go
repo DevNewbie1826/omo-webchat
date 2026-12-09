@@ -17,6 +17,11 @@ var (
 	engineEnvPattern      = regexp.MustCompile(`^(OMO|SENPI)_[A-Z0-9_]+$`)
 	aclPermsPattern       = regexp.MustCompile(`^[r-][w-][x-]$`)
 	keyPlaceholderPattern = regexp.MustCompile(`^omo-webchat-placeholder-[a-f0-9]{32}$`)
+	// A clone host must start and end with an alphanumeric so ssh can never
+	// read it as an option ("-oProxyCommand=...").
+	cloneHostPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$`)
+	cloneUserPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	clonePathPattern = regexp.MustCompile(`^[A-Za-z0-9._~][A-Za-z0-9._~/-]*$`)
 )
 
 // ValidUsername reports whether name is a managed account name.
@@ -108,15 +113,42 @@ func (p ProviderKeyPlaceholder) Validate() error {
 	return nil
 }
 
-func validateCloneURL(raw string) error {
-	parsed, err := url.Parse(raw)
-	switch {
-	case err != nil:
+// ValidateCloneURL accepts an https URL without credentials, or an SSH URL
+// (ssh://[user@]host[:port]/path or user@host:path) that names only a user,
+// never a password.
+func ValidateCloneURL(raw string) error {
+	if raw == "" || strings.ContainsFunc(raw, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
 		return errors.New("invalid clone url")
-	case parsed.Scheme != "https" || parsed.Host == "" || parsed.Opaque != "":
-		return errors.New("clone url must be https")
-	case parsed.User != nil:
-		return errors.New("clone url must not carry credentials")
+	}
+	if user, rest, ok := strings.Cut(raw, "@"); ok && !strings.Contains(raw, "://") {
+		host, repoPath, ok := strings.Cut(rest, ":")
+		if !ok || !cloneUserPattern.MatchString(user) || !cloneHostPattern.MatchString(host) || !clonePathPattern.MatchString(repoPath) {
+			return errors.New("invalid ssh clone url")
+		}
+		return nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Opaque != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return errors.New("invalid clone url")
+	}
+	switch parsed.Scheme {
+	case "https":
+		if parsed.Host == "" {
+			return errors.New("invalid clone url")
+		}
+		if parsed.User != nil {
+			return errors.New("clone url must not carry credentials")
+		}
+	case "ssh":
+		_, hasPassword := parsed.User.Password()
+		if hasPassword || (parsed.User != nil && !cloneUserPattern.MatchString(parsed.User.Username())) {
+			return errors.New("clone url must not carry credentials")
+		}
+		if !cloneHostPattern.MatchString(parsed.Hostname()) || !clonePathPattern.MatchString(strings.TrimPrefix(parsed.Path, "/")) {
+			return errors.New("invalid ssh clone url")
+		}
+	default:
+		return errors.New("clone url must be https or ssh")
 	}
 	return nil
 }

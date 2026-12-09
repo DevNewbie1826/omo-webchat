@@ -108,11 +108,6 @@ func (m *Manager) InstallResource(ctx context.Context, userID string, request Re
 	if err != nil {
 		return err
 	}
-	if request.Source == "git" {
-		if !validHTTPSGitURL(request.URL) {
-			return ErrResourceInvalid
-		}
-	}
 	if request.Scope == ScopeUser {
 		return m.installPersonalResource(ctx, personalResourceInstall{
 			account: account, root: root, request: request,

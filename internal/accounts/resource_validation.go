@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/DevNewbie1826/omo-webchat/internal/privproto"
 )
 
 var npmPackagePattern = regexp.MustCompile(`^npm:(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(?:@[A-Za-z0-9][A-Za-z0-9._-]*)?$`)
@@ -30,7 +32,9 @@ func validateResourceRequest(request ResourceRequest) error {
 			return ErrResourceInvalid
 		}
 	case "git":
-		if !validHTTPSGitURL(request.URL) {
+		// A personal install clones as the user, so it may use their SSH keys;
+		// team and global installs clone as the server, which has none.
+		if !validHTTPSGitURL(request.URL) && (request.Scope != ScopeUser || privproto.ValidateCloneURL(request.URL) != nil) {
 			return ErrResourceInvalid
 		}
 	default:

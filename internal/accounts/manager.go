@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"sync"
 
 	"github.com/DevNewbie1826/omo-webchat/internal/config"
 	"github.com/DevNewbie1826/omo-webchat/internal/identity"
@@ -33,6 +34,7 @@ type Manager struct {
 	uidRange               identity.UIDRange
 	logger                 *slog.Logger
 	sharedProviderResolver SharedProviderResolver
+	sshMu                  sync.Mutex
 }
 
 func New(identities *identity.Store, supervisor privhelper.Client, cfg *config.Config, logger *slog.Logger) (*Manager, error) {

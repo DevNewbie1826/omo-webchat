@@ -244,14 +244,16 @@ func Test_cloneAs_execs_git_as_the_user_with_hooks_disabled(t *testing.T) {
 	fakeGit := filepath.Join(fx.base, "git")
 	os.WriteFile(fakeGit, []byte("#!/bin/sh\n{ id -u; pwd; printf '%s\\n' \"$@\"; } > \"$HOME/git-args\"\n"), 0o755)
 	fx.server.tools.git = fakeGit
-	fx.ok(t, privproto.OpCloneAs, privproto.CloneAsArgs{Username: alice, URL: "https://example.com/r.git", Dst: filepath.Join(home, "repo")})
-	data, err := os.ReadFile(filepath.Join(home, "git-args"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := strings.Join([]string{"20001", home, "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-		"clone", "--depth", "1", "--no-recurse-submodules", "--", "https://example.com/r.git", "repo"}, "\n") + "\n"
-	if string(data) != want {
-		t.Fatalf("git invocation:\n%s\nwant:\n%s", data, want)
+	for _, url := range []string{"https://example.com/r.git", "git@example.com:org/r.git"} {
+		fx.ok(t, privproto.OpCloneAs, privproto.CloneAsArgs{Username: alice, URL: url, Dst: filepath.Join(home, "repo")})
+		data, err := os.ReadFile(filepath.Join(home, "git-args"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Join([]string{"20001", home, "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+			"-c", "protocol.ssh.allow=always", "clone", "--depth", "1", "--no-recurse-submodules", "--", url, "repo"}, "\n") + "\n"
+		if string(data) != want {
+			t.Fatalf("git invocation:\n%s\nwant:\n%s", data, want)
+		}
 	}
 }
