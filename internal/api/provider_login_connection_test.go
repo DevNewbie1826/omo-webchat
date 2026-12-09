@@ -44,15 +44,15 @@ func TestProviderLoginReturnsURLFromTheConnectionThatStartedOAuth(t *testing.T) 
 		}
 	}, nil)
 
-	loginURL, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a")
+	started, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a")
 	var attachedStart bool
 	select {
 	case <-attachedStarts:
 		attachedStart = true
 	default:
 	}
-	if err != nil || loginURL != "https://auth.example/login" {
-		t.Fatalf("login start = %q, %v; dedicated command sent=%t", loginURL, err, attachedStart)
+	if err != nil || started.URL != "https://auth.example/login" {
+		t.Fatalf("login start = %q, %v; dedicated command sent=%t", started.URL, err, attachedStart)
 	}
 	select {
 	case command := <-sharedCalls:
@@ -114,9 +114,9 @@ func TestProviderLoginCancelKeepsTheLeaseUntilCompletion(t *testing.T) {
 		_ = manager.Shutdown(context.Background())
 	})
 
-	if loginURL, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a"); err != nil ||
-		loginURL != "https://auth.example/login" {
-		t.Fatalf("login start = %q, %v", loginURL, err)
+	if login, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a"); err != nil ||
+		login.URL != "https://auth.example/login" {
+		t.Fatalf("login start = %q, %v", login.URL, err)
 	}
 	awaitProviderSignal(t, started)
 
@@ -190,9 +190,9 @@ func TestProviderLoginCancelWaitsForEndEventOnDedicatedConnection(t *testing.T) 
 		_ = manager.Shutdown(context.Background())
 	})
 
-	if loginURL, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a"); err != nil ||
-		loginURL != "https://auth.example/login" {
-		t.Fatalf("login start = %q, %v", loginURL, err)
+	if login, err := manager.LoginStart(t.Context(), auth.Principal{UserID: "alice"}, "provider-a"); err != nil ||
+		login.URL != "https://auth.example/login" {
+		t.Fatalf("login start = %q, %v", login.URL, err)
 	}
 	awaitProviderSignal(t, started)
 

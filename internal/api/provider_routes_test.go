@@ -246,7 +246,7 @@ func TestProviderAPIKeyRouteValidatesAndRedactsBody(t *testing.T) {
 	}
 }
 
-func TestProviderLoginRouteMapsURLUnsupportedCallbackAndConflict(t *testing.T) {
+func TestProviderLoginRouteMapsURLLocalCallbackAndConflict(t *testing.T) {
 	f := newProviderRouteFixture(t, &config.Config{MultiUser: true})
 	result := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
@@ -257,13 +257,14 @@ func TestProviderLoginRouteMapsURLUnsupportedCallbackAndConflict(t *testing.T) {
 	}
 	f.events["owner"] <- providerEvent("auth_login_url", `{"provider":"openai","url":"https://auth.example/login"}`)
 	response := <-result
-	var loginBody map[string]string
+	var loginBody providerLoginStartResponse
 	if err := json.Unmarshal(response.Body.Bytes(), &loginBody); err != nil {
 		t.Fatal(err)
 	}
-	if response.Code != http.StatusOK || loginBody["url"] != "https://auth.example/login" ||
-		loginBody["apiKeyEndpoint"] != "/api/me/providers/openai/api-key" {
-		t.Fatalf("OAuth response = %d %v", response.Code, loginBody)
+	if response.Code != http.StatusOK || loginBody != (providerLoginStartResponse{
+		URL: "https://auth.example/login", APIKeyEndpoint: "/api/me/providers/openai/api-key",
+	}) {
+		t.Fatalf("OAuth response = %d %#v", response.Code, loginBody)
 	}
 	if response := f.request(providerRouteRequest{http.MethodPost, "/api/me/providers/openai/login", "owner", ""}); response.Code != http.StatusConflict ||
 		!strings.Contains(response.Body.String(), `"code":"login_in_progress"`) {
@@ -279,8 +280,13 @@ func TestProviderLoginRouteMapsURLUnsupportedCallbackAndConflict(t *testing.T) {
 	}
 	f.events["editor"] <- providerEvent("auth_login_url", `{"provider":"anthropic","url":"http://127.0.0.1:4312/callback"}`)
 	response = <-result
-	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), `"code":"login_unsupported_remote"`) ||
-		!strings.Contains(response.Body.String(), `"apiKeyEndpoint":"/api/me/providers/anthropic/api-key"`) {
+	loginBody = providerLoginStartResponse{}
+	if err := json.Unmarshal(response.Body.Bytes(), &loginBody); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusOK || loginBody != (providerLoginStartResponse{
+		URL: "http://127.0.0.1:4312/callback", APIKeyEndpoint: "/api/me/providers/anthropic/api-key", LocalCallback: true,
+	}) {
 		t.Fatalf("local callback response = %d %s", response.Code, response.Body.String())
 	}
 }
