@@ -280,7 +280,8 @@ func (a ExtractZipAsArgs) Validate() error {
 	return errors.Join(errs...)
 }
 
-// CloneAsArgs shallow-clones an https repository into Username's home.
+// CloneAsArgs shallow-clones an https or ssh repository into Username's home;
+// an ssh clone authenticates with that user's own keys.
 type CloneAsArgs struct {
 	Username string `json:"username"`
 	URL      string `json:"url"`
@@ -288,7 +289,7 @@ type CloneAsArgs struct {
 }
 
 func (a CloneAsArgs) Validate() error {
-	return errors.Join(validateUsername(a.Username), validateCloneURL(a.URL), validatePath("dst", a.Dst))
+	return errors.Join(validateUsername(a.Username), ValidateCloneURL(a.URL), validatePath("dst", a.Dst))
 }
 
 // SpawnEngineResult answers spawn-engine and restart-engine.

@@ -233,3 +233,36 @@ func Test_Event_round_trips_engine_exit(t *testing.T) {
 }
 
 func raw(s string) json.RawMessage { return json.RawMessage(s) }
+
+func Test_ValidateCloneURL_accepts_https_and_ssh_forms_only(t *testing.T) {
+	for _, accepted := range []string{
+		"https://github.com/org/repo.git",
+		"ssh://git@github.com/org/repo.git",
+		"ssh://git@gitea.example.com:2222/org/repo.git",
+		"git@github.com:org/repo.git",
+		"git@gitlab.example.com:group/sub/repo",
+	} {
+		if err := ValidateCloneURL(accepted); err != nil {
+			t.Errorf("ValidateCloneURL(%q) = %v, want accepted", accepted, err)
+		}
+	}
+	for _, rejected := range []string{
+		"",
+		"http://example.com/r.git",
+		"https://tok@example.com/r.git",
+		"ext::sh -c id",
+		"file:///etc",
+		"ssh://git:secret@github.com/org/repo.git",
+		"ssh://-oProxyCommand=id/repo",
+		"git@-oProxyCommand=id:repo",
+		"git@github.com:-upload-pack=id",
+		"git@github.com:org/repo.git --upload-pack=id",
+		"-o@github.com:org/repo.git",
+		"github.com:org/repo.git",
+		"ssh://github.com/",
+	} {
+		if err := ValidateCloneURL(rejected); err == nil {
+			t.Errorf("ValidateCloneURL(%q) accepted, want rejected", rejected)
+		}
+	}
+}

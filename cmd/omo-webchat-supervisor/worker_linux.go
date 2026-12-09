@@ -131,8 +131,8 @@ func workerZipReader(req workerRequest) (*zip.Reader, error) {
 }
 
 // execClone replaces the worker with git, its cwd pinned (fchdir) to the
-// destination's parent opened without symlinks; hooks and non-https
-// transports are disabled.
+// destination's parent opened without symlinks; see cloneCommand for the
+// fixed git invocation.
 func execClone(homeFD int, req workerRequest) error {
 	parentFD, base, err := openParent(homeFD, req.Dst)
 	if err != nil {
@@ -144,11 +144,6 @@ func execClone(homeFD int, req workerRequest) error {
 	if err := unix.Fchdir(parentFD); err != nil {
 		return fmt.Errorf("enter clone parent: %w", err)
 	}
-	env := []string{
-		"HOME=" + req.HomesDir + "/" + req.Username, "PATH=/usr/bin:/bin", "GIT_TERMINAL_PROMPT=0",
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_ALLOW_PROTOCOL=https",
-	}
-	argv := []string{req.GitPath, "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-		"clone", "--depth", "1", "--no-recurse-submodules", "--", req.URL, base}
+	argv, env := cloneCommand(req.GitPath, req.HomesDir+"/"+req.Username, req.URL, base)
 	return fmt.Errorf("exec git: %w", syscall.Exec(req.GitPath, argv, env))
 }
