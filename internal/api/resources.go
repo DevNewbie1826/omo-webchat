@@ -47,7 +47,7 @@ func (s *Server) handleListResources(w http.ResponseWriter, r *http.Request) {
 	}
 	resources, err := s.resources.ListResources(r.Context(), userID, request)
 	if err != nil {
-		writeResourceError(w, err)
+		s.writeResourceError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, resources)
@@ -80,7 +80,7 @@ func (s *Server) handleInstallResource(w http.ResponseWriter, r *http.Request) {
 		request.Archive = archive
 	}
 	if err := s.resources.InstallResource(r.Context(), userID, request); err != nil {
-		writeResourceError(w, err)
+		s.writeResourceError(w, err)
 		return
 	}
 	s.respondAfterRecompose(w, r, userID, request.Scope)
@@ -93,7 +93,7 @@ func (s *Server) handleRemoveResource(w http.ResponseWriter, r *http.Request) {
 	}
 	request.Name = r.PathValue("name")
 	if err := s.resources.RemoveResource(r.Context(), userID, request); err != nil {
-		writeResourceError(w, err)
+		s.writeResourceError(w, err)
 		return
 	}
 	s.respondAfterRecompose(w, r, userID, request.Scope)
@@ -114,7 +114,7 @@ func (s *Server) handleToggleResource(w http.ResponseWriter, r *http.Request) {
 	}
 	request.Enabled = body.Enabled
 	if err := s.resources.SetResourceEnabled(r.Context(), userID, request); err != nil {
-		writeResourceError(w, err)
+		s.writeResourceError(w, err)
 		return
 	}
 	s.respondAfterRecompose(w, r, userID, request.Scope)
@@ -128,21 +128,21 @@ func (s *Server) respondAfterRecompose(
 ) {
 	if scope == accounts.ScopeGlobal {
 		if err := s.recomposeAllUserSettings(r.Context()); err != nil {
-			writeResourceError(w, err)
+			s.writeResourceError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"engine": "recomposed"})
 		return
 	}
 	if err := s.resources.ComposeSettings(r.Context(), userID); err != nil {
-		writeResourceError(w, err)
+		s.writeResourceError(w, err)
 		return
 	}
 	status := "next_start"
 	if s.resourceRestarter != nil {
 		pending, running, err := s.resourceRestarter.RequestRestart(r.Context(), userID)
 		if err != nil {
-			writeResourceError(w, err)
+			s.writeResourceError(w, err)
 			return
 		}
 		switch {
@@ -178,7 +178,7 @@ func readResourceUpload(form *multipart.Form) (data []byte, resultErr error) {
 	return data, nil
 }
 
-func writeResourceError(w http.ResponseWriter, err error) {
+func (s *Server) writeResourceError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, accounts.ErrResourceInvalid):
 		writeError(w, http.StatusBadRequest, "invalid resource")
@@ -187,6 +187,7 @@ func writeResourceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, accounts.ErrResourceExists):
 		writeError(w, http.StatusConflict, "resource already exists")
 	default:
+		s.logger.Error("resource operation failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "resource operation failed")
 	}
 }

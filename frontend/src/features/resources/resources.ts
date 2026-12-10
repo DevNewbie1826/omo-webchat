@@ -100,3 +100,14 @@ export async function removeResource(
 ): Promise<void> {
   await apiVoid(resourcePath(scope, kind, name), { method: "DELETE" });
 }
+
+/** Suggests a resource name from a Git URL or archive file name; "" if none fits. */
+export function suggestResourceName(source: string): string {
+  const path = source.trim().replace(/[?#].*$/, "").replace(/[/\\]+$/, "");
+  const base = path.split(/[/\\:]/).at(-1) ?? "";
+  // Server accepts [A-Za-z0-9._-] only; stripping leading dots rules out "." and "..".
+  return base
+    .replace(/\.(git|zip)$/i, "")
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/^[-.]+|-+$/g, "");
+}

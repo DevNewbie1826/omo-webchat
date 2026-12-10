@@ -60,6 +60,14 @@ func TestFake_rejects_invalid_arguments_like_supervisor(t *testing.T) {
 				})
 			},
 		},
+		{
+			name: "non-https project clone URL",
+			call: func(fake *Fake) error {
+				return fake.CloneProjectAs(context.Background(), privproto.CloneProjectAsArgs{
+					Username: "omo-u-aaaaaaaaaa", URL: "file:///etc", Dst: "/projects/app",
+				})
+			},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

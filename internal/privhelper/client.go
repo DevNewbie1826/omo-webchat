@@ -39,6 +39,7 @@ type Client interface {
 	RemoveAs(context.Context, privproto.RemoveAsArgs) error
 	ExtractZipAs(context.Context, privproto.ExtractZipAsArgs) error
 	CloneAs(context.Context, privproto.CloneAsArgs) error
+	CloneProjectAs(context.Context, privproto.CloneProjectAsArgs) error
 	// Events reconnects and resubscribes after disconnects. Events published
 	// during the disconnected interval are lost; consumers should reconcile
 	// authoritative state when their own lifecycle requires gap recovery.

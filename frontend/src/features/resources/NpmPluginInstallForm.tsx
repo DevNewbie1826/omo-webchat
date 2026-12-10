@@ -13,6 +13,7 @@ export function NpmPluginInstallForm({ busy, onInstall, onDirtyChange }: NpmPlug
   const { t } = useT();
   const [packageSpec, setPackageSpec] = useState("");
   const titleId = useId();
+  const helpId = useId();
 
   const install = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -26,16 +27,18 @@ export function NpmPluginInstallForm({ busy, onInstall, onDirtyChange }: NpmPlug
   };
 
   return (
-    <section className="th-admin-resource-group th-resource-npm-form" aria-labelledby={titleId}>
+    <section className="th-admin-resource-group th-admin-card th-resource-npm-form" aria-labelledby={titleId}>
       <h4 id={titleId}>{t("resources.npmInstallTitle")}</h4>
-      <form className="th-admin-form" onSubmit={install}>
+      <form className="th-admin-inline-form" onSubmit={install}>
         <label className="th-field">
           <span className="th-field-label">{t("resources.npmPackage")}</span>
           <input
-            className="th-input"
+            className="th-input th-input--mono"
             type="text"
             autoComplete="off"
+            spellCheck={false}
             aria-label={t("resources.npmPackage")}
+            aria-describedby={helpId}
             placeholder={t("resources.npmPackagePlaceholder")}
             required
             value={packageSpec}
@@ -48,10 +51,10 @@ export function NpmPluginInstallForm({ busy, onInstall, onDirtyChange }: NpmPlug
           />
         </label>
         <button className="th-btn th-btn--primary" type="submit" disabled={busy || packageSpec.trim() === ""}>
-          {busy ? t("admin.loading") : t("resources.npmInstall")}
+          {busy ? t("admin.resources.installing") : t("resources.npmInstall")}
         </button>
       </form>
-      <p className="th-admin-help">{t("resources.npmHelp")}</p>
+      <p className="th-field-help" id={helpId}>{t("resources.npmHelp")}</p>
     </section>
   );
 }

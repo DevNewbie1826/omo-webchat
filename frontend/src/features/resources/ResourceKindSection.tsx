@@ -35,15 +35,18 @@ export function ResourceKindSection({
 
   return (
     <section className="th-admin-resource-group" aria-labelledby={titleId}>
-      <h4 id={titleId}>{title}</h4>
+      <h4 id={titleId}>
+        {title}
+        <span className="th-admin-count">{resources.length}</span>
+      </h4>
       {resources.length === 0 ? (
         <p className="th-admin-empty">{t("resources.emptyKind", { kind: title.toLocaleLowerCase() })}</p>
       ) : (
         <ul className="th-admin-resource-list">
           {resources.map((resource) => (
             <li className="th-admin-resource th-resource-row" key={resource.name}>
-              <strong>{resource.name}</strong>
-              <span className="th-admin-resource-status">
+              <strong className="th-admin-resource-name">{resource.name}</strong>
+              <span className={`th-admin-badge${resource.enabled ? " th-admin-badge--on" : ""}`}>
                 {resource.enabled ? t("admin.resources.enabled") : t("admin.resources.disabled")}
               </span>
               {canManage ? (
@@ -53,20 +56,22 @@ export function ResourceKindSection({
                       className="th-btn th-btn--ghost"
                       type="button"
                       disabled={busy}
-                      onClick={() => void onToggle(resource)}
-                    >
-                      {resource.enabled
+                      aria-label={resource.enabled
                         ? t("admin.resources.disableFor", { name: resource.name })
                         : t("admin.resources.enableFor", { name: resource.name })}
+                      onClick={() => void onToggle(resource)}
+                    >
+                      {resource.enabled ? t("admin.resources.disable") : t("admin.resources.enable")}
                     </button>
                   )}
                   <button
-                    className="th-btn th-btn--danger"
+                    className="th-btn th-btn--danger-outline"
                     type="button"
                     disabled={busy}
+                    aria-label={t("admin.resources.removeFor", { name: resource.name })}
                     onClick={() => void onRemove(resource)}
                   >
-                    {t("admin.resources.removeFor", { name: resource.name })}
+                    {t("admin.resources.remove")}
                   </button>
                 </div>
               ) : null}

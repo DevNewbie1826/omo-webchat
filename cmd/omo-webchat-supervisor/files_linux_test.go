@@ -74,7 +74,7 @@ func Test_worker_ops_never_follow_a_symlinked_component(t *testing.T) {
 		"list-dir-as":     func() error { _, err := listDirBeneath(homeFD, "link"); return err },
 		"mkdir-as":        func() error { return mkdirBeneath(homeFD, "link/dir", 0o700) },
 		"remove-as":       func() error { return removeBeneath(homeFD, "link/secret", false) },
-		"copy-file-as":    func() error { return copyIntoBeneath(homeFD, "link/copy", source) },
+		"copy-file-as":    func() error { return copyIntoBeneath(homeFD, "link/copy", source, 0) },
 		"extract-zip-as":  func() error { return extractZipBeneath(homeFD, "link/skills", reader) },
 		"clone-as":        func() error { return execClone(homeFD, workerRequest{Dst: "link/repo", GitPath: "/bin/false"}) },
 	}
@@ -111,7 +111,7 @@ func Test_worker_ops_reject_non_regular_reads_existing_destinations_and_oversize
 			t.Errorf("%s: error = %v, want rejected", name, err)
 		}
 	}
-	if err := copyIntoBeneath(homeFD, "exists", source); !errors.Is(err, unix.EEXIST) {
+	if err := copyIntoBeneath(homeFD, "exists", source, 0); !errors.Is(err, unix.EEXIST) {
 		t.Errorf("copy over an existing file = %v, want EEXIST", err)
 	}
 }
@@ -237,6 +237,39 @@ func Test_copyFileAs_reads_only_allowed_regular_sources_as_root(t *testing.T) {
 	}
 }
 
+func Test_copyFileAs_sets_execute_mode_only_in_the_users_local_bin(t *testing.T) {
+	requireRoot(t)
+	fx := newFixture(t)
+	home := fx.makeHome(t, alice)
+	bobHome := fx.makeHome(t, bob)
+	for _, dir := range []string{filepath.Join(home, ".local", "bin"), filepath.Join(bobHome, ".local", "bin"), filepath.Join(fx.state, "uploads")} {
+		os.MkdirAll(dir, 0o755)
+	}
+	os.Chown(filepath.Join(home, ".local"), 20001, 20001)
+	os.Chown(filepath.Join(home, ".local", "bin"), 20001, 20001)
+	src := filepath.Join(fx.state, "uploads", "tool-1")
+	os.WriteFile(src, []byte("#!/bin/sh\n"), 0o600)
+	dst := filepath.Join(home, ".local", "bin", "tool")
+	fx.ok(t, privproto.OpCopyFileAs, privproto.CopyFileAsArgs{Username: alice, Src: src, Dst: dst, Mode: 0o755})
+	info, err := os.Stat(dst)
+	if err != nil || info.Mode().Perm() != 0o755 || ownerUID(t, dst) != 20001 {
+		t.Fatalf("installed tool = %v, %v, owner %d", info, err, ownerUID(t, dst))
+	}
+	rejected := map[string]string{
+		"home root":   filepath.Join(home, "tool"),
+		"nested bin":  filepath.Join(home, "x", ".local", "bin", "tool"),
+		"other's bin": filepath.Join(bobHome, ".local", "bin", "tool"),
+		"bin subdir":  filepath.Join(home, ".local", "bin", "sub", "tool"),
+	}
+	for name, target := range rejected {
+		_, rpcErr := fx.call(t, privproto.OpCopyFileAs, privproto.CopyFileAsArgs{Username: alice, Src: src, Dst: target, Mode: 0o755})
+		mustCode(t, rpcErr, privproto.CodeRejected)
+		if _, err := os.Lstat(target); err == nil {
+			t.Fatalf("%s: %s was created", name, target)
+		}
+	}
+}
+
 func Test_cloneAs_execs_git_as_the_user_with_hooks_disabled(t *testing.T) {
 	requireRoot(t)
 	fx := newFixture(t)
@@ -254,6 +287,66 @@ func Test_cloneAs_execs_git_as_the_user_with_hooks_disabled(t *testing.T) {
 			"-c", "protocol.ssh.allow=always", "clone", "--depth", "1", "--no-recurse-submodules", "--", url, "repo"}, "\n") + "\n"
 		if string(data) != want {
 			t.Fatalf("git invocation:\n%s\nwant:\n%s", data, want)
+		}
+	}
+}
+
+func Test_openProjectCloneTarget_requires_an_empty_real_directory(t *testing.T) {
+	root := t.TempDir()
+	rootFD := openDirFD(t, root)
+	os.MkdirAll(filepath.Join(root, "empty"), 0o755)
+	os.MkdirAll(filepath.Join(root, "nested", "app"), 0o755)
+	os.MkdirAll(filepath.Join(root, "full"), 0o755)
+	os.WriteFile(filepath.Join(root, "full", "README"), nil, 0o644)
+	outside := t.TempDir()
+	os.Symlink(outside, filepath.Join(root, "link"))
+	for _, rel := range []string{"empty", "nested/app"} {
+		fd, err := openProjectCloneTarget(rootFD, rel)
+		if err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		unix.Close(fd)
+	}
+	if _, err := openProjectCloneTarget(rootFD, "full"); !errors.Is(err, privproto.ErrRejected) {
+		t.Fatalf("non-empty folder = %v, want rejected", err)
+	}
+	if _, err := openProjectCloneTarget(rootFD, "link"); !errors.Is(err, unix.ELOOP) {
+		t.Fatalf("symlinked folder = %v, want ELOOP", err)
+	}
+	if _, err := openProjectCloneTarget(rootFD, "../"+filepath.Base(outside)); !errors.Is(err, unix.EXDEV) {
+		t.Fatalf("escaping folder = %v, want EXDEV", err)
+	}
+}
+
+func Test_cloneProjectAs_execs_full_clone_into_the_project_folder_as_the_user(t *testing.T) {
+	requireRoot(t)
+	fx := newFixture(t)
+	home := fx.makeHome(t, alice)
+	project := filepath.Join(fx.root, "app")
+	os.Mkdir(project, 0o700)
+	os.Chown(project, testUIDs[alice], testUIDs[alice])
+	fakeGit := filepath.Join(fx.base, "git")
+	os.WriteFile(fakeGit, []byte("#!/bin/sh\n{ id -u; pwd; printf '%s\\n' \"$@\"; } > \"$HOME/git-args\"\n"), 0o755)
+	fx.server.tools.git = fakeGit
+	url := "git@example.com:org/r.git"
+	fx.ok(t, privproto.OpCloneProjectAs, privproto.CloneProjectAsArgs{Username: alice, URL: url, Dst: project})
+	data, err := os.ReadFile(filepath.Join(home, "git-args"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{"20001", project, "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+		"-c", "protocol.ssh.allow=always", "clone", "--no-recurse-submodules", "--", url, "."}, "\n") + "\n"
+	if string(data) != want {
+		t.Fatalf("git invocation:\n%s\nwant:\n%s", data, want)
+	}
+
+	os.WriteFile(filepath.Join(project, "README"), nil, 0o644)
+	for name, dst := range map[string]string{
+		"non-empty": project, "root itself": fx.root, "home": filepath.Join(home, "repo"), "outside": fx.outside,
+	} {
+		_, rpcErr := fx.call(t, privproto.OpCloneProjectAs, privproto.CloneProjectAsArgs{Username: alice, URL: url, Dst: dst})
+		if rpcErr == nil || rpcErr.Code != privproto.CodeRejected {
+			t.Fatalf("%s: %+v, want rejected", name, rpcErr)
 		}
 	}
 }

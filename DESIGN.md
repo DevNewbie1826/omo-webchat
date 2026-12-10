@@ -830,7 +830,7 @@ The column is the fixed Surface shell in Geometry. Its chrome:
 - Section captions (`.th-sidebar-section-label` and live-session captions)
   are sentence-case at emphasize weight in `--th-muted` or stronger, with
   at least 4.5:1 against the shell. No label uses uppercase transformation.
-- The add-workspace control (`.th-btn-add`) is a borderless ghost pill at row height. Hover and press are washes (`--th-hover`, `--th-active`), not a dashed outline.
+- The add-workspace control (`.th-btn-add`) is a borderless ghost button at row height and `--th-radius-sm`; text buttons are never pills, which read as status chips. Hover and press are washes (`--th-hover`, `--th-active`), not a dashed outline.
 - Session rows are Secondary. Selection is one `.th-tree-indicator` that slides
   with `transform` and fills `--th-active`; the selected label takes emphasize
   weight and a visible selected wash. Connected-but-idle, running and

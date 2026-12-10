@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useT } from "../../i18n";
@@ -35,6 +35,7 @@ export function SharedCredentialEditor({
 }: SharedCredentialEditorProps) {
   const { t } = useT();
   const { confirm, dialog: confirmDialog } = useConfirm(t);
+  const keyHelpId = useId();
   const providerLabel = SHARED_CREDENTIAL_PROVIDERS.find(({ id }) => id === provider)?.label ?? provider;
   const initialBaseUrl = view.baseUrl ?? "";
   const initialAudienceAll = !view.configured || view.audience?.all !== false;
@@ -108,15 +109,18 @@ export function SharedCredentialEditor({
             aria-label={t("admin.credentials.keyFor", { provider: providerLabel })}
             value={draft.apiKey}
             disabled={busy}
+            aria-describedby={keyHelpId}
             onChange={(event) => updateDraft({ apiKey: event.currentTarget.value })}
           />
+          <span className="th-field-help" id={keyHelpId}>{t("admin.credentials.keyHelp")}</span>
         </label>
         <label className="th-field">
           <span className="th-field-label">{t("admin.credentials.baseUrl")}</span>
           <input
-            className="th-input"
+            className="th-input th-input--mono"
             type="url"
             required
+            spellCheck={false}
             value={draft.baseUrl}
             disabled={busy}
             onChange={(event) => updateDraft({ baseUrl: event.currentTarget.value })}
@@ -131,7 +135,17 @@ export function SharedCredentialEditor({
           onAudienceAllChange={(audienceAll) => updateDraft({ audienceAll })}
           onAudienceTeamsChange={(audienceTeams) => updateDraft({ audienceTeams })}
         />
-        <div className="th-admin-actions">
+        <div className="th-admin-form-footer">
+          {view.configured ? (
+            <button
+              className="th-btn th-btn--danger-outline th-admin-footer-start"
+              type="button"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
+              {t("admin.credentials.removeFor", { provider: providerLabel })}
+            </button>
+          ) : null}
           <button
             className="th-btn th-btn--primary"
             type="submit"
@@ -140,16 +154,6 @@ export function SharedCredentialEditor({
           >
             {t("admin.credentials.save", { provider: providerLabel })}
           </button>
-          {view.configured ? (
-            <button
-              className="th-btn th-btn--danger"
-              type="button"
-              disabled={busy}
-              onClick={() => void remove()}
-            >
-              {t("admin.credentials.removeFor", { provider: providerLabel })}
-            </button>
-          ) : null}
         </div>
       </form>
       {confirmDialog}
@@ -162,8 +166,10 @@ function SharedCredentialSummary({ view }: { readonly view: SharedCredentialView
   const totalUsage = Object.values(view.usage ?? {}).reduce((total, count) => total + count, 0);
   return (
     <div className="th-admin-credential-summary">
-      <span>{view.configured ? t("admin.configured") : t("admin.notConfigured")}</span>
-      {view.configured && view.baseUrl ? <span>{view.baseUrl}</span> : null}
+      <span className={`th-admin-badge${view.configured ? " th-admin-badge--on" : ""}`}>
+        {view.configured ? t("admin.configured") : t("admin.notConfigured")}
+      </span>
+      {view.configured && view.baseUrl ? <span className="th-admin-mono">{view.baseUrl}</span> : null}
       {view.configured ? <span>{t("admin.credentials.usage", { count: totalUsage })}</span> : null}
       {view.configured && view.audience ? (
         <span>
@@ -198,7 +204,7 @@ function SharedCredentialAudience({
   const { t } = useT();
   const audienceTeamSet = new Set(audienceTeams);
   return (
-    <fieldset className="th-admin-audience">
+    <fieldset className="th-admin-audience th-field--wide">
       <legend>{t("admin.credentials.audience")}</legend>
       <label className="th-admin-choice">
         <input

@@ -154,11 +154,17 @@ export function AdminUsersPanel() {
 
   return (
     <section className="th-admin-section" aria-labelledby="th-admin-users-title" aria-busy={loading || busyUserId !== null}>
-      <h3 id="th-admin-users-title">{t("admin.users.title")}</h3>
+      <header className="th-admin-section-head">
+        <h3 id="th-admin-users-title">
+          {t("admin.users.title")}
+          {users.length > 0 ? <span className="th-admin-count">{users.length}</span> : null}
+        </h3>
+        <p className="th-admin-description">{t("admin.users.description")}</p>
+      </header>
       {loadError !== null ? (
         <div className="th-alert th-alert--error" role="alert">
           <span>{loadError}</span>
-          <button className="th-btn th-btn--ghost" type="button" onClick={() => void load()}>
+          <button className="th-btn th-btn--ghost th-alert-action" type="button" onClick={() => void load()}>
             {t("admin.retry")}
           </button>
         </div>

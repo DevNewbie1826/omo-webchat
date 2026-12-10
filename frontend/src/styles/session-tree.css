@@ -555,13 +555,13 @@
 }
 
 /* Pagination affordance at the end of an expanded workspace's session list:
-   a ghost pill like .th-btn-add. The transparent border keeps the measured
+   a ghost row button like .th-btn-add. The transparent border keeps the measured
    27.5px visual box that the coarse 44px minimum below grows from. */
 .th-tree-more {
   margin: var(--th-space-0-5);
   padding: var(--th-space-1) var(--th-space-2);
   border: 1px solid transparent;
-  border-radius: var(--th-radius-pill);
+  border-radius: var(--th-radius-sm);
   color: var(--th-muted);
   font-size: var(--th-type-secondary-size);
   line-height: var(--th-type-secondary-line);

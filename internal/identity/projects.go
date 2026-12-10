@@ -76,3 +76,18 @@ func (s *Store) SetProjectProvisioning(projectID string, provisioning ProjectPro
 		return nil
 	})
 }
+
+// SetProjectPendingClone records clone, or clears it when clone is zero.
+func (s *Store) SetProjectPendingClone(projectID string, clone ProjectClone) error {
+	if projectID == "" || !validUTF8(projectID, clone.URL, clone.UserID) || (clone.URL == "") != (clone.UserID == "") {
+		return fmt.Errorf("%w: invalid project clone", ErrInvalid)
+	}
+	change := Change{ProjectIDs: []string{projectID}, Kind: "project"}
+	return s.put(&change, func(state *diskState) error {
+		settings := state.Projects[projectID]
+		settings.ProjectID = projectID
+		settings.PendingClone = clone
+		state.Projects[projectID] = settings
+		return nil
+	})
+}

@@ -97,16 +97,16 @@ func unpackSharedSource(ctx context.Context, request ResourceRequest, staging st
 	case "zip":
 		return unpackSkillArchive(request.Archive, staging)
 	case "git":
-		checkout := filepath.Join(staging, "checkout")
+		// git clones into an existing empty directory; staging is empty here.
 		command := exec.CommandContext(ctx, "git", "-c", "core.hooksPath=/dev/null",
 			"-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-			"clone", "--depth", "1", "--no-recurse-submodules", "--", request.URL, checkout)
+			"clone", "--depth", "1", "--no-recurse-submodules", "--", request.URL, staging)
 		command.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https",
 			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
 		if output, err := command.CombinedOutput(); err != nil {
 			return fmt.Errorf("clone shared resource: %w: %s", err, strings.TrimSpace(string(output)))
 		}
-		return os.Rename(checkout, staging)
+		return nil
 	default:
 		return ErrResourceInvalid
 	}

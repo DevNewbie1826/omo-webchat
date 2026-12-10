@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useT } from "../../i18n";
 import { assertNever } from "../../lib/assertNever";
+import { suggestResourceName } from "./resources";
 import type { ResourceInstall, ResourceKind } from "./resources";
 
 type InstallSource = "git" | "zip";
@@ -38,15 +39,26 @@ function parseInstallSource(value: string): InstallSource | null {
 export function ResourceInstallForm({ busy, title, onInstall, onDirtyChange }: ResourceInstallFormProps) {
   const { t } = useT();
   const titleId = useId();
+  const sourceHelpId = useId();
+  const nameHelpId = useId();
   const [kind, setKind] = useState<ResourceKind>("skills");
   const [source, setSource] = useState<InstallSource>("git");
   const [name, setName] = useState("");
+  // Name follows the source until the user types one.
+  const [nameFollowsSource, setNameFollowsSource] = useState(true);
   const [gitUrl, setGitUrl] = useState("");
   const [archive, setArchive] = useState<File | null>(null);
   const archiveInput = useRef<HTMLInputElement>(null);
 
   const reportDirty = (nextName = name, nextGitUrl = gitUrl, nextArchive = archive): void => {
     onDirtyChange(nextName.trim() !== "" || nextGitUrl.trim() !== "" || nextArchive !== null);
+  };
+
+  const followSource = (sourceName: string): string => {
+    if (!nameFollowsSource) return name;
+    const suggested = suggestResourceName(sourceName);
+    setName(suggested);
+    return suggested;
   };
 
   const changeKind = (next: ResourceKind): void => {
@@ -73,26 +85,33 @@ export function ResourceInstallForm({ busy, title, onInstall, onDirtyChange }: R
     switch (source) {
       case "git":
         return (
-          <label className="th-field">
+          <label className="th-field th-field--wide">
             <span className="th-field-label">{t("admin.resources.gitUrl")}</span>
+            {/* Text, not url: personal installs accept scp-style git@host:repo. */}
             <input
-              className="th-input"
-              type="url"
+              className="th-input th-input--mono"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
               aria-label={t("admin.resources.gitUrl")}
+              aria-describedby={sourceHelpId}
+              placeholder={t("admin.resources.gitUrlPlaceholder")}
               required
               value={gitUrl}
               disabled={busy}
               onChange={(event) => {
                 const next = event.currentTarget.value;
                 setGitUrl(next);
-                reportDirty(name, next, archive);
+                reportDirty(followSource(next), next, archive);
               }}
             />
+            <span className="th-field-help" id={sourceHelpId}>{t("admin.resources.sourceNote")}</span>
           </label>
         );
       case "zip":
         return (
-          <label className="th-field">
+          <label className="th-field th-field--wide">
             <span className="th-field-label">{t("admin.resources.archive")}</span>
             <input
               className="th-input"
@@ -100,14 +119,16 @@ export function ResourceInstallForm({ busy, title, onInstall, onDirtyChange }: R
               type="file"
               accept=".zip,application/zip"
               aria-label={t("admin.resources.archive")}
+              aria-describedby={sourceHelpId}
               required
               disabled={busy}
               onChange={(event) => {
                 const next = event.currentTarget.files?.[0] ?? null;
                 setArchive(next);
-                reportDirty(name, gitUrl, next);
+                reportDirty(followSource(next?.name ?? ""), gitUrl, next);
               }}
             />
+            <span className="th-field-help" id={sourceHelpId}>{t("admin.resources.sourceNote")}</span>
           </label>
         );
       default:
@@ -172,6 +193,7 @@ export function ResourceInstallForm({ busy, title, onInstall, onDirtyChange }: R
     void onInstall(request).then((installed) => {
       if (!installed) return;
       setName("");
+      setNameFollowsSource(true);
       setGitUrl("");
       setArchive(null);
       onDirtyChange(false);
@@ -180,7 +202,7 @@ export function ResourceInstallForm({ busy, title, onInstall, onDirtyChange }: R
   };
 
   return (
-    <section className="th-admin-resource-group th-resource-install-form" aria-labelledby={titleId}>
+    <section className="th-admin-resource-group th-admin-card th-resource-install-form" aria-labelledby={titleId}>
       <h4 id={titleId}>{title}</h4>
       <form className="th-admin-form" onSubmit={install}>
         <label className="th-field">
@@ -195,8 +217,8 @@ export function ResourceInstallForm({ busy, title, onInstall, onDirtyChange }: R
               if (next !== null) changeKind(next);
             }}
           >
-            <option value="skills">{t("admin.resources.skills")}</option>
-            <option value="extensions">{t("admin.resources.plugins")}</option>
+            <option value="skills">{t("admin.resources.skill")}</option>
+            <option value="extensions">{t("admin.resources.plugin")}</option>
           </select>
         </label>
         <label className="th-field">
@@ -215,30 +237,36 @@ export function ResourceInstallForm({ busy, title, onInstall, onDirtyChange }: R
             {zipOption}
           </select>
         </label>
-        <label className="th-field">
+        {sourceInput}
+        <label className="th-field th-field--wide">
           <span className="th-field-label">{t("admin.resources.name")}</span>
           <input
-            className="th-input"
+            className="th-input th-input--mono"
+            autoComplete="off"
+            spellCheck={false}
             aria-label={t("admin.resources.name")}
+            aria-describedby={nameHelpId}
             required
             value={name}
             disabled={busy}
             onChange={(event) => {
               const next = event.currentTarget.value;
               setName(next);
+              setNameFollowsSource(next.trim() === "");
               reportDirty(next);
             }}
           />
+          <span className="th-field-help" id={nameHelpId}>{t("admin.resources.nameHelp")}</span>
         </label>
-        {sourceInput}
-        <button
-          className="th-btn th-btn--primary"
-          type="submit"
-          disabled={busy || name.trim() === "" || !sourceReady}
-        >
-          {busy ? t("admin.loading") : t("admin.resources.install")}
-        </button>
-        <p className="th-admin-help">{t("admin.resources.sourceNote")}</p>
+        <div className="th-admin-form-footer">
+          <button
+            className="th-btn th-btn--primary"
+            type="submit"
+            disabled={busy || name.trim() === "" || !sourceReady}
+          >
+            {busy ? t("admin.resources.installing") : t("admin.resources.install")}
+          </button>
+        </div>
       </form>
     </section>
   );

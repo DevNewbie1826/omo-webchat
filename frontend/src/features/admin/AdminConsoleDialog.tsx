@@ -1,9 +1,10 @@
 import { useCallback, useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactElement } from "react";
 import type { AuthUser } from "../auth/auth";
 import { useT } from "../../i18n";
 import { ModalDialog } from "../../components/ModalDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
+import { IconGlobe, IconKey, IconUsers } from "../../components/icons";
 import { AdminUsersPanel } from "./AdminUsersPanel";
 import { SharedCredentialsPanel } from "./SharedCredentialsPanel";
 import { GlobalResourcesPanel } from "./GlobalResourcesPanel";
@@ -29,13 +30,15 @@ export function AdminConsoleDialog({ open, onClose, user }: AdminConsoleDialogPr
     resources: false,
   });
   const tabRefs = useRef<Partial<Record<AdminTab, HTMLButtonElement>>>({});
-  const tabs: readonly { readonly id: AdminTab; readonly label: string }[] = user.mode === "multi-user"
-    ? [
-      { id: "users", label: t("admin.tabs.users") },
-      { id: "credentials", label: t("admin.tabs.credentials") },
-      { id: "resources", label: t("admin.tabs.resources") },
-    ]
-    : [{ id: "users", label: t("admin.tabs.users") }];
+  const usersTab = { id: "users", label: t("admin.tabs.users"), icon: <IconUsers /> } as const;
+  const tabs: readonly { readonly id: AdminTab; readonly label: string; readonly icon: ReactElement }[] =
+    user.mode === "multi-user"
+      ? [
+        usersTab,
+        { id: "credentials", label: t("admin.tabs.credentials"), icon: <IconKey /> },
+        { id: "resources", label: t("admin.tabs.resources"), icon: <IconGlobe /> },
+      ]
+      : [usersTab];
   const tabId = (tab: string): string => `th-admin-tab-${tab}`;
   const panelId = (tab: string): string => `th-admin-panel-${tab}`;
 
@@ -65,9 +68,11 @@ export function AdminConsoleDialog({ open, onClose, user }: AdminConsoleDialogPr
     let targetIndex: number;
     switch (event.key) {
       case "ArrowRight":
+      case "ArrowDown":
         targetIndex = (index + 1) % tabs.length;
         break;
       case "ArrowLeft":
+      case "ArrowUp":
         targetIndex = (index + tabs.length - 1) % tabs.length;
         break;
       case "Home":
@@ -109,10 +114,14 @@ export function AdminConsoleDialog({ open, onClose, user }: AdminConsoleDialogPr
       id="th-admin-dialog"
       closeLabel={t("common.close")}
     >
-      <div className="th-admin">
+      <div className={`th-admin${tabs.length === 1 ? " th-admin--single" : ""}`}>
         <header className="th-admin-header">
           <h2 id={titleId}>{t("admin.title")}</h2>
-          <div className="th-admin-tabs" role="tablist" aria-label={t("admin.tabs.label")} aria-orientation="horizontal">
+          <p className="th-admin-subtitle">{t("admin.subtitle")}</p>
+        </header>
+        <div className="th-admin-layout">
+          {/* Orientation flips to horizontal under 720px; keys handle both axes. */}
+          <div className="th-admin-tabs" role="tablist" aria-label={t("admin.tabs.label")} aria-orientation="vertical">
             {tabs.map((tab, index) => (
               <button
                 className="th-admin-tab"
@@ -130,30 +139,31 @@ export function AdminConsoleDialog({ open, onClose, user }: AdminConsoleDialogPr
                 onClick={() => activateTab(tab.id)}
                 onKeyDown={(event) => onTabKeyDown(event, index)}
               >
-                {tab.label}
+                {tab.icon}
+                <span>{tab.label}</span>
               </button>
             ))}
           </div>
-        </header>
-        {tabs.map((tab) => (
-          <div
-            className="th-admin-body"
-            id={panelId(tab.id)}
-            role="tabpanel"
-            aria-labelledby={tabId(tab.id)}
-            hidden={activeTab !== tab.id}
-            key={tab.id}
-          >
-            {visitedTabs.has(tab.id) ? (
-              tab.id === "users" ? <AdminUsersPanel /> :
-                tab.id === "credentials" && user.mode === "multi-user"
-                  ? <SharedCredentialsPanel onDirtyChange={setCredentialsDirty} />
-                  : tab.id === "resources" && user.mode === "multi-user"
-                    ? <GlobalResourcesPanel onDirtyChange={setResourcesDirty} />
-                    : null
-            ) : null}
-          </div>
-        ))}
+          {tabs.map((tab) => (
+            <div
+              className="th-admin-body"
+              id={panelId(tab.id)}
+              role="tabpanel"
+              aria-labelledby={tabId(tab.id)}
+              hidden={activeTab !== tab.id}
+              key={tab.id}
+            >
+              {visitedTabs.has(tab.id) ? (
+                tab.id === "users" ? <AdminUsersPanel /> :
+                  tab.id === "credentials" && user.mode === "multi-user"
+                    ? <SharedCredentialsPanel onDirtyChange={setCredentialsDirty} />
+                    : tab.id === "resources" && user.mode === "multi-user"
+                      ? <GlobalResourcesPanel onDirtyChange={setResourcesDirty} />
+                      : null
+              ) : null}
+            </div>
+          ))}
+        </div>
       </div>
       {discardDialog}
     </ModalDialog>

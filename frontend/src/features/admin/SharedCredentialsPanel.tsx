@@ -134,12 +134,14 @@ export function SharedCredentialsPanel({ onDirtyChange }: SharedCredentialsPanel
 
   return (
     <section className="th-admin-section" aria-labelledby="th-admin-credentials-title" aria-busy={loading || busy}>
-      <h3 id="th-admin-credentials-title">{t("admin.credentials.title")}</h3>
-      <p className="th-admin-description">{t("admin.credentials.description")}</p>
+      <header className="th-admin-section-head">
+        <h3 id="th-admin-credentials-title">{t("admin.credentials.title")}</h3>
+        <p className="th-admin-description">{t("admin.credentials.description")}</p>
+      </header>
       {loadError !== null ? (
         <div className="th-alert th-alert--error" role="alert">
           <span>{loadError}</span>
-          <button className="th-btn th-btn--ghost" type="button" onClick={() => void reload()}>
+          <button className="th-btn th-btn--ghost th-alert-action" type="button" onClick={() => void reload()}>
             {t("admin.retry")}
           </button>
         </div>

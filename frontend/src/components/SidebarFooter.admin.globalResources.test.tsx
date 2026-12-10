@@ -147,6 +147,13 @@ describe("Admin console global resources", () => {
     return found;
   }
 
+  function buttonByLabel(label: string): HTMLButtonElement {
+    const found = [...document.body.querySelectorAll<HTMLButtonElement>("button")]
+      .find((item) => item.getAttribute("aria-label") === label);
+    if (found === undefined) throw new Error(`Missing button with label ${label}`);
+    return found;
+  }
+
   function input(label: string): HTMLInputElement {
     const found = [...document.body.querySelectorAll<HTMLInputElement>("input")]
       .find((item) => item.getAttribute("aria-label") === label);
@@ -198,7 +205,7 @@ describe("Admin console global resources", () => {
 
     expect(document.body.textContent).toContain("reporting");
     expect(document.body.textContent).toContain("quality-hook");
-    await act(async () => button("Disable reporting").click());
+    await act(async () => buttonByLabel("Disable reporting").click());
     await settle();
     expect(requests).toContainEqual(expect.objectContaining({
       path: "/api/resources/global/skills/reporting",
@@ -219,7 +226,7 @@ describe("Admin console global resources", () => {
     )).toBe(true);
     expect(document.body.textContent).toContain("portable-skill");
 
-    await act(async () => button("Remove quality-hook").click());
+    await act(async () => buttonByLabel("Remove quality-hook").click());
     await act(async () => confirmDestructiveAction().click());
     await settle();
     expect(requests).toContainEqual(expect.objectContaining({

@@ -243,8 +243,9 @@ export async function listLiveSessions(signal?: AbortSignal): Promise<readonly L
   return sessions;
 }
 
-export async function createWorkspace(name: string, path: string): Promise<Workspace> {
-  return apiJson<Workspace>("/api/workspaces", { method: "POST", body: { name, path } });
+export async function createWorkspace(name: string, path: string, cloneUrl?: string): Promise<Workspace> {
+  const body = cloneUrl ? { name, path, cloneUrl } : { name, path };
+  return apiJson<Workspace>("/api/workspaces", { method: "POST", body });
 }
 
 export async function deleteWorkspace(id: string): Promise<void> {

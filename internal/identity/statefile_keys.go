@@ -95,7 +95,10 @@ func jsonObjectFields(shape string) map[string]string {
 	case "project":
 		return map[string]string{
 			"projectId": "", "followersCanReadFiles": "", "provisioning": "", "provisioningError": "",
+			"pendingClone": "projectClone",
 		}
+	case "projectClone":
+		return map[string]string{"url": "", "userId": ""}
 	case "invite":
 		return inviteJSONFields()
 	case "account":

@@ -163,3 +163,8 @@ func (c *SocketClient) CloneAs(ctx context.Context, args privproto.CloneAsArgs) 
 	_, err := call(c, ctx, callRequest[privproto.CloneAsArgs, struct{}]{op: privproto.OpCloneAs, args: args})
 	return err
 }
+
+func (c *SocketClient) CloneProjectAs(ctx context.Context, args privproto.CloneProjectAsArgs) error {
+	_, err := call(c, ctx, callRequest[privproto.CloneProjectAsArgs, struct{}]{op: privproto.OpCloneProjectAs, args: args})
+	return err
+}

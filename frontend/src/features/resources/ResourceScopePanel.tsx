@@ -4,6 +4,7 @@ import type { ResourceEntry, ResourceScopePath } from "./resources";
 import { NpmPluginInstallForm } from "./NpmPluginInstallForm";
 import { ResourceInstallForm } from "./ResourceInstallForm";
 import { ResourceKindSection } from "./ResourceKindSection";
+import { ToolsSection } from "./ToolsSection";
 import { useResourceScope } from "./useResourceScope";
 
 export interface ResourceScopePanelProps {
@@ -26,19 +27,34 @@ export function ResourceScopePanel({
   const titleId = useId();
   const installDirtyRef = useRef(false);
   const npmDirtyRef = useRef(false);
-  const allowNpm = scope === "user";
+  const toolsDirtyRef = useRef(false);
+  const personal = scope === "user";
   const installTitle = scope === "global"
     ? t("admin.resources.installTitle")
     : t("resources.installTitle");
+  const description = scope === "global"
+    ? t("resources.scopeDescription.global")
+    : scope === "user"
+      ? t("resources.scopeDescription.user")
+      : t("resources.scopeDescription.team");
+
+  const reportDirty = (): void => {
+    onDirtyChange(installDirtyRef.current || npmDirtyRef.current || toolsDirtyRef.current);
+  };
 
   const reportInstallDirty = (dirty: boolean): void => {
     installDirtyRef.current = dirty;
-    onDirtyChange(dirty || npmDirtyRef.current);
+    reportDirty();
   };
 
   const reportNpmDirty = (dirty: boolean): void => {
     npmDirtyRef.current = dirty;
-    onDirtyChange(dirty || installDirtyRef.current);
+    reportDirty();
+  };
+
+  const reportToolsDirty = (dirty: boolean): void => {
+    toolsDirtyRef.current = dirty;
+    reportDirty();
   };
 
   return (
@@ -47,11 +63,14 @@ export function ResourceScopePanel({
       aria-labelledby={titleId}
       aria-busy={state.view.loading || state.view.busy}
     >
-      <h3 id={titleId}>{scopeLabel}</h3>
+      <header className="th-admin-section-head">
+        <h3 id={titleId}>{scopeLabel}</h3>
+        <p className="th-admin-description">{description}</p>
+      </header>
       {state.view.loadError ? (
         <div className="th-alert th-alert--error" role="alert">
           <span>{t("resources.error.load")}</span>
-          <button className="th-btn th-btn--ghost" type="button" onClick={() => void state.actions.reload()}>
+          <button className="th-btn th-btn--ghost th-alert-action" type="button" onClick={() => void state.actions.reload()}>
             {t("resources.retry")}
           </button>
         </div>
@@ -88,7 +107,7 @@ export function ResourceScopePanel({
             onInstall={state.actions.install}
             onDirtyChange={reportInstallDirty}
           />
-          {allowNpm ? (
+          {personal ? (
             <NpmPluginInstallForm
               busy={state.view.busy}
               onInstall={state.actions.installNpm}
@@ -97,6 +116,7 @@ export function ResourceScopePanel({
           ) : null}
         </>
       ) : null}
+      {personal ? <ToolsSection active={active} onDirtyChange={reportToolsDirty} /> : null}
       {state.confirmDialog}
     </section>
   );

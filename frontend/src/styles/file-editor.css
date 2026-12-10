@@ -40,7 +40,7 @@
 .th-editor-save {
   height: var(--th-space-9);
   padding: 0 var(--th-space-3);
-  border-radius: var(--th-radius-pill);
+  border-radius: var(--th-radius-sm);
   font-size: var(--th-type-label-size);
   font-weight: var(--th-weight-emphasize);
   line-height: var(--th-type-label-line);

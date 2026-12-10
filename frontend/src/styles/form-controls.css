@@ -1,54 +1,72 @@
 
+/* Buttons use the input radius, not a pill: pills read as status chips.
+   Every variant carries a 1px border so heights match across variants. */
 .th-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--th-space-2);
   height: 34px;
-  padding: 0 var(--th-space-3);
-  border-radius: var(--th-radius-pill);
+  padding: 0 var(--th-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--th-radius-sm);
   font-size: var(--th-type-label-size);
   font-weight: var(--th-weight-emphasize);
   line-height: var(--th-type-label-line);
   letter-spacing: var(--th-type-label-tracking);
+  cursor: pointer;
   transition: background var(--th-dur-fast) var(--th-ease),
     color var(--th-dur-fast) var(--th-ease),
-    border-color var(--th-dur-fast) var(--th-ease);
+    border-color var(--th-dur-fast) var(--th-ease),
+    box-shadow var(--th-dur-fast) var(--th-ease);
 }
 
 .th-btn:disabled {
   background: var(--th-disabled-bg);
   color: var(--th-disabled-fg);
   border: 1px solid var(--th-border-surface);
+  box-shadow: none;
   cursor: not-allowed;
 }
 
 .th-btn--primary {
   background: var(--th-accent-solid);
   color: var(--th-accent-fg);
+  border-color: var(--th-accent-solid);
+  box-shadow: var(--th-shadow-surface);
 }
 
 .th-btn--primary:hover:not(:disabled) {
   background: var(--th-accent-solid-hover);
+  border-color: var(--th-accent-solid-hover);
 }
 
 .th-btn--primary:active:not(:disabled) {
   background: var(--th-accent-solid-hover);
+  box-shadow: none;
 }
 
-/* Secondary action: a quiet tonal fill behind a neutral hairline, so
-   Cancel/Next/New folder/Choose files/Save read as buttons in both themes
-   (E19; DESIGN.md State encoding: visible tonal fill or neutral hairline,
-   including disabled states). Icon-only ghosts (.th-btn-icon) keep the
-   borderless chrome idiom and are excluded. */
+/* Secondary action: tonal fill behind a visible hairline, so Cancel/Next/
+   Choose files read as buttons in both themes. Icon-only ghosts
+   (.th-btn-icon) keep the borderless chrome idiom and are excluded. */
 .th-btn--ghost:not(.th-btn-icon) {
   background: var(--th-hover);
-  border: 1px solid var(--th-border-strong);
-  color: var(--th-text-dim);
+  border: 1px solid var(--th-border-visible);
+  color: var(--th-text);
 }
 
 .th-btn--ghost:not(.th-btn-icon):hover:not(:disabled) {
   background: var(--th-active);
+  border-color: var(--th-muted);
+}
+
+.th-btn--ghost:not(.th-btn-icon):active:not(:disabled) {
+  background: var(--th-active);
+}
+
+.th-btn--ghost:not(.th-btn-icon)[aria-pressed="true"] {
+  background: var(--th-accent-bg);
+  border-color: var(--th-accent);
   color: var(--th-text);
 }
 
@@ -56,6 +74,10 @@
   background: var(--th-disabled-bg);
   border-color: var(--th-border-surface);
   color: var(--th-disabled-fg);
+}
+
+.th-btn.th-btn-icon {
+  padding: 0;
 }
 
 .th-btn--ghost.th-btn-icon {
@@ -71,10 +93,27 @@
 .th-btn--danger {
   background: var(--th-error);
   color: var(--th-error-fg);
+  border-color: var(--th-error);
 }
 
-.th-btn--danger:hover:not(:disabled) {
-  background: var(--th-error);
+/* Mixing toward --th-text raises contrast against --th-error-fg in both themes. */
+.th-btn--danger:hover:not(:disabled),
+.th-btn--danger:active:not(:disabled) {
+  background: color-mix(in srgb, var(--th-error) 85%, var(--th-text));
+  border-color: color-mix(in srgb, var(--th-error) 85%, var(--th-text));
+}
+
+/* Outlined destructive action for list rows; filled danger stays for confirms. */
+.th-btn--danger-outline {
+  background: transparent;
+  color: var(--th-error);
+  border-color: color-mix(in srgb, var(--th-error) 55%, transparent);
+}
+
+.th-btn--danger-outline:hover:not(:disabled),
+.th-btn--danger-outline:active:not(:disabled) {
+  background: var(--th-error-bg);
+  border-color: var(--th-error);
 }
 
 .th-alert {

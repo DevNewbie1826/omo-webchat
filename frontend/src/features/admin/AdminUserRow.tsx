@@ -20,11 +20,21 @@ export function AdminUserRow({
 }: AdminUserRowProps) {
   const { t } = useT();
   return (
-    <li className="th-admin-user" aria-busy={busy}>
+    <li className={`th-admin-user${user.disabled ? " th-admin-user--disabled" : ""}`} aria-busy={busy}>
       <div className="th-admin-user-identity">
         <strong>{user.name}</strong>
-        <span>{user.email}</span>
-        <span>{user.verified ? t("admin.users.verified") : t("admin.users.unverified")}</span>
+        <span className="th-admin-user-email">{user.email}</span>
+        <span className="th-admin-user-badges">
+          <span className={`th-admin-badge${user.disabled ? " th-admin-badge--warn" : " th-admin-badge--on"}`}>
+            {user.disabled ? t("admin.users.disabled") : t("admin.users.enabled")}
+          </span>
+          {user.verified ? null : (
+            <span className="th-admin-badge th-admin-badge--warn">{t("admin.users.unverified")}</span>
+          )}
+          {user.id === "local" ? (
+            <span className="th-admin-badge">{t("admin.users.protected")}</span>
+          ) : null}
+        </span>
       </div>
       <dl className="th-admin-user-meta">
         <div>
@@ -33,7 +43,9 @@ export function AdminUserRow({
         </div>
         <div>
           <dt>{t("admin.users.osAccount")}</dt>
-          <dd>{user.osAccount || t("admin.users.noOsAccount")}</dd>
+          {user.osAccount
+            ? <dd className="th-admin-mono">{user.osAccount}</dd>
+            : <dd>{t("admin.users.noOsAccount")}</dd>}
         </div>
       </dl>
       <div className="th-admin-user-controls">
@@ -47,9 +59,6 @@ export function AdminUserRow({
           />
           <span>{t("admin.users.admin")}</span>
         </label>
-        <span className={`th-admin-user-status${user.disabled ? " th-admin-user-status--disabled" : ""}`}>
-          {user.disabled ? t("admin.users.disabled") : t("admin.users.enabled")}
-        </span>
         <button
           className="th-btn th-btn--ghost"
           type="button"
@@ -59,20 +68,19 @@ export function AdminUserRow({
         >
           {user.disabled ? t("admin.users.enable") : t("admin.users.disable")}
         </button>
-        {user.id === "local" ? (
-          <span className="th-admin-user-protected">{t("admin.users.protected")}</span>
-        ) : (
+        {user.id === "local" ? null : (
           <button
-            className="th-btn th-btn--danger"
+            className="th-btn th-btn--danger-outline"
             type="button"
             disabled={busy}
+            aria-label={t("admin.users.deleteFor", { name: user.name })}
             onClick={() => void onDelete(user)}
           >
-            {t("admin.users.deleteFor", { name: user.name })}
+            {t("admin.users.delete")}
           </button>
         )}
       </div>
-      {rowError !== null ? <p className="th-alert th-alert--error" role="alert">{rowError}</p> : null}
+      {rowError !== null ? <p className="th-alert th-alert--error th-admin-row-error" role="alert">{rowError}</p> : null}
     </li>
   );
 }

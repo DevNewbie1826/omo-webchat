@@ -13,8 +13,9 @@ import (
 )
 
 type createWorkspaceRequest struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	CloneURL string `json:"cloneUrl,omitempty"`
 }
 type renameRequest struct {
 	Name string `json:"name"`

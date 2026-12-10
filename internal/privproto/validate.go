@@ -56,6 +56,13 @@ func validateEngineID(id string) error {
 	return nil
 }
 
+// InUserBinDir reports whether dst is a direct child of a .local/bin directory.
+// The supervisor also checks that directory is the user's own.
+func InUserBinDir(dst string) bool {
+	dir := path.Dir(dst)
+	return path.Base(dir) == "bin" && path.Base(path.Dir(dir)) == ".local"
+}
+
 // validatePath checks a supervisor-side Linux path, so it uses POSIX path
 // rules whatever OS the server itself runs on.
 func validatePath(field, value string) error {

@@ -77,8 +77,10 @@
   scrollbar-width: thin;
 }
 
+/* Container for the shared admin row and form @container rules. */
 .th-resources-body > [role="tabpanel"] {
   min-width: 0;
+  container-type: inline-size;
 }
 
 .th-resources-body > [role="tabpanel"][hidden] {
@@ -89,9 +91,14 @@
   min-width: 0;
 }
 
-.th-resource-npm-form {
+.th-resource-npm-form,
+.th-resource-tools {
   padding-top: var(--th-space-3);
   border-top: 1px solid var(--th-border);
+}
+
+.th-resource-tools-form + .th-resource-tools-form {
+  margin-top: var(--th-space-3);
 }
 
 @media (max-width: 600px) {
