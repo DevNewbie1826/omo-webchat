@@ -27,6 +27,10 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	multiUser := s.cfg != nil && s.cfg.MultiUser
+	cloneURL := strings.TrimSpace(req.CloneURL)
+	if cloneURL != "" && !s.validCloneRequest(w, principal.UserID, cloneURL) {
+		return
+	}
 	if multiUser {
 		symlink, err := s.projectPathIsSymlink(req.Path)
 		if err != nil {
@@ -76,6 +80,9 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if cloneURL != "" && !s.validCloneTarget(w, path) {
+		return
+	}
 	if s.strictProjectPaths() && !multiUser {
 		overlaps, err := s.projectPathOverlaps(path)
 		if err != nil {
@@ -113,6 +120,19 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 				s.logger.Error("cleaning identity records after owner grant failure", "workspaceId", ws.ID, "err", cleanupErr)
 			}
 			s.logger.Error("creating workspace owner grant failed", "workspaceId", ws.ID, "err", err)
+			writeError(w, http.StatusInternalServerError, "internal server error")
+			return
+		}
+	}
+	if cloneURL != "" {
+		if err = s.identities.SetProjectPendingClone(ws.ID, identity.ProjectClone{URL: cloneURL, UserID: principal.UserID}); err != nil {
+			if rollbackErr := s.cursors.DeleteWorkspace(ws.ID); rollbackErr != nil {
+				s.logger.Error("rolling back workspace after pending clone failure", "workspaceId", ws.ID, "err", rollbackErr)
+			}
+			if cleanupErr := s.identities.DeleteProject(ws.ID); cleanupErr != nil {
+				s.logger.Error("cleaning identity records after pending clone failure", "workspaceId", ws.ID, "err", cleanupErr)
+			}
+			s.logger.Error("recording pending project clone failed", "workspaceId", ws.ID, "err", err)
 			writeError(w, http.StatusInternalServerError, "internal server error")
 			return
 		}

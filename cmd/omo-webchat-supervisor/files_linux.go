@@ -77,16 +77,31 @@ func (s *Server) cloneAs(ctx context.Context, a privproto.CloneAsArgs) (any, err
 	return s.fileOp(ctx, a.Username, req, map[*string]string{&req.Dst: a.Dst}, nil)
 }
 
+// cloneProjectAs confines Dst strictly beneath rootDir; the worker pins it and
+// requires it empty.
+func (s *Server) cloneProjectAs(ctx context.Context, a privproto.CloneProjectAsArgs) (any, error) {
+	rel, ok := beneath(s.cfg.RootDir, a.Dst)
+	if !ok {
+		return nil, reject("project clone destination %s is outside %s", a.Dst, s.cfg.RootDir)
+	}
+	req := workerRequest{Op: privproto.OpCloneProjectAs, URL: a.URL, GitPath: s.tools.git, RootDir: s.cfg.RootDir, Dst: rel}
+	return s.runWorker(ctx, a.Username, req, nil)
+}
+
 func (s *Server) copyFileAs(ctx context.Context, a privproto.CopyFileAsArgs) (any, error) {
-	if _, err := s.homeRel(a.Username, a.Dst); err != nil {
+	rel, err := s.homeRel(a.Username, a.Dst)
+	if err != nil {
 		return nil, err
+	}
+	if a.Mode&0o111 != 0 && filepath.Dir(rel) != ".local/bin" {
+		return nil, reject("execute bits require %s/.local/bin", filepath.Join(s.cfg.HomesDir, a.Username))
 	}
 	src, err := s.openCopySource(a.Src)
 	if err != nil {
 		return nil, err
 	}
 	defer src.Close()
-	req := &workerRequest{Op: privproto.OpCopyFileAs, SourceFD: true}
+	req := &workerRequest{Op: privproto.OpCopyFileAs, SourceFD: true, Mode: a.Mode}
 	return s.fileOp(ctx, a.Username, req, map[*string]string{&req.Dst: a.Dst}, src)
 }
 
@@ -189,7 +204,7 @@ func (s *Server) runWorker(ctx context.Context, username string, req workerReque
 	runErr := cmd.Run()
 	var resp workerResponse
 	if err := json.Unmarshal(stdout.Bytes(), &resp); err != nil {
-		if runErr == nil && req.Op == privproto.OpCloneAs {
+		if runErr == nil && (req.Op == privproto.OpCloneAs || req.Op == privproto.OpCloneProjectAs) {
 			return map[string]bool{"cloned": true}, nil
 		}
 		return nil, fmt.Errorf("file worker: %w: %s", errors.Join(runErr, err), strings.TrimSpace(stderr.String()+" "+stdout.String()))

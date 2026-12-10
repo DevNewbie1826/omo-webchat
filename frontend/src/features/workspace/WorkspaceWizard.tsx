@@ -8,6 +8,7 @@ import { createWorkspace } from "./workspace";
 import type { Workspace } from "./workspace";
 import { fsBrowse } from "../terminal/terminal";
 import type { FsBrowse } from "../terminal/terminal";
+import { WorkspaceCloneField, isCloneUrl } from "./WorkspaceCloneField";
 import { WorkspaceConfirmationStep } from "./WorkspaceConfirmationStep";
 import { WorkspaceFolderPickerStep } from "./WorkspaceFolderPickerStep";
 import { WorkspaceNameStep } from "./WorkspaceNameStep";
@@ -17,13 +18,23 @@ export interface WorkspaceWizardProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly onCreated: (ws: Workspace) => void;
+  /** Offers cloning a Git repository; the server allows it only in multi-user mode. */
+  readonly canClone?: boolean;
 }
 
-export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardProps) {
+const cloneErrorKeys: Readonly<Record<string, string>> = {
+  invalid_clone_url: "wizard.cloneUrlError",
+  clone_target_not_empty: "wizard.cloneTargetError",
+  clone_target_root: "wizard.cloneTargetError",
+};
+
+export function WorkspaceWizard({ open, onClose, onCreated, canClone = false }: WorkspaceWizardProps) {
   const { t } = useT();
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
+  const [cloneEnabled, setCloneEnabled] = useState(false);
+  const [cloneUrl, setCloneUrl] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [folderChanged, setFolderChanged] = useState(false);
@@ -39,6 +50,8 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
       setStep(1);
       setName("");
       setNameTouched(false);
+      setCloneEnabled(false);
+      setCloneUrl("");
       setFolderChanged(false);
       setDiscardPending(false);
       creatingRef.current = false;
@@ -62,12 +75,19 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
       setDiscardPending(false);
       return;
     }
-    if (name.length > 0 || step > 1 || folderChanged) {
+    if (name.length > 0 || step > 1 || folderChanged || cloneUrl.length > 0) {
       setDiscardPending(true);
       return;
     }
     finishClose();
-  }, [discardPending, finishClose, folderChanged, name, step]);
+  }, [cloneUrl, discardPending, finishClose, folderChanged, name, step]);
+
+  const cloning = canClone && cloneEnabled;
+  const trimmedCloneUrl = cloneUrl.trim();
+  const canConfirmName = name.trim().length > 0 && (!cloning || isCloneUrl(trimmedCloneUrl));
+  const nextFromName = (): void => {
+    if (canConfirmName) setStep(3);
+  };
 
   const create = async (): Promise<void> => {
     const path = picker.selected;
@@ -77,16 +97,21 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
     setCreating(true);
     setError("");
     try {
-      const ws = await createWorkspace(name.trim(), path);
+      const ws = cloning
+        ? await createWorkspace(name.trim(), path, trimmedCloneUrl)
+        : await createWorkspace(name.trim(), path);
       if (generation !== createGeneration.current) return;
       onCreated(ws);
       finishClose();
     } catch (err) {
       if (generation !== createGeneration.current) return;
       const responseCode = err instanceof ApiError && isRecord(err.body) ? err.body["code"] : undefined;
+      const cloneErrorKey = typeof responseCode === "string" ? cloneErrorKeys[responseCode] : undefined;
       setError(responseCode === "path_overlap"
         ? t("wizard.pathOverlapError")
-        : `${t("wizard.createError")} ${t("wizard.createErrorNext")}`);
+        : cloneErrorKey !== undefined
+          ? t(cloneErrorKey)
+          : `${t("wizard.createError")} ${t("wizard.createErrorNext")}`);
     } finally {
       if (generation === createGeneration.current) {
         creatingRef.current = false;
@@ -140,11 +165,23 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
             nameTouched={nameTouched}
             onNameChange={setName}
             onNameTouched={() => setNameTouched(true)}
-            onNext={() => setStep(3)}
+            onNext={nextFromName}
           />
         )}
 
-        {step === 3 && <WorkspaceConfirmationStep name={name} path={picker.selected} />}
+        {step === 2 && canClone && (
+          <WorkspaceCloneField
+            enabled={cloneEnabled}
+            url={cloneUrl}
+            onEnabledChange={setCloneEnabled}
+            onUrlChange={setCloneUrl}
+            onNext={nextFromName}
+          />
+        )}
+
+        {step === 3 && (
+          <WorkspaceConfirmationStep name={name} path={picker.selected} cloneUrl={cloning ? trimmedCloneUrl : undefined} />
+        )}
       </div>
 
       <div className="th-wizard-foot">
@@ -176,8 +213,8 @@ export function WorkspaceWizard({ open, onClose, onCreated }: WorkspaceWizardPro
           <button
             type="button"
             className="th-btn th-btn--primary"
-            disabled={name.trim().length === 0}
-            onClick={() => setStep(3)}
+            disabled={!canConfirmName}
+            onClick={nextFromName}
           >
             {t("wizard.next")}
           </button>

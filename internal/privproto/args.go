@@ -182,14 +182,21 @@ type StopEngineArgs struct {
 func (a StopEngineArgs) Validate() error { return validateEngineID(a.EngineID) }
 
 // CopyFileAsArgs copies a root-readable regular file into Username's home.
+// Zero Mode means 0o640; execute bits require a ~/.local/bin/<name> Dst.
 type CopyFileAsArgs struct {
 	Username string `json:"username"`
 	Src      string `json:"src"`
 	Dst      string `json:"dst"`
+	Mode     uint32 `json:"mode,omitempty"`
 }
 
 func (a CopyFileAsArgs) Validate() error {
-	return errors.Join(validateUsername(a.Username), validatePath("src", a.Src), validatePath("dst", a.Dst))
+	var execErr error
+	if a.Mode&0o111 != 0 && !InUserBinDir(a.Dst) {
+		execErr = errors.New("execute bits require a .local/bin destination")
+	}
+	return errors.Join(validateUsername(a.Username), validatePath("src", a.Src), validatePath("dst", a.Dst),
+		validateMode(a.Mode), execErr)
 }
 
 // WriteFileAsArgs atomically replaces Path inside Username's home.
@@ -289,6 +296,18 @@ type CloneAsArgs struct {
 }
 
 func (a CloneAsArgs) Validate() error {
+	return errors.Join(validateUsername(a.Username), ValidateCloneURL(a.URL), validatePath("dst", a.Dst))
+}
+
+// CloneProjectAsArgs clones full history as Username into Dst, an existing
+// empty folder beneath the supervisor's rootDir.
+type CloneProjectAsArgs struct {
+	Username string `json:"username"`
+	URL      string `json:"url"`
+	Dst      string `json:"dst"`
+}
+
+func (a CloneProjectAsArgs) Validate() error {
 	return errors.Join(validateUsername(a.Username), ValidateCloneURL(a.URL), validatePath("dst", a.Dst))
 }
 

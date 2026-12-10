@@ -251,7 +251,7 @@ describe("SidebarFooter admin user lifecycle", () => {
       method: "PATCH",
       body: { disabled: false },
     });
-    await act(async () => button("Delete Grace Hopper").click());
+    await act(async () => buttonByLabel("Delete Grace Hopper").click());
     await act(async () => confirmDestructiveAction().click());
     await settle();
 

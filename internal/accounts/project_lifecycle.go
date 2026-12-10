@@ -27,6 +27,8 @@ type ProjectLifecycle struct {
 	members     map[string]map[string]struct{}
 	pending     map[string]map[string]struct{}
 	teamMembers map[string]map[string]struct{}
+	// cloning holds in-flight clones; they run outside mu because they can take minutes.
+	cloning map[string]context.CancelFunc
 }
 
 func NewProjectLifecycle(cfg ProjectLifecycleConfig) (*ProjectLifecycle, error) {
@@ -35,7 +37,7 @@ func NewProjectLifecycle(cfg ProjectLifecycleConfig) (*ProjectLifecycle, error) 
 	}
 	return &ProjectLifecycle{
 		cfg: cfg, members: make(map[string]map[string]struct{}), pending: make(map[string]map[string]struct{}),
-		teamMembers: make(map[string]map[string]struct{}),
+		teamMembers: make(map[string]map[string]struct{}), cloning: make(map[string]context.CancelFunc),
 	}, nil
 }
 
@@ -61,14 +63,46 @@ func (l *ProjectLifecycle) provision(workspace cursorstore.Workspace) {
 	if _, exists := l.workspace(workspace.ID); !exists {
 		return
 	}
-	if err := l.syncProject(l.cfg.Context, workspace, false); err != nil {
-		if statusErr := l.cfg.Manager.identities.SetProjectProvisioning(workspace.ID, identity.ProjectProvisioningFailed, err.Error()); statusErr != nil {
-			l.cfg.Manager.logger.Error("persisting failed project provisioning", "workspace_id", workspace.ID, "err", statusErr)
+	if _, busy := l.cloning[workspace.ID]; busy {
+		return
+	}
+	err := l.syncProject(l.cfg.Context, workspace, false)
+	if err == nil && l.cfg.Manager.clonePending(workspace.ID) {
+		err = l.cloneUnlocked(workspace)
+		if _, exists := l.workspace(workspace.ID); !exists {
+			return
+		}
+		if err == nil {
+			err = l.syncProject(l.cfg.Context, workspace, false)
+		}
+		if err == nil {
+			err = l.cfg.Manager.ClearPendingClone(workspace.ID)
+		}
+	}
+	l.reportProvisioning(workspace.ID, err)
+}
+
+// cloneUnlocked releases mu around the clone; the caller holds mu on entry and exit.
+func (l *ProjectLifecycle) cloneUnlocked(workspace cursorstore.Workspace) error {
+	ctx, cancel := context.WithCancel(l.cfg.Context)
+	defer cancel()
+	l.cloning[workspace.ID] = cancel
+	l.mu.Unlock()
+	err := l.cfg.Manager.CloneProject(ctx, workspace)
+	l.mu.Lock()
+	delete(l.cloning, workspace.ID)
+	return err
+}
+
+func (l *ProjectLifecycle) reportProvisioning(workspaceID string, err error) {
+	if err != nil {
+		if statusErr := l.cfg.Manager.identities.SetProjectProvisioning(workspaceID, identity.ProjectProvisioningFailed, err.Error()); statusErr != nil {
+			l.cfg.Manager.logger.Error("persisting failed project provisioning", "workspace_id", workspaceID, "err", statusErr)
 		}
 		return
 	}
-	if err := l.cfg.Manager.identities.SetProjectProvisioning(workspace.ID, identity.ProjectProvisioningReady, ""); err != nil {
-		l.cfg.Manager.logger.Error("persisting ready project provisioning", "workspace_id", workspace.ID, "err", err)
+	if err := l.cfg.Manager.identities.SetProjectProvisioning(workspaceID, identity.ProjectProvisioningReady, ""); err != nil {
+		l.cfg.Manager.logger.Error("persisting ready project provisioning", "workspace_id", workspaceID, "err", err)
 	}
 }
 
@@ -83,6 +117,11 @@ func (l *ProjectLifecycle) Startup(ctx context.Context) error {
 			if statusErr := l.cfg.Manager.identities.SetProjectProvisioning(workspace.ID, identity.ProjectProvisioningFailed, err.Error()); statusErr != nil {
 				return statusErr
 			}
+			continue
+		}
+		if l.cfg.Manager.clonePending(workspace.ID) {
+			// Runs after Startup releases mu, so startup never waits on git.
+			go l.provision(workspace)
 			continue
 		}
 		if err := l.cfg.Manager.identities.SetProjectProvisioning(workspace.ID, identity.ProjectProvisioningReady, ""); err != nil {
@@ -107,6 +146,9 @@ func (l *ProjectLifecycle) Startup(ctx context.Context) error {
 func (l *ProjectLifecycle) Deleted(ctx context.Context, workspace cursorstore.Workspace) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if cancel, cloning := l.cloning[workspace.ID]; cloning {
+		cancel()
+	}
 	users := make([]string, 0, len(l.members[workspace.ID]))
 	for userID := range l.members[workspace.ID] {
 		users = append(users, userID)

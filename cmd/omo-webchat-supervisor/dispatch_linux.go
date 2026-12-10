@@ -53,6 +53,7 @@ var handlers = map[privproto.Op]handler{
 	privproto.OpRemoveAs:          op((*Server).removeAs),
 	privproto.OpExtractZipAs:      op((*Server).extractZipAs),
 	privproto.OpCloneAs:           op((*Server).cloneAs),
+	privproto.OpCloneProjectAs:    op((*Server).cloneProjectAs),
 	privproto.OpConnectEngine:     (*Server).connectEngine,
 }
 

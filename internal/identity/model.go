@@ -84,6 +84,14 @@ type ProjectSettings struct {
 	FollowersCanReadFiles bool                     `json:"followersCanReadFiles"`
 	Provisioning          ProjectProvisioningState `json:"provisioning,omitempty"`
 	ProvisioningError     string                   `json:"provisioningError,omitempty"`
+	// PendingClone survives restarts until the clone lands, so Retry and Startup resume it.
+	PendingClone ProjectClone `json:"pendingClone,omitzero"`
+}
+
+// ProjectClone is a repository to clone into a new project folder as UserID.
+type ProjectClone struct {
+	URL    string `json:"url"`
+	UserID string `json:"userId"`
 }
 
 type ProjectProvisioningState string

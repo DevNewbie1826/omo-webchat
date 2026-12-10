@@ -18,10 +18,12 @@ import (
 )
 
 // workerRequest is what the root supervisor sends the dropped worker on
-// stdin; Path and Dst are already confined relative to the user's home.
+// stdin; Path and Dst are already confined relative to the user's home, or
+// to RootDir for clone-project-as.
 type workerRequest struct {
 	Op            privproto.Op `json:"op"`
 	HomesDir      string       `json:"homesDir"`
+	RootDir       string       `json:"rootDir,omitempty"`
 	Username      string       `json:"username"`
 	Path          string       `json:"path,omitempty"`
 	Dst           string       `json:"dst,omitempty"`
@@ -66,6 +68,9 @@ func workerMain(stdin io.Reader) (any, error) {
 	if err := json.NewDecoder(io.LimitReader(stdin, 2*privproto.MaxFrameBytes)).Decode(&req); err != nil {
 		return nil, fmt.Errorf("decode worker request: %w", err)
 	}
+	if req.Op == privproto.OpCloneProjectAs {
+		return nil, execCloneProject(req)
+	}
 	homesFD, err := openTrustedDir(req.HomesDir)
 	if err != nil {
 		return nil, err
@@ -100,7 +105,7 @@ func runWorkerOp(homeFD int, req workerRequest) (any, error) {
 	case privproto.OpCopyFileAs:
 		source := os.NewFile(workerSourceFD, "source")
 		defer source.Close()
-		return map[string]bool{"copied": true}, copyIntoBeneath(homeFD, req.Dst, source)
+		return map[string]bool{"copied": true}, copyIntoBeneath(homeFD, req.Dst, source, req.Mode)
 	case privproto.OpExtractZipAs:
 		reader, err := workerZipReader(req)
 		if err != nil {
@@ -144,6 +149,43 @@ func execClone(homeFD int, req workerRequest) error {
 	if err := unix.Fchdir(parentFD); err != nil {
 		return fmt.Errorf("enter clone parent: %w", err)
 	}
-	argv, env := cloneCommand(req.GitPath, req.HomesDir+"/"+req.Username, req.URL, base)
+	argv, env := cloneCommand(req.GitPath, req.HomesDir+"/"+req.Username, req.URL, base, true)
 	return fmt.Errorf("exec git: %w", syscall.Exec(req.GitPath, argv, env))
+}
+
+// execCloneProject replaces the worker with a full-history git clone into ".",
+// its cwd pinned (fchdir) to the empty project folder opened without symlinks.
+func execCloneProject(req workerRequest) error {
+	rootFD, err := openTrustedDir(req.RootDir)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(rootFD)
+	dstFD, err := openProjectCloneTarget(rootFD, req.Dst)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(dstFD)
+	if err := unix.Fchdir(dstFD); err != nil {
+		return fmt.Errorf("enter project folder: %w", err)
+	}
+	argv, env := cloneCommand(req.GitPath, req.HomesDir+"/"+req.Username, req.URL, ".", false)
+	return fmt.Errorf("exec git: %w", syscall.Exec(req.GitPath, argv, env))
+}
+
+// openProjectCloneTarget pins rel beneath rootFD and requires an empty directory.
+func openProjectCloneTarget(rootFD int, rel string) (int, error) {
+	dstFD, err := openBeneath(rootFD, rel, unix.O_PATH|unix.O_DIRECTORY)
+	if err != nil {
+		return -1, err
+	}
+	names, err := readDirNames(dstFD)
+	if err == nil && len(names) > 0 {
+		err = fmt.Errorf("%w: project folder %q is not empty", privproto.ErrRejected, rel)
+	}
+	if err != nil {
+		unix.Close(dstFD)
+		return -1, err
+	}
+	return dstFD, nil
 }

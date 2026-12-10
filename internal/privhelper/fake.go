@@ -263,3 +263,7 @@ func (f *Fake) ExtractZipAs(ctx context.Context, args privproto.ExtractZipAsArgs
 func (f *Fake) CloneAs(ctx context.Context, args privproto.CloneAsArgs) error {
 	return invokeFake(f, ctx, callRequest[privproto.CloneAsArgs, struct{}]{op: privproto.OpCloneAs, args: args})
 }
+
+func (f *Fake) CloneProjectAs(ctx context.Context, args privproto.CloneProjectAsArgs) error {
+	return invokeFake(f, ctx, callRequest[privproto.CloneProjectAsArgs, struct{}]{op: privproto.OpCloneProjectAs, args: args})
+}

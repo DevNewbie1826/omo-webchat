@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useT } from "../../i18n";
 import { assertNever } from "../../lib/assertNever";
 import type { AdminProject, AdminUser } from "./admin";
@@ -34,15 +35,21 @@ export function AdminUserDeleteResolution({
   onResolve,
 }: AdminUserDeleteResolutionProps) {
   const { t } = useT();
+  const sectionRef = useRef<HTMLElement>(null);
+  const flowKey = flow === null ? null : `${flow.kind}:${flow.user.id}`;
+  // The panel renders below the user list; focus scrolls it into view.
+  useEffect(() => {
+    if (flowKey !== null) sectionRef.current?.focus();
+  }, [flowKey]);
   if (flow === null) return null;
 
   switch (flow.kind) {
     case "chats":
       return (
-        <section className="th-admin-delete-resolution" aria-labelledby="th-admin-takeover-title">
+        <section className="th-admin-delete-resolution" aria-labelledby="th-admin-takeover-title" ref={sectionRef} tabIndex={-1}>
           <h4 id="th-admin-takeover-title">{t("admin.users.takeoverTitle")}</h4>
-          <p>{t("admin.users.takeoverMessage", { name: flow.user.name, count: flow.chatCount })}</p>
-          <div className="th-admin-actions">
+          <p className="th-admin-description">{t("admin.users.takeoverMessage", { name: flow.user.name, count: flow.chatCount })}</p>
+          <div className="th-admin-form-footer">
             <button className="th-btn th-btn--ghost" type="button" onClick={onCancel}>
               {t("common.cancel")}
             </button>
@@ -55,9 +62,9 @@ export function AdminUserDeleteResolution({
     case "owners": {
       const projectNames = new Map(projects.map((project) => [project.id, project.name]));
       return (
-        <section className="th-admin-delete-resolution" aria-labelledby="th-admin-last-owner-title">
+        <section className="th-admin-delete-resolution" aria-labelledby="th-admin-last-owner-title" ref={sectionRef} tabIndex={-1}>
           <h4 id="th-admin-last-owner-title">{t("admin.users.lastOwnerTitle")}</h4>
-          <p>{t("admin.users.lastOwnerMessage", { name: flow.user.name })}</p>
+          <p className="th-admin-description">{t("admin.users.lastOwnerMessage", { name: flow.user.name })}</p>
           {flow.projectIds.map((projectId, index) => {
             const projectName = projectNames.get(projectId) ?? t("admin.users.unnamedProject", { index: index + 1 });
             return (
@@ -78,7 +85,7 @@ export function AdminUserDeleteResolution({
               </label>
             );
           })}
-          <div className="th-admin-actions">
+          <div className="th-admin-form-footer">
             <button className="th-btn th-btn--ghost" type="button" onClick={onCancel}>
               {t("common.cancel")}
             </button>

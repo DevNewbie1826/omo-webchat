@@ -533,6 +533,7 @@ export function App() {
           />
           <WorkspaceWizard
             open={wizardOpen}
+            canClone={authUser?.mode === "multi-user"}
             onClose={() => setWizardOpen(false)}
             onCreated={(ws) => {
               setWorkspaces((prev) => [...prev, ws]);

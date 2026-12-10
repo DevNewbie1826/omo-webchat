@@ -83,3 +83,30 @@
 .th-wizard-foot-spacer {
   flex: 1;
 }
+
+.th-wizard-clone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--th-space-3);
+  margin-top: var(--th-space-4);
+}
+
+.th-wizard-clone-toggle {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--th-space-3);
+  color: var(--th-text-dim);
+}
+
+.th-wizard-clone-toggle input {
+  width: var(--th-space-5);
+  height: var(--th-space-5);
+  accent-color: var(--th-accent-solid);
+}
+
+.th-wizard-clone-hint {
+  font-size: var(--th-type-label-size);
+  line-height: var(--th-type-label-line);
+  color: var(--th-muted);
+}

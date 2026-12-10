@@ -24,6 +24,19 @@ func Test_ParseRequest_accepts_delete_group_operation(t *testing.T) {
 	}
 }
 
+func Test_DecodeArgs_accepts_clone_project_as_over_https_and_ssh(t *testing.T) {
+	req, err := ParseRequest([]byte(`{"id":"c-1","op":"clone-project-as","args":{"username":"omo-u-abcdefghij","url":"git@github.com:org/r.git","dst":"/projects/app"}}`))
+	if err != nil || req.Op != OpCloneProjectAs {
+		t.Fatalf("ParseRequest(clone-project-as) = %+v, %v", req, err)
+	}
+	if _, err := DecodeArgs[CloneProjectAsArgs](req.Args); err != nil {
+		t.Fatalf("DecodeArgs(ssh) = %v", err)
+	}
+	if _, err := DecodeArgs[CloneProjectAsArgs](raw(`{"username":"omo-u-abcdefghij","url":"https://example.com/r.git","dst":"/projects/app"}`)); err != nil {
+		t.Fatalf("DecodeArgs(https) = %v", err)
+	}
+}
+
 func Test_ParseRequest_rejects_malformed_frames(t *testing.T) {
 	cases := map[string]string{
 		"not json":         `{"id":`,
@@ -94,6 +107,22 @@ func Test_DecodeArgs_rejects_unknown_fields_and_invalid_values(t *testing.T) {
 		}},
 		{"clone userinfo", func() error {
 			_, err := DecodeArgs[CloneAsArgs](raw(`{"username":"omo-u-abcdefghij","url":"https://tok@example.com/r.git","dst":"/h/x"}`))
+			return err
+		}},
+		{"project clone ext transport", func() error {
+			_, err := DecodeArgs[CloneProjectAsArgs](raw(`{"username":"omo-u-abcdefghij","url":"ext::sh -c id","dst":"/p/x"}`))
+			return err
+		}},
+		{"project clone userinfo", func() error {
+			_, err := DecodeArgs[CloneProjectAsArgs](raw(`{"username":"omo-u-abcdefghij","url":"https://tok@example.com/r.git","dst":"/p/x"}`))
+			return err
+		}},
+		{"project clone unclean dst", func() error {
+			_, err := DecodeArgs[CloneProjectAsArgs](raw(`{"username":"omo-u-abcdefghij","url":"https://example.com/r.git","dst":"/p/x/../y"}`))
+			return err
+		}},
+		{"project clone bad username", func() error {
+			_, err := DecodeArgs[CloneProjectAsArgs](raw(`{"username":"root","url":"https://example.com/r.git","dst":"/p/x"}`))
 			return err
 		}},
 		{"zip both sources", func() error {
@@ -263,6 +292,32 @@ func Test_ValidateCloneURL_accepts_https_and_ssh_forms_only(t *testing.T) {
 	} {
 		if err := ValidateCloneURL(rejected); err == nil {
 			t.Errorf("ValidateCloneURL(%q) accepted, want rejected", rejected)
+		}
+	}
+}
+
+func Test_DecodeArgs_confines_copy_file_execute_bits_to_local_bin(t *testing.T) {
+	const prefix = `{"username":"omo-u-abcdefghij","src":"/s/uploads/tool-1","dst":`
+	accepted := map[string]string{
+		"default mode":       prefix + `"/h/omo-u-abcdefghij/.omo/x"}`,
+		"plain mode":         prefix + `"/h/omo-u-abcdefghij/notes","mode":416}`,
+		"exec in local bin":  prefix + `"/h/omo-u-abcdefghij/.local/bin/rg","mode":493}`,
+		"plain in local bin": prefix + `"/h/omo-u-abcdefghij/.local/bin/rg","mode":420}`,
+	}
+	for name, line := range accepted {
+		if _, err := DecodeArgs[CopyFileAsArgs](raw(line)); err != nil {
+			t.Fatalf("%s: DecodeArgs() error = %v", name, err)
+		}
+	}
+	rejected := map[string]string{
+		"exec outside bin":   prefix + `"/h/omo-u-abcdefghij/run.sh","mode":493}`,
+		"exec in bin subdir": prefix + `"/h/omo-u-abcdefghij/.local/bin/sub/rg","mode":493}`,
+		"exec in other bin":  prefix + `"/h/omo-u-abcdefghij/bin/rg","mode":448}`,
+		"setuid":             prefix + `"/h/omo-u-abcdefghij/.local/bin/rg","mode":2541}`,
+	}
+	for name, line := range rejected {
+		if _, err := DecodeArgs[CopyFileAsArgs](raw(line)); !errors.Is(err, ErrRejected) {
+			t.Fatalf("%s: DecodeArgs() error = %v, want ErrRejected", name, err)
 		}
 	}
 }

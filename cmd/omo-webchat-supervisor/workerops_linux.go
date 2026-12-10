@@ -147,7 +147,7 @@ func removeBeneath(homeFD int, rel string, recursive bool) error {
 	return removeEntry(parentFD, base, recursive)
 }
 
-func copyIntoBeneath(homeFD int, rel string, source *os.File) error {
+func copyIntoBeneath(homeFD int, rel string, source *os.File, mode uint32) error {
 	parentFD, base, err := openParent(homeFD, rel)
 	if err != nil {
 		return err
@@ -156,7 +156,10 @@ func copyIntoBeneath(homeFD int, rel string, source *os.File) error {
 	// The group bits become the ACL mask under a default ACL: 0o600 would
 	// cancel the server's inherited read grant on adopted session copies.
 	// The owning group is the user's private group.
-	fd, err := createBeneath(parentFD, base, unix.O_WRONLY, 0o640)
+	if mode == 0 {
+		mode = 0o640
+	}
+	fd, err := createBeneath(parentFD, base, unix.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}

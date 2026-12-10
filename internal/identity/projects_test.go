@@ -53,6 +53,38 @@ func TestDeleteProjectRemovesGrantsInvitesAndSettings(t *testing.T) {
 	}
 }
 
+func TestProjectPendingClone_persistsAcrossProvisioningAndReopen(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "identity-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone := ProjectClone{URL: "git@github.com:org/app.git", UserID: "owner"}
+	if err := store.SetProjectPendingClone("project", clone); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetProjectProvisioning("project", ProjectProvisioningFailed, "clone failed"); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(store.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings, _ := reopened.ProjectSettings("project"); settings.PendingClone != clone || settings.Provisioning != ProjectProvisioningFailed {
+		t.Fatalf("reopened settings = %+v", settings)
+	}
+	if err := reopened.SetProjectPendingClone("project", ProjectClone{}); err != nil {
+		t.Fatal(err)
+	}
+	if settings, _ := reopened.ProjectSettings("project"); settings.PendingClone != (ProjectClone{}) {
+		t.Fatalf("cleared clone = %+v", settings.PendingClone)
+	}
+	for _, invalid := range []ProjectClone{{URL: "https://example.com/r.git"}, {UserID: "owner"}} {
+		if err := reopened.SetProjectPendingClone("project", invalid); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("SetProjectPendingClone(%+v) = %v, want ErrInvalid", invalid, err)
+		}
+	}
+}
+
 func TestProjectProvisioning_survivesFileSettingsMutationAndReturnsEffectiveEditors(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "identity-v1.json"))
 	if err != nil {

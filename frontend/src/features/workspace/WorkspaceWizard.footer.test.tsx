@@ -177,7 +177,7 @@ describe("WorkspaceWizard footer primary styling contract", () => {
       "var(--th-accent-fg)",
     );
     expect(declarationValue(ruleBody(formControls, ".th-btn"), "border-radius")).toBe(
-      "var(--th-radius-pill)",
+      "var(--th-radius-sm)",
     );
   });
 
