@@ -53,6 +53,8 @@ describe("user provider API", () => {
         source: "stored",
         sharedAvailable: true,
         usingSharedKey: false,
+        supportsOAuth: true,
+        supportsApiKey: true,
       },
       {
         id: "anthropic",
@@ -61,9 +63,37 @@ describe("user provider API", () => {
         source: "environment",
         sharedAvailable: true,
         usingSharedKey: true,
+        supportsOAuth: true,
+        supportsApiKey: true,
       },
     ]);
     expect(JSON.stringify(providers)).not.toContain("must-not-escape");
+  });
+
+  it("merges per-method rows by id and keeps only the offered methods", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      providers: [
+        { id: "anthropic", name: "Anthropic", authType: "oauth", status: { configured: false } },
+        { id: "openrouter", name: "OpenRouter", authType: "api_key", status: { configured: false } },
+        {
+          id: "anthropic", name: "Anthropic", authType: "api_key",
+          status: { configured: true, source: "stored" },
+        },
+      ],
+    }));
+
+    const providers = await listUserProviders();
+
+    expect(providers).toEqual([
+      {
+        id: "anthropic", name: "Anthropic", configured: true, source: "stored",
+        sharedAvailable: false, usingSharedKey: false, supportsOAuth: true, supportsApiKey: true,
+      },
+      {
+        id: "openrouter", name: "OpenRouter", configured: false,
+        sharedAvailable: false, usingSharedKey: false, supportsOAuth: false, supportsApiKey: true,
+      },
+    ]);
   });
 
   it("rejects malformed nested provider status", async () => {
