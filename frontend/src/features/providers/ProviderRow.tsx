@@ -72,23 +72,27 @@ export function ProviderRow({
             {t("providers.cancelLogin")}
           </button>
         ) : null}
-        <button
-          className="th-btn th-btn--ghost"
-          type="button"
-          disabled={busy || loginBusy || !socketReady}
-          onClick={onConnect}
-        >
-          {t("providers.connect")}
-        </button>
-        <button
-          className="th-btn th-btn--ghost"
-          type="button"
-          disabled={busy || loginBusy}
-          aria-expanded={keyOpen}
-          onClick={onOpenKey}
-        >
-          {t("providers.addKey")}
-        </button>
+        {provider.supportsOAuth ? (
+          <button
+            className="th-btn th-btn--ghost"
+            type="button"
+            disabled={busy || loginBusy || !socketReady}
+            onClick={onConnect}
+          >
+            {t("providers.connect")}
+          </button>
+        ) : null}
+        {provider.supportsApiKey ? (
+          <button
+            className="th-btn th-btn--ghost"
+            type="button"
+            disabled={busy || loginBusy}
+            aria-expanded={keyOpen}
+            onClick={onOpenKey}
+          >
+            {t("providers.addKey")}
+          </button>
+        ) : null}
         {provider.configured && !provider.usingSharedKey ? (
           <button
             className="th-btn th-btn--danger"
@@ -100,7 +104,7 @@ export function ProviderRow({
           </button>
         ) : null}
       </div>
-      {keyOpen ? (
+      {keyOpen && provider.supportsApiKey ? (
         <form className="th-provider-key-form" onSubmit={saveKey}>
           <label className="th-field">
             <span className="th-field-label">{t("providers.apiKey")}</span>

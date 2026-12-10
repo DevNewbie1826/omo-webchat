@@ -155,6 +155,33 @@ describe("ProvidersDialog", () => {
     });
   }
 
+  it("shows only the sign-in methods each provider offers", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (new URL(String(input), window.location.origin).pathname !== "/api/me/providers") {
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({
+        providers: [
+          { id: "github-copilot", name: "GitHub Copilot", authType: "oauth", status: { configured: false } },
+          { id: "openrouter", name: "OpenRouter", authType: "api_key", status: { configured: false } },
+          { id: "anthropic", name: "Anthropic", authType: "oauth", status: { configured: false } },
+          { id: "anthropic", name: "Anthropic", authType: "api_key", status: { configured: false } },
+        ],
+      });
+    });
+    await mount();
+
+    const actions = [...document.querySelectorAll<HTMLLIElement>(".th-provider-row")].map((row) => [
+      row.querySelector("h3")?.textContent,
+      [...row.querySelectorAll(".th-provider-actions button")].map((button) => button.textContent),
+    ]);
+    expect(actions).toEqual([
+      ["GitHub Copilot", ["Connect"]],
+      ["OpenRouter", ["Add API key"]],
+      ["Anthropic", ["Connect", "Add API key"]],
+    ]);
+  });
+
   it("clears the API key form after the user-scoped save succeeds", async () => {
     await mount();
     await act(async () => keyFormToggle(providerRow()).click());
