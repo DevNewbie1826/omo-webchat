@@ -59,14 +59,14 @@ describe("ChatPane slash command submission", () => {
 		if (!input) throw new Error("missing chat input");
 
 		act(() => {
-			setTextareaValue(input, "$skill");
+			setTextareaValue(input, "/skill");
 		});
 		act(() => {
 			pressKey(input, "Enter");
 		});
 
 		expect(sent.filter((frame) => frame.type === "chat.send")).toHaveLength(0);
-		expect(input.value).toBe("$skill:demo ");
+		expect(input.value).toBe("/skill:demo ");
 		expect(document.activeElement).toBe(input);
 
 		act(() => {
@@ -78,7 +78,7 @@ describe("ChatPane slash command submission", () => {
 			type: "chat.send",
 			sessionId: "chat-1",
 			requestId: expect.any(String),
-			run: { kind: "prompt", message: "$skill:demo" },
+			run: { kind: "prompt", message: "/skill:demo" },
 		});
 		expect(container.querySelector('[role="listbox"]')).toBeNull();
 	});
@@ -160,7 +160,7 @@ describe("ChatPane slash command submission", () => {
 		expect(sent.filter((frame) => frame.type === "chat.send")).toHaveLength(0);
 	});
 
-	it("opens and inserts dollar skills with provider identity intact", () => {
+	it("opens and inserts skills with provider identity intact", () => {
 		const { deliver, sent } = renderChatPane(root, chatSession);
 		act(() => deliver({
 			type: "commands",
@@ -174,22 +174,22 @@ describe("ChatPane slash command submission", () => {
 			}],
 		}));
 		const input = requireElement(container.querySelector<HTMLTextAreaElement>("textarea"), "missing chat input");
-		act(() => setTextareaValue(input, "$"));
-		const option = requireElement(container.querySelector<HTMLElement>('[role="option"]'), "missing dollar skill");
-		expect(option.textContent).toContain("$skill:demo");
+		act(() => setTextareaValue(input, "/skill"));
+		const option = requireElement(container.querySelector<HTMLElement>('[role="option"]'), "missing skill option");
+		expect(option.textContent).toContain("/skill:demo");
 		expect(option.textContent).toContain("~/.omo/skills/demo.md");
 		act(() => pressKey(input, "Enter"));
-		expect(input.value).toBe("$skill:demo ");
+		expect(input.value).toBe("/skill:demo ");
 		expect(document.activeElement).toBe(input);
 		expect(sent.filter((frame) => frame.type === "chat.send")).toHaveLength(0);
 
 		act(() => pressKey(input, "Enter"));
 		expect(sent.filter((frame) => frame.type === "chat.send")).toEqual([
-			{ type: "chat.send", sessionId: "chat-1", requestId: expect.any(String), run: { kind: "prompt", message: "$skill:demo" } },
+			{ type: "chat.send", sessionId: "chat-1", requestId: expect.any(String), run: { kind: "prompt", message: "/skill:demo" } },
 		]);
 	});
 
-	it("keeps dollar skills out of the slash palette", () => {
+	it("surfaces dollar-advertised skills in the slash palette as /skill:name", () => {
 		const { deliver } = renderChatPane(root, chatSession);
 		act(() => deliver({
 			type: "commands",
@@ -202,7 +202,7 @@ describe("ChatPane slash command submission", () => {
 		const input = requireElement(container.querySelector<HTMLTextAreaElement>("textarea"), "missing chat input");
 		act(() => setTextareaValue(input, "/"));
 		const options = Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
-		expect(options.some((option) => option.textContent?.includes("skill:demo"))).toBe(false);
+		expect(options.some((option) => option.textContent?.includes("/skill:demo"))).toBe(true);
 		expect(options.some((option) => option.textContent?.includes("/fix-tests"))).toBe(true);
 	});
 

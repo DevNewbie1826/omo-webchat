@@ -4,6 +4,19 @@ import { commandPrefix } from "./commandMatch";
 export const NEW_COMMAND: CommandEntry = { name: "new", source: "builtin", syntax: "slash" };
 
 /**
+ * omo's TUI lists skills in the slash namespace as /skill:name, and the
+ * engine expands that invocation form. The RPC surface advertises skills
+ * with dollar syntax, which kept them out of the webchat's slash palette;
+ * normalize dollar entries to slash so skills like ulw-plan are reachable
+ * as /skill:ulw-plan, mirroring the TUI.
+ */
+export function asSlashCommands(commands: readonly CommandEntry[]): readonly CommandEntry[] {
+  return commands.map((command) => (command.source === "skill" || command.name.startsWith("skill:")) && commandPrefix(command) === "$"
+    ? { ...command, syntax: "slash" }
+    : command);
+}
+
+/**
  * Locale key for the curated compact description. The palette resolves it
  * through the i18n tables at render time; provider-advertised descriptions
  * are always rendered verbatim.

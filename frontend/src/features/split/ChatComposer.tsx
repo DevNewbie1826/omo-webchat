@@ -8,7 +8,7 @@ import { ChatComposerEditor } from "./chatComposerEditor";
 import { TOUCH_QUERY, handleChatComposerKeyDown } from "./chatComposerKeyboard";
 import { ChatComposerPalettes } from "./chatComposerPalettes";
 import { commandPrefix, detectCommandTrigger, matchCommands } from "./commandMatch";
-import { mergeCommands } from "./curatedCommands";
+import { asSlashCommands, mergeCommands } from "./curatedCommands";
 import { detectFileTrigger, type FileMatch } from "./fileSearch";
 import type { ChatDraft, RecoveredChatDraft } from "./chatSessionTypes";
 import { useFileMention } from "./useFileMention";
@@ -96,7 +96,7 @@ export function ChatComposer({ session, commands, running, blockingQuestion = fa
   const fileId = useId();
   const fileListboxId = `${fileId}-file-listbox`, fileOptionIdPrefix = `${fileId}-file-option`;
   const fileMention = useFileMention(cwd, input, caret, session?.wsId);
-  const allCommands = useMemo(() => mergeCommands(commands, onNewChat !== undefined), [commands, onNewChat]);
+  const allCommands = useMemo(() => mergeCommands(asSlashCommands(commands), onNewChat !== undefined), [commands, onNewChat]);
   const commandTrigger = useMemo(() => detectCommandTrigger(input, caret), [input, caret]);
   const matches = useMemo(() => {
     if (!commandTrigger) return [];

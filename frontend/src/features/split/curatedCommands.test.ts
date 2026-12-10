@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CommandEntry } from "../../lib/chatWs";
-import { COMPACT_COMMAND, isCuratedCompact, isCuratedReload, mergeCommands, NEW_COMMAND, RELOAD_COMMAND, UPDATE_COMMAND } from "./curatedCommands";
+import { asSlashCommands, COMPACT_COMMAND, isCuratedCompact, isCuratedReload, mergeCommands, NEW_COMMAND, RELOAD_COMMAND, UPDATE_COMMAND } from "./curatedCommands";
 
 describe("mergeCommands", () => {
   it("appends the curated compact action after the provider-discovered commands", () => {
@@ -38,6 +38,21 @@ describe("mergeCommands", () => {
     const discovered = [slashNew, dollarNew, compact];
     expect(mergeCommands(discovered, true)).toEqual([dollarNew, compact, NEW_COMMAND, RELOAD_COMMAND, UPDATE_COMMAND]);
     expect(discovered).toEqual([slashNew, dollarNew, compact]);
+  });
+});
+
+describe("asSlashCommands", () => {
+  it("normalizes dollar-advertised skills into the slash namespace, leaving slash entries untouched", () => {
+    const skill: CommandEntry = { name: "skill:ulw-plan", source: "skill", syntax: "dollar", description: "Planning" };
+    const extension: CommandEntry = { name: "hooks", source: "extension", syntax: "slash" };
+    const dollarExtension: CommandEntry = { name: "provider-dollar", source: "extension", syntax: "dollar" };
+    const legacy: CommandEntry = { name: "prompt-cmd", source: "prompt" };
+    const commands = asSlashCommands([skill, extension, dollarExtension, legacy]);
+    expect(commands.map((command) => command.syntax)).toEqual(["slash", "slash", "dollar", undefined]);
+    expect(commands[0]).toMatchObject({ name: "skill:ulw-plan", source: "skill", description: "Planning" });
+    expect(commands[1]).toBe(extension);
+    expect(commands[2]).toBe(dollarExtension);
+    expect(commands[3]).toBe(legacy);
   });
 });
 

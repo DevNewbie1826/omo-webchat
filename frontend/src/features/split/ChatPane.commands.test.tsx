@@ -86,9 +86,10 @@ describe("ChatPane commands", () => {
 		let options = Array.from(
 			container.querySelectorAll<HTMLElement>('[role="option"]'),
 		);
-		// Two provider rows plus the curated reload and update actions; the
-		// provider compact suppresses the curated compact row.
-		expect(options).toHaveLength(4);
+		// Three provider rows (the dollar-advertised skill joins the slash
+		// palette as /skill:demo) plus the curated reload and update actions;
+		// the provider compact suppresses the curated compact row.
+		expect(options).toHaveLength(5);
 		const firstOption = requireElement(options[0], "missing first option");
 		const secondOption = requireElement(options[1], "missing second option");
 		expect(firstOption.getAttribute("aria-selected")).toBe("true");
