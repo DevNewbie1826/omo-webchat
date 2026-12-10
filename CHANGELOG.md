@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/constructorfleet/omo-webchat/compare/v0.3.0...v0.4.0) (2026-12-10)
+
+
+### Features
+
+* clone projects from git, manage user tools, rework admin console ([eddde66](https://github.com/constructorfleet/omo-webchat/commit/eddde66188a5c6a18eb85465725afa1175fddfcc))
+* clone projects from git, user tools, admin UX; fix shared git installs ([4d6b761](https://github.com/constructorfleet/omo-webchat/commit/4d6b761d5c33924c5c9ccf784a6297123c6339bb))
+
+
+### Bug Fixes
+
+* **providers:** show only the sign-in methods each provider offers ([6a7e9e1](https://github.com/constructorfleet/omo-webchat/commit/6a7e9e146c09e62d4bb54ca46aff9096e63dfae2))
+* **providers:** show only the sign-in methods each provider offers ([6e5f539](https://github.com/constructorfleet/omo-webchat/commit/6e5f539bc11e6497dd0d872bdc8027ce298d93b8))
+* **resources:** publish shared git installs instead of renaming onto parent ([d87db16](https://github.com/constructorfleet/omo-webchat/commit/d87db164edebdfbe1237ecb7fe8a6532b517407e))
+
 ## [0.3.0](https://github.com/constructorfleet/omo-webchat/compare/v0.2.1...v0.3.0) (2026-12-09)
 
 
